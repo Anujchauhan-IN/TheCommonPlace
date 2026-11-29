@@ -28,5 +28,7 @@ describe('homepage fixtures', () => {
   it('uses complete, uniquely addressed fixture passages', () => {
     expect(new Set(passages.map(({ slug }) => slug)).size).toBe(passages.length);
     expect(passages.every(({ body, author, work }) => body.length > 0 && author.length > 0 && work.length > 0)).toBe(true);
+    expect(passages.every(({ body }) => !body.trimEnd().endsWith('…'))).toBe(true);
+    expect(longReading.body).toContain('give a true account of it in my next excursion.');
   });
 });

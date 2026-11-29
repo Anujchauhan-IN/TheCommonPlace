@@ -1,10 +1,10 @@
 ---
 import ExcerptAction from '../components/ExcerptAction.astro';
-import ExcerptContainer from '../components/ExcerptContainer.astro';
+import Icon from '../components/Icon.astro';
 import PassageAttribution from '../components/PassageAttribution.astro';
+import PassageLink from '../components/PassageLink.astro';
 import PassageText from '../components/PassageText.astro';
 import SectionHeading from '../components/SectionHeading.astro';
-import TopicLabel from '../components/TopicLabel.astro';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import {
   authorSpotlight,
@@ -19,81 +19,80 @@ import {
 <BaseLayout>
   <section class="home-section featured" aria-labelledby="featured-heading">
     <SectionHeading id="featured-heading" title="Featured passage" />
-    <ExcerptContainer class="featured-card">
-      <PassageText body={featuredPassage.body} class="featured-card__text" />
-      <div class="featured-card__footer">
-        <PassageAttribution author={featuredPassage.author} work={featuredPassage.work} />
-        <ExcerptAction href={`/excerpts/${featuredPassage.slug}`} />
-      </div>
-    </ExcerptContainer>
+    <PassageLink
+      href={`/excerpts/${featuredPassage.slug}`}
+      body={featuredPassage.body}
+      author={featuredPassage.author}
+      class="featured-passage"
+      textClass="featured-passage__text"
+    />
   </section>
 
   <section class="home-section long-reading" aria-labelledby="long-reading-heading">
     <SectionHeading id="long-reading-heading" title="A longer reading" />
-    <article class="reading-column">
-      <h3>{longReading.title}</h3>
-      <PassageText body={longReading.body} class="long-reading__text" />
-      <div class="long-reading__footer">
-        <PassageAttribution author={longReading.author} work={longReading.work} />
-        <ExcerptAction href={`/excerpts/${longReading.slug}`} label="Open reading view" />
-      </div>
-    </article>
+    <a class="long-reading__link" href={`/excerpts/${longReading.slug}`} aria-label={`Read ${longReading.title} by ${longReading.author}`}>
+      <article class="reading-column">
+        <h3><Icon name="book" size={34} />{longReading.title}</h3>
+        <PassageText body={longReading.body} class="long-reading__text" />
+        <PassageAttribution author={longReading.author} />
+      </article>
+    </a>
   </section>
 
   <section class="home-section subject-section" aria-labelledby="subject-heading">
-    <div class="subject-section__header">
-      <SectionHeading id="subject-heading" title="On a subject" />
-      <h3><TopicLabel label={subject.name} href={`/topics/${subject.slug}`} /></h3>
+    <SectionHeading id="subject-heading" title="On a subject" />
+    <div class="subject-identity">
+      <p>Selected passages on</p>
+      <a href={`/topics/${subject.slug}`}>{subject.name}<Icon name="arrow" /></a>
     </div>
     <div class="subject-grid">
       {subject.passages.map((passage) => (
-        <ExcerptContainer class="subject-passage">
-          <PassageText body={passage.body} />
-          <div class="excerpt-container__footer">
-            <PassageAttribution author={passage.author} work={passage.work} compact />
-            <ExcerptAction href={`/excerpts/${passage.slug}`} />
-          </div>
-        </ExcerptContainer>
+        <PassageLink
+          href={`/excerpts/${passage.slug}`}
+          body={passage.body}
+          author={passage.author}
+          class="railed-passage subject-passage"
+        />
       ))}
     </div>
   </section>
 
   <section class="home-section author-section" aria-labelledby="author-heading">
     <SectionHeading id="author-heading" title="Author spotlight" />
-    <div class="author-composition">
-      <header class="author-identity">
-        <h3><a href={`/authors/${authorSpotlight.slug}`}>{authorSpotlight.name}</a></h3>
-        <p>{authorSpotlight.lifespan}</p>
-        <ExcerptAction href={`/authors/${authorSpotlight.slug}`} label="Explore author" class="author-more" />
-      </header>
-      <div class="author-passages">
-        {authorSpotlight.passages.map((passage) => (
-          <ExcerptContainer class="author-passage">
-            <PassageText body={passage.body} />
-            <div class="excerpt-container__footer">
-              <cite class="source-title">{passage.work}</cite>
-              <ExcerptAction href={`/excerpts/${passage.slug}`} />
-            </div>
-          </ExcerptContainer>
-        ))}
-      </div>
+    <a class="identity-banner" href={`/authors/${authorSpotlight.slug}`}>
+      <span class="identity-banner__label">Selected author</span>
+      <strong>{authorSpotlight.name}</strong>
+      <Icon name="arrow" size={30} />
+    </a>
+    <div class="author-passages">
+      {authorSpotlight.passages.map((passage) => (
+        <PassageLink
+          href={`/excerpts/${passage.slug}`}
+          body={passage.body}
+          author={passage.author}
+          class="railed-passage author-passage"
+        />
+      ))}
     </div>
   </section>
 
   <section class="home-section bookshelf-section" aria-labelledby="bookshelf-heading">
     <SectionHeading id="bookshelf-heading" title="From the bookshelf" />
     <div class="bookshelf-composition">
-      <header class="book-anchor">
-        <h3><a href={`/books/${bookshelf.slug}`}>{bookshelf.title}</a></h3>
-        <p class="book-author">{bookshelf.author}</p>
-        <ExcerptAction href={`/books/${bookshelf.slug}`} label="Explore book" />
-      </header>
+      <a class="book-identity" href={`/books/${bookshelf.slug}`}>
+        <span>Selected book</span>
+        <strong>{bookshelf.title}</strong>
+        <p>{bookshelf.author}</p>
+        <Icon name="arrow" size={28} />
+      </a>
       <div class="book-passages">
         {bookshelf.passages.map((passage) => (
-          <ExcerptContainer class="book-passage">
-            <PassageText body={passage.body} />
-            <ExcerptAction href={`/excerpts/${passage.slug}`} />
-          </ExcerptContainer>
+          <PassageLink
+            href={`/excerpts/${passage.slug}`}
+            body={passage.body}
+            author={passage.author}
+            class="book-passage"
+          />
         ))}
       </div>
     </div>
@@ -104,14 +103,12 @@ import {
     <ol class="recent-list">
       {recentPassages.map((passage) => (
         <li>
-          <ExcerptContainer class="recent-passage">
-            <span class="recent-passage__marker" aria-hidden="true"></span>
-            <div class="recent-passage__content">
-              <PassageText body={passage.body} class="recent-passage__text" />
-              <PassageAttribution author={passage.author} work={passage.work} compact />
-            </div>
-            <ExcerptAction href={`/excerpts/${passage.slug}`} label="Open" />
-          </ExcerptContainer>
+          <PassageLink
+            href={`/excerpts/${passage.slug}`}
+            body={passage.body}
+            author={passage.author}
+            class="recent-passage"
+          />
         </li>
       ))}
     </ol>

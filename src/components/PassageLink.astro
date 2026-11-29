@@ -1,0 +1,20 @@
+---
+import PassageText from './PassageText.astro';
+
+interface Props {
+  href: string;
+  body: string;
+  author: string;
+  class?: string;
+  textClass?: string;
+}
+
+const { href, body, author, class: className, textClass } = Astro.props;
+---
+
+<article class:list={['passage-link', className]}>
+  <a href={href} aria-label={`Read passage by ${author}`}>
+    <PassageText body={body} class={textClass} />
+    <p class="passage-link__author">{author}</p>
+  </a>
+</article>

@@ -3,7 +3,7 @@
 Last updated: 29 November 2026
 
 ## Current status
-- Current phase: Phase 01 complete; usability and visual hierarchy refinement complete
+- Current phase: Phase 01 complete; reference-led homepage refinement verified
 - Authoritative plan: `project-plan.md` (version 1.0; unchanged)
 - Approved reference inspected: `design/homepage-reference.png`
 - Production mutations: none
@@ -62,7 +62,17 @@ Last updated: 29 November 2026
 - Added explicit `Open passage`, `Explore book` and `Browse all excerpts` labels so important navigation no longer depends on unexplained arrows.
 - Preserved varied editorial compositions rather than converting the homepage into a uniform card grid.
 
+## Interrupted Phase 01 implementation resumed
+- Reviewed the existing modified homepage sources against `design/homepage-reference.png` without reopening settled Phase 01 decisions or expanding scope.
+- Preserved the interrupted implementation, including the dark editorial masthead, linked passage compositions, stronger section identities, book icon and responsive homepage coverage.
+- Confirmed the duplicate menu script include had already been removed and the new reusable `PassageLink` component was present; no additional source correction was clearly required.
+- Skipped local Playwright as required because the documented Android environment does not provide a supported browser executable.
+
 ## Verification results
+- Resume verification: `npm run check` passed with 0 errors, warnings or hints.
+- Resume verification: `npm run lint` passed.
+- Resume verification: `npm test` passed, 4 tests across 2 files.
+- Resume verification: `npm run build` passed using the `@astrojs/cloudflare` production adapter.
 - `npm run dev -- --host 127.0.0.1 --port 4321`: started successfully on Android using `@astrojs/node`; `/` and `HEAD /` returned HTTP 200, with topic labels and explicit author/book actions present in rendered HTML.
 - `npm run check`: passed with 0 errors, warnings or hints.
 - `npm run lint`: passed.

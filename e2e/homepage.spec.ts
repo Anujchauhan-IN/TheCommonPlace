@@ -1,29 +1,46 @@
 import { expect, test } from '@playwright/test';
 
-test('renders the complete editorial homepage', async ({ page }) => {
+test('renders the complete editorial homepage without passage metadata', async ({ page }) => {
   await page.goto('/');
   await expect(page).toHaveTitle('The Commonplace');
   await expect(page.getByRole('link', { name: 'The Commonplace home' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Featured passage' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'A longer reading' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'On a subject' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Author spotlight' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'From the bookshelf' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Recently added' })).toBeVisible();
+
+  for (const heading of [
+    'Featured passage',
+    'A longer reading',
+    'On a subject',
+    'Author spotlight',
+    'From the bookshelf',
+    'Recently added',
+  ]) {
+    await expect(page.getByRole('heading', { name: heading })).toBeVisible();
+  }
+
   await expect(page.locator('.recent-list > li')).toHaveCount(10);
-  await expect(page.locator('.excerpt-container')).toHaveCount(17);
-  await expect(page.getByRole('link', { name: 'Freedom' })).toHaveClass(/topic-label/);
-  await expect(page.getByRole('link', { name: 'Explore author' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Explore book' })).toBeVisible();
+  await expect(page.locator('.passage-link > a')).toHaveCount(17);
+  await expect(page.locator('.long-reading__link')).toHaveCount(1);
+  await expect(page.getByText('Open passage', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Beyond Good and Evil', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Walden', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('1830–1886', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Emily Dickinson' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Essays: First Series' })).toBeVisible();
+});
+
+test('has no horizontal overflow at required responsive widths', async ({ page }) => {
+  for (const width of [320, 360, 390, 430, 768, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/');
+    const hasHorizontalOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    );
+    expect(hasHorizontalOverflow, `horizontal overflow at ${width}px`).toBe(false);
+  }
 });
 
 test('supports accessible narrow navigation and explicit theme selection', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 800 });
   await page.goto('/');
-  const hasHorizontalOverflow = await page.evaluate(
-    () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
-  );
-  expect(hasHorizontalOverflow).toBe(false);
 
   const toggle = page.getByLabel('Open menu');
   const headerBoxBefore = await page.locator('.site-header').boundingBox();
@@ -43,6 +60,7 @@ test('supports accessible narrow navigation and explicit theme selection', async
   await page.getByLabel('Open menu').click();
   await page.getByRole('button', { name: 'Use dark theme' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(page.locator('.site-header')).toHaveCSS('color', 'rgb(242, 245, 242)');
 });
 
 test('does not duplicate primary navigation inside the desktop menu', async ({ page }) => {
