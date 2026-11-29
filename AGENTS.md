@@ -1,0 +1,44 @@
+# The Commonplace — Persistent Agent Instructions
+
+## Authority and workflow
+- Read `project-plan.md`, this file, and `PROGRESS.md` before each phase.
+- `project-plan.md` is frozen and authoritative. Never edit it without explicit approval.
+- Execute only the requested phase, keep changes reviewable, update `PROGRESS.md`, run the phase gate, then stop.
+- Do not reopen settled product decisions, invent content, expand scope, or claim checks that were not run.
+- Never mutate production infrastructure or data without explicit authorization. Never commit secrets.
+
+## Architecture contract
+- Node 22 LTS and npm with exact package versions and a committed lockfile.
+- Astro SSR using the Cloudflare Workers adapter; strict TypeScript; Tailwind CSS v4 through its Vite plugin.
+- Server-render public content. Use React islands only for meaningful client interaction and hydrate deliberately.
+- Zod validates environment and request boundaries. Supabase PostgreSQL/Auth/RLS and PostgreSQL search arrive only in their planned phases.
+- Use request-scoped Supabase clients, least-privilege public reads, explicit admin membership and MFA/AAL2. Never expose or routinely use a service-role key.
+- Dynamic HTML/API responses are `no-store`; only fingerprinted static assets receive long immutable caching. Admin and preview responses are private/no-store.
+- Keep local/test and production environments separate. Public and server-only variables must stay clearly separated.
+
+## Design contract
+- `design/homepage-reference.png` is the approved visual direction. Phase 01 must compare real screenshots against it.
+- Preserve the editorial masthead, pale blue-grey canvas, muted sage surfaces, thin rules, serif reading typography, varied section compositions, and immediate reading content.
+- Fixed light defaults: canvas `#DFE7EA`, surface `#C4CFC5`, ink `#191D22`, muted `#48534E`, action/focus `#344D3A`, rules `#939E99`, control border `#64736B`.
+- Fixed dark defaults: canvas `#202725`, surface `#303D36`, ink `#E7ECE8`, muted `#BAC7BF`, action/focus `#C0D9BE`, rules `#68766E`, control border `#89988E`.
+- Self-host Source Serif 4 and IBM Plex Sans WOFF2 files; no external fonts. No gradients, shadows, photos, illustrations, glass effects, ornamental quote marks, oversized hero, or repetitive generic cards.
+- Meet WCAG 2.2 AA, 44px touch targets, visible focus, 320px no-overflow, 200% zoom, reduced motion, and responsive checks at 320/360/390/430/768/1280 CSS px.
+
+## Product constraints
+- The homepage is a reading destination. Show complete passages; never truncate homepage excerpts or fabricate biographies, dates, sources, or text.
+- No public accounts, comments, likes, follows, rankings, messaging, analytics, ads, service worker, separate search service, Express server, VPS, image storage, external AI API, raw HTML/CSS editing, or general page builder.
+- Reader bookmarks/preferences remain device-local. Suggestions and reports never auto-publish.
+- Plain Unicode text with paragraph breaks is the content format; render escaped text.
+- Preserve stable slugs, correct HTTP semantics, private-content exclusion, and all validation/security/retention rules in the plan.
+
+## Development conventions
+- Prefer Astro components and server-first code. Keep browser JavaScript minimal.
+- Put pages in `src/pages`, shared UI in `src/components`, layouts in `src/layouts`, validation/config in `src/config`, domain/data code in `src/lib`, and server-only code in `src/server`.
+- Unit tests live in `tests`; Playwright tests live in `e2e`. Database migrations will live in `supabase/migrations` from Phase 03.
+- Required scripts: `dev`, `build`, `preview`, `check`, `test`, `test:e2e`, `lint`.
+- Keep dependencies minimal and verify current peer/engine compatibility before adding any.
+
+## Android/Acode/Termux
+- All routine commands must work from a POSIX shell with Node/npm on Android ARM64 where package support permits.
+- Avoid desktop-only scripts, global package assumptions, Docker requirements, and unnecessary native dependencies.
+- Use `npm ci` after the lockfile exists. Run Chromium/Firefox/WebKit and database suites in GitHub Actions when local Android browser/runtime support is unavailable; report unrun checks explicitly.

@@ -1,0 +1,24 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light dark;
+  font-family: Georgia, 'Times New Roman', serif;
+  background: #dfe7ea;
+  color: #191d22;
+}
+
+html {
+  min-width: 320px;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    background: #202725;
+    color: #e7ece8;
+  }
+}
