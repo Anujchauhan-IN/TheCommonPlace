@@ -6,7 +6,7 @@ Last updated: 29 November 2026
 - Current phase: Phase 03 complete; database and administrator authentication implementation verified statically
 - Authoritative plan: `project-plan.md` (version 1.1; explicitly revised for the single-project Supabase decision)
 - Approved references inspected: `design/homepage-reference.png`, `design/excerpts-reference.png`, `design/authors-reference.png`, `design/books-reference.png`, `design/topic-reference.png`
-- Production mutations: none
+- Remote database state: migration `20261129030100` was applied manually by the operator; migration `20261129030200` failed inside its transaction and was not recorded as applied
 
 ## Phase checklist
 - [x] Phase 00 — Foundation
@@ -127,6 +127,14 @@ Last updated: 29 November 2026
 - Documented pre-launch test-record inspection/removal, managed and operator backups, isolated restore verification and safe post-launch schema-change procedures.
 - No migration or remote data mutation was performed.
 
+## Migration 02 generated-column correction
+- Identified the sole generated column expression in the migrations: `public.excerpts.body_hash` used `convert_to(...)`, whose PostgreSQL volatility is not immutable and is therefore rejected for a stored generated column.
+- Replaced `digest(convert_to(normalized_body, 'UTF8'), 'sha256')` with the immutable text overload `extensions.digest(normalized_body, 'sha256')`, retaining normalization, hexadecimal SHA-256 output and `excerpts_body_hash_idx`.
+- Scanned the remaining migrations: there are no other generated columns or function-based expression indexes; the remaining indexes are column, composite or immutable partial-predicate indexes.
+- Preserved migration `20261129030100` unchanged because it is already applied.
+- Documented a read-only catalog query that must return no core-schema tables and no `20261129030200` tracking row before retrying. Migration 02 is wrapped in `begin`/`commit`, so PostgreSQL rolls back its DDL and tracking insert on failure.
+- PostgreSQL executables are unavailable in the Android workspace, and no remote SQL was executed. The corrected open migration buffer passed a static expression scan; the focused Vitest command read the prior on-disk version because the corrected migration remains unsaved in the editor, so database execution validation remains pending the operator's retry.
+
 ## Decisions
 - `project-plan.md` was revised only for the explicitly approved single-project Supabase decision; all schema, RLS, authentication and MFA requirements remain unchanged.
 - Phase 01 and Phase 02 representative fixtures remain available only as an unconfigured local visual-development fallback; configured environments use the anonymous Supabase repository and RLS. Phase 03 adds authentication infrastructure only, not Phase 04 editorial CRUD.
@@ -137,8 +145,8 @@ Last updated: 29 November 2026
 - Adapter selection uses Astro's supported `--config` CLI option: Node config for `npm run dev`, default Cloudflare config for `dev:cloudflare`, checks, preview and production builds. No runtime monkey-patching or `node_modules` changes are used.
 
 ## Genuine blockers and limitations
-- No migration was applied to the authoritative `TheCommonplace` Supabase project because remote mutation was prohibited.
-- `supabase/tests/phase03.sql` remains pending execution as one rolled-back SQL Editor transaction after the ordered migrations are manually applied; direct anonymous/AAL1/AAL2 behavior and generated database types must then be verified against the authoritative schema.
+- Migration `20261129030100` is applied on the authoritative project. Corrected migration `20261129030200` and subsequent migrations remain pending manual execution after the rollback-state query is empty.
+- `supabase/tests/phase03.sql` remains pending execution as one rolled-back SQL Editor transaction after all ordered migrations are manually applied; direct anonymous/AAL1/AAL2 behavior and generated database types must then be verified against the authoritative schema.
 - Automated non-admin Auth-user lifecycle, MFA-reset, destructive restore, retention cleanup and committed concurrency/load tests are intentionally prohibited against the shared project; any required non-admin check must use a clearly named temporary Dashboard user that is deleted immediately.
 - Administrator login/TOTP enrollment requires dashboard-created test credentials and cannot be exercised without that external setup.
 - Playwright Chromium remains unavailable on the Android host; browser authentication checks remain a supported-host/CI task.

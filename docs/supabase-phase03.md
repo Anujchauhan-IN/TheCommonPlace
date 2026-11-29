@@ -24,6 +24,33 @@ In **SQL Editor**, create a new query for each file, paste the complete file con
 
 Do not combine, reorder or partially run the files. Stop on any error; do not continue to the next migration until the failure has been reviewed. Repository commands do not apply these migrations remotely.
 
+### Recovery check after a failed core-schema run
+
+Migration `20261129030200_core_schema.sql` is enclosed by `begin`/`commit`, and PostgreSQL DDL is transactional. If it fails before `commit`, all objects created by that run and its migration-tracking insert are rolled back. Run this read-only query before retrying; it should return no rows:
+
+```sql
+with expected_tables(name) as (
+  values
+    ('authors'), ('books'), ('book_authors'), ('editions'), ('topics'),
+    ('excerpts'), ('excerpt_topics'), ('homepage_sections'),
+    ('homepage_selections'), ('site_settings'), ('navigation_items'),
+    ('pages'), ('submissions'), ('content_reports'), ('content_revisions'),
+    ('redirects'), ('admin_users'), ('admin_sessions'), ('admin_activity'),
+    ('excerpt_working_drafts'), ('abuse_limits')
+)
+select 'table' as object_type, n.nspname || '.' || c.relname as object_name
+from expected_tables e
+join pg_catalog.pg_class c on c.relname = e.name and c.relkind in ('r', 'p')
+join pg_catalog.pg_namespace n on n.oid = c.relnamespace and n.nspname = 'public'
+union all
+select 'migration', version
+from private.schema_migrations
+where version = '20261129030200'
+order by 1, 2;
+```
+
+If it returns any row, stop and investigate rather than deleting objects or rerunning blindly. Migration `20261129030100` remains applied and must not be rerun or modified.
+
 After all four succeed, run this read-only verification in SQL Editor:
 
 ```sql
