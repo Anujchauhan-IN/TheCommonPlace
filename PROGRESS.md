@@ -3,15 +3,15 @@
 Last updated: 29 November 2026
 
 ## Current status
-- Current phase: Phase 01 complete; reference-led homepage refinement verified
+- Current phase: Phase 02 complete; fixture-backed public pages verified
 - Authoritative plan: `project-plan.md` (version 1.0; unchanged)
-- Approved reference inspected: `design/homepage-reference.png`
+- Approved references inspected: `design/homepage-reference.png`, `design/excerpts-reference.png`, `design/authors-reference.png`, `design/books-reference.png`, `design/topic-reference.png`
 - Production mutations: none
 
 ## Phase checklist
 - [x] Phase 00 — Foundation
 - [x] Phase 01 — Visual system and homepage
-- [ ] Phase 02 — Public pages
+- [x] Phase 02 — Public pages
 - [ ] Phase 03 — Database and authentication
 - [ ] Phase 04 — Content administration
 - [ ] Phase 05 — Website administration
@@ -68,6 +68,19 @@ Last updated: 29 November 2026
 - Confirmed the duplicate menu script include had already been removed and the new reusable `PassageLink` component was present; no additional source correction was clearly required.
 - Skipped local Playwright as required because the documented Android environment does not provide a supported browser executable.
 
+## Phase 02 completed work
+- Added a typed public fixture interface for authors, books, topics and excerpts with stable slugs, validated relationships and complete passage text.
+- Implemented paginated and filterable excerpt, author and book directories plus the topic directory, following the supplied editorial references without adding backend dependencies.
+- Implemented direct author, book and topic detail pages containing actual passages, related works and honest empty states.
+- Implemented dedicated excerpt reading views with preserved paragraphs, source relationships, available publication/section metadata, topic tags, related passages and useful 404 responses.
+- Connected every homepage passage, author, book, topic, navigation and section action to a corresponding public route.
+- Added About, editorial policy, privacy, contact, search, saved, suggestion and 404 page structures; later-phase utilities clearly report their unavailable state instead of presenting nonfunctional controls.
+- Added reusable breadcrumbs, directory filtering, pagination, empty-state, public-passage and topic-icon components.
+- Refined the hamburger panel into labelled Browse and Utilities groups with selective functional icons and fewer dividers; active navigation now follows the current route.
+- Added the reference-led opening quotation mark to the featured homepage passage while preserving the approved homepage composition, colours and typography.
+- Added public-page responsive styles, dark-mode token reuse, 44px controls, visible focus behavior and no-store dynamic page responses.
+- Added fixture integrity tests and Playwright coverage for public routes, mobile overflow, reading metadata and direct 404 status.
+
 ## Verification results
 - Resume verification: `npm run check` passed with 0 errors, warnings or hints.
 - Resume verification: `npm run lint` passed.
@@ -81,18 +94,26 @@ Last updated: 29 November 2026
 - Default token contrast calculations passed AA: light text ratios 6.39–13.51:1; dark text ratios 8.71–12.74:1; action colours 7.39:1 light and 10.09:1 dark.
 - Source scan found no gradients, shadows, background images, new colour values or external Google Font calls.
 - Playwright coverage includes the hierarchy containers, topic treatment, explicit author/book actions, menu state, fixed header dimensions, Escape/outside-click dismissal, 320px overflow, theme selection and desktop duplicate-link behavior. It remains unrun locally because the Android host has no Playwright Chromium executable (`ENOENT`); Linux CI remains configured to install Chromium and run it.
+- Phase 02 final `npm run check` passed with 0 errors, warnings or hints after correcting two diagnostics found by earlier gate attempts.
+- Phase 02 final `npm run lint` passed.
+- Phase 02 final `npm test` passed, 6 tests across 3 files.
+- Phase 02 final `npm run build` passed using the `@astrojs/cloudflare` production adapter.
+- Android Node-adapter smoke verification returned HTTP 200 for the homepage, directories, representative excerpt/author/book/topic details, informational pages and later-phase utility placeholders; an unknown author returned HTTP 404.
+- Smoke verification confirmed `Cache-Control: no-store` on dynamic public HTML.
+- Local Playwright was skipped because the documented Android host still has no supported Playwright browser executable.
 
 ## Decisions
 - `project-plan.md` remains unmodified.
-- Phase 01 uses accurately attributed representative fixtures only; no database, authentication, admin or later-phase routes were implemented.
+- Phase 01 and Phase 02 use accurately attributed representative fixtures only; no database, authentication, admin integration or later-phase utility functionality was implemented.
+- Search, bookmarks and suggestions have honest page structures only; their functional controls remain assigned to Phases 06 and 07.
 - Theme preference uses the specified `commonplace:v1:preferences` local-storage key and preserves other preference fields.
 - The mobile header follows the reference density by keeping search and menu visible; theme selection remains inside the overlaid menu.
 - The Cloudflare adapter continues to use passthrough image handling; no image infrastructure was introduced.
 - Adapter selection uses Astro's supported `--config` CLI option: Node config for `npm run dev`, default Cloudflare config for `dev:cloudflare`, checks, preview and production builds. No runtime monkey-patching or `node_modules` changes are used.
 
 ## Genuine blockers and limitations
-- No local development-server or implementation blocker to Phase 02.
-- Playwright Chromium is not installed/supported in the current Android environment, so browser screenshots remain a Linux CI task. The server-side cause of the earlier Playwright failure is resolved.
+- No implementation blocker remains for Phase 02.
+- Playwright Chromium is not installed/supported in the current Android environment, so public-page browser screenshots and the new Playwright suite remain a Linux CI task.
 
 ## Next phase
-Phase 02 — public directories, detail pages, reading view, navigation, pagination and reusable passage interfaces using typed fixtures only, when explicitly requested.
+Phase 03 — database schema, publication lifecycle, indexes, RLS, grants, local/test migrations, admin bootstrap and MFA, only when explicitly requested.

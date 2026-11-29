@@ -1,0 +1,5 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro'; import EmptyState from '../components/EmptyState.astro';
+Astro.response.status=404;
+---
+<BaseLayout title="Page not found — The Commonplace" noindex={true}><EmptyState title="Page not found" message="The page may have moved, or the address may be incorrect."><div class="empty-state__actions"><a class="button-link" href="/">Return home</a><a class="button-link" href="/excerpts">Browse excerpts</a></div></EmptyState></BaseLayout>

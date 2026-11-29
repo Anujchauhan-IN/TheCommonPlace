@@ -1,0 +1,6 @@
+---
+interface Props { current: number; total: number; path: string; query?: Record<string, string | undefined>; }
+const { current, total, path, query = {} } = Astro.props;
+const hrefFor = (page: number) => { const params = new URLSearchParams(); Object.entries(query).forEach(([key, value]) => value && params.set(key, value)); if (page > 1) params.set('page', String(page)); const suffix = params.toString(); return suffix ? path + '?' + suffix : path; };
+---
+{total > 1 && <nav class="pagination" aria-label="Pagination">{current > 1 ? <a href={hrefFor(current - 1)}>Previous</a> : <span aria-disabled="true">Previous</span>}<span>Page {current} of {total}</span>{current < total ? <a href={hrefFor(current + 1)}>Next</a> : <span aria-disabled="true">Next</span>}</nav>}

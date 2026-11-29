@@ -5,12 +5,16 @@ import '../styles/global.css';
 interface Props {
   title?: string;
   description?: string;
+  noindex?: boolean;
 }
 
 const {
   title = 'The Commonplace',
   description = 'A text-first literary archive of noteworthy passages and substantial readings.',
+  noindex = false,
 } = Astro.props;
+
+Astro.response.headers.set('Cache-Control', 'no-store');
 ---
 
 <!doctype html>
@@ -19,6 +23,7 @@ const {
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content={description} />
+    {noindex && <meta name="robots" content="noindex, nofollow" />}
     <meta name="theme-color" content="#17382D" />
     <title>{title}</title>
     <script is:inline src="/scripts/theme.js"></script>

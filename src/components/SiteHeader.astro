@@ -2,6 +2,8 @@
 import Icon from './Icon.astro';
 import ThemeToggle from './ThemeToggle.astro';
 
+type IconName = 'search' | 'bookmark' | 'plus' | 'info';
+
 const primary = [
   { label: 'Home', href: '/' },
   { label: 'Excerpts', href: '/excerpts' },
@@ -10,11 +12,15 @@ const primary = [
   { label: 'Topics', href: '/topics' },
 ];
 
-const secondary = [
-  { label: 'My Commonplace', href: '/saved' },
-  { label: 'Suggest', href: '/suggest' },
-  { label: 'About', href: '/about' },
+const secondary: { label: string; href: string; icon?: IconName }[] = [
+  { label: 'Search', href: '/search', icon: 'search' },
+  { label: 'My Commonplace', href: '/saved', icon: 'bookmark' },
+  { label: 'Suggest', href: '/suggest', icon: 'plus' },
+  { label: 'About', href: '/about', icon: 'info' },
 ];
+
+const path = Astro.url.pathname;
+const isCurrent = (href: string) => href === '/' ? path === '/' : path === href || path.startsWith(href + '/');
 ---
 
 <header class="site-header">
@@ -23,37 +29,27 @@ const secondary = [
     <div class="header-actions">
       <a class="icon-button" href="/search" aria-label="Search"><Icon name="search" /></a>
       <details class="site-menu" data-site-menu>
-        <summary
-          class="icon-button site-menu__toggle"
-          aria-label="Open menu"
-          aria-controls="site-menu-panel"
-          aria-expanded="false"
-          aria-haspopup="true"
-          data-menu-toggle
-        >
+        <summary class="icon-button site-menu__toggle" aria-label="Open menu" aria-controls="site-menu-panel" aria-expanded="false" aria-haspopup="true" data-menu-toggle>
           <span class="site-menu__open-icon"><Icon name="menu" size={27} /></span>
           <span class="site-menu__close-icon"><Icon name="close" size={25} /></span>
         </summary>
         <div class="site-menu__panel" id="site-menu-panel" data-menu-panel>
           <nav aria-label="Menu navigation">
-            <ul>
-              {primary.map((item) => <li class="menu-primary"><a href={item.href}>{item.label}</a></li>)}
-              {secondary.map((item) => <li><a href={item.href}>{item.label}</a></li>)}
+            <p class="menu-group-label menu-primary">Browse</p>
+            <ul class="menu-group menu-primary">
+              {primary.map((item) => <li><a href={item.href} aria-current={isCurrent(item.href) ? 'page' : undefined}>{item.label}</a></li>)}
+            </ul>
+            <p class="menu-group-label">Utilities</p>
+            <ul class="menu-group menu-secondary">
+              {secondary.map((item) => <li><a href={item.href} aria-current={isCurrent(item.href) ? 'page' : undefined}>{item.icon && <Icon name={item.icon} size={20} />}<span>{item.label}</span></a></li>)}
             </ul>
           </nav>
-          <div class="menu-theme">
-            <span>Appearance</span>
-            <ThemeToggle />
-          </div>
+          <div class="menu-theme"><span>Appearance</span><ThemeToggle /></div>
         </div>
       </details>
     </div>
   </div>
   <nav class="primary-nav" aria-label="Primary navigation">
-    <ul>
-      {primary.map((item, index) => (
-        <li><a href={item.href} aria-current={index === 0 ? 'page' : undefined}>{item.label}</a></li>
-      ))}
-    </ul>
+    <ul>{primary.map((item) => <li><a href={item.href} aria-current={isCurrent(item.href) ? 'page' : undefined}>{item.label}</a></li>)}</ul>
   </nav>
 </header>

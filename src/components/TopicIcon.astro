@@ -1,0 +1,6 @@
+---
+import Icon from './Icon.astro';
+interface Props { name: 'freedom' | 'justice' | 'society' | 'love' | 'self' | 'nature' | 'time' | 'death' | 'knowledge' | 'morality' | 'power' | 'civilisation'; }
+const { name } = Astro.props;
+---
+<span class="topic-icon"><Icon name={name} size={32} /></span>

@@ -7,13 +7,15 @@ interface Props {
   author: string;
   class?: string;
   textClass?: string;
+  openingQuote?: boolean;
 }
 
-const { href, body, author, class: className, textClass } = Astro.props;
+const { href, body, author, class: className, textClass, openingQuote = false } = Astro.props;
 ---
 
 <article class:list={['passage-link', className]}>
   <a href={href} aria-label={`Read passage by ${author}`}>
+    {openingQuote && <span class="opening-quote" aria-hidden="true">“</span>}
     <PassageText body={body} class={textClass} />
     <p class="passage-link__author">{author}</p>
   </a>

@@ -1,0 +1,5 @@
+---
+interface Props { label: string; value?: string; placeholder: string; }
+const { label, value = '', placeholder } = Astro.props;
+---
+<form class="directory-search" method="get"><label for="directory-query">{label}</label><div><input id="directory-query" name="q" type="search" value={value} placeholder={placeholder} maxlength="200" /><button type="submit">Filter</button></div></form>

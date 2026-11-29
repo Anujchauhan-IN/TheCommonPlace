@@ -19,6 +19,7 @@ test('renders the complete editorial homepage without passage metadata', async (
   await expect(page.locator('.recent-list > li')).toHaveCount(10);
   await expect(page.locator('.passage-link > a')).toHaveCount(17);
   await expect(page.locator('.long-reading__link')).toHaveCount(1);
+  await expect(page.locator('.featured-passage .opening-quote')).toHaveText('“');
   await expect(page.getByText('Open passage', { exact: true })).toHaveCount(0);
   await expect(page.getByText('Beyond Good and Evil', { exact: true })).toHaveCount(0);
   await expect(page.getByText('Walden', { exact: true })).toHaveCount(0);
