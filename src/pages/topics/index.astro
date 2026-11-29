@@ -1,4 +1,5 @@
 ---
-import BaseLayout from '../../layouts/BaseLayout.astro'; import TopicIcon from '../../components/TopicIcon.astro'; import { topics,getExcerptsByTopic } from '../../lib/public-fixtures';
+import BaseLayout from '../../layouts/BaseLayout.astro'; import TopicIcon from '../../components/TopicIcon.astro'; import { loadPublicArchive } from '../../lib/content-repository';
+const { topics,getExcerptsByTopic }=await loadPublicArchive(Astro);
 ---
 <BaseLayout title="Topics — The Commonplace"><header class="page-intro topics-intro"><p class="eyebrow">Topics</p><h1>Browse by Topic</h1><p>Explore passages and writings by subject. Find ideas, arguments, and reflections across enduring themes.</p></header><div class="topic-directory">{topics.map((topic)=>{const count=getExcerptsByTopic(topic.slug).length;return <a href={'/topics/'+topic.slug}><TopicIcon name={topic.icon}/><span><strong>{topic.name}</strong><small>{count} {count===1?'excerpt':'excerpts'}</small></span><span aria-hidden="true">→</span></a>})}</div><aside class="directory-callout"><span><strong>Can’t find a topic?</strong><small>Browse every passage or explore by author or book.</small></span><a href="/excerpts">All excerpts →</a></aside></BaseLayout>

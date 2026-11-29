@@ -2,7 +2,8 @@
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import PublicPassage from '../../components/PublicPassage.astro';
 import Pagination from '../../components/Pagination.astro';
-import { excerpts, getExcerptAuthor } from '../../lib/public-fixtures';
+import { loadPublicArchive } from '../../lib/content-repository';
+const { excerpts, getExcerptAuthor } = await loadPublicArchive(Astro);
 const sort = Astro.url.searchParams.get('sort') === 'author' ? 'author' : 'recent';
 const requestedPage = Number.parseInt(Astro.url.searchParams.get('page') ?? '1', 10);
 const sorted = [...excerpts].sort((a,b) => sort === 'author' ? getExcerptAuthor(a).name.localeCompare(getExcerptAuthor(b).name) || a.slug.localeCompare(b.slug) : b.publishedOrder - a.publishedOrder);

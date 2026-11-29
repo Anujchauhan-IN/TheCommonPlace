@@ -1620,6 +1620,38 @@ main {
   }
 }
 
+.admin-auth {
+  width: min(100%, 560px);
+  margin: var(--space-section) auto;
+  padding: clamp(20px, 4vw, 36px);
+  border: 1px solid var(--color-rule);
+  background: var(--color-surface);
+}
+
+.admin-auth form,
+.admin-auth label {
+  display: grid;
+  gap: 8px;
+}
+
+.admin-auth form {
+  gap: 18px;
+  margin-block: 24px;
+}
+
+.admin-auth input,
+.admin-auth button {
+  min-height: 44px;
+  border: 1px solid var(--color-control-border);
+  border-radius: 0;
+  font: inherit;
+}
+
+.admin-auth input { padding: 10px 12px; background: var(--color-canvas); color: var(--color-ink); }
+.admin-auth button { padding: 10px 16px; background: var(--color-action); color: var(--color-canvas); cursor: pointer; }
+.form-error { border-left: 3px solid currentColor; padding-left: 12px; font-weight: 600; }
+.mfa-qr { width: min(240px, 100%); height: auto; background: white; padding: 8px; }
+
 @media (prefers-reduced-motion: no-preference) {
   a,
   button,

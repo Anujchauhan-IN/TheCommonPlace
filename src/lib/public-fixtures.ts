@@ -8,7 +8,7 @@ export interface BookFixture {
   slug: string;
   title: string;
   authorSlugs: string[];
-  workType: 'book' | 'essay' | 'poem' | 'play' | 'collection' | 'other';
+  workType: 'book' | 'essay' | 'letter' | 'speech' | 'poem' | 'article' | 'collection' | 'other' | 'play';
   publicationLabel?: string;
 }
 
@@ -17,7 +17,9 @@ export interface ExcerptFixture {
   title?: string;
   body: string;
   authorSlug: string;
+  authorName?: string;
   bookSlug: string;
+  bookTitle?: string;
   topicSlugs: string[];
   chapter?: string;
   edition?: string;

@@ -1,0 +1,6 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { issueCsrfToken } from '../../server/security';
+Astro.response.headers.set('Cache-Control','private, no-store'); const csrf=issueCsrfToken(Astro);
+---
+<BaseLayout title="Administration — The Commonplace" noindex={true}><section class="admin-auth"><p class="eyebrow">Private administration</p><h1>Administration</h1><p>Database access, administrator membership, MFA and protected routing are active. Editorial administration arrives in Phase 04.</p><form method="post" action="/admin/logout"><input type="hidden" name="csrf" value={csrf}/><button type="submit">Sign out</button></form></section></BaseLayout>

@@ -3,8 +3,8 @@ import PassageText from './PassageText.astro';
 import { getExcerptAuthor, getExcerptBook, type ExcerptFixture } from '../lib/public-fixtures';
 interface Props { excerpt: ExcerptFixture; showWork?: boolean; }
 const { excerpt, showWork = true } = Astro.props;
-const author = getExcerptAuthor(excerpt);
-const book = getExcerptBook(excerpt);
+const author = excerpt.authorName ? { name: excerpt.authorName, slug: excerpt.authorSlug } : getExcerptAuthor(excerpt);
+const book = excerpt.bookTitle ? { title: excerpt.bookTitle, slug: excerpt.bookSlug } : getExcerptBook(excerpt);
 const excerptHref = '/excerpts/' + excerpt.slug;
 ---
-<article class="public-passage"><a class="public-passage__body" href={excerptHref} aria-label={'Open passage by ' + author.name}><PassageText body={excerpt.body} /></a><div class="public-passage__meta"><a href={'/authors/' + author.slug}>{author.name}</a>{showWork && <cite><a href={'/books/' + book.slug}>{book.title}</a></cite>}</div><a class="public-passage__open" href={excerptHref}>Open passage <span aria-hidden="true">→</span></a></article>
+<article class="public-passage"><a class="public-passage__body" href={excerptHref} aria-label={'Open passage by ' + author.name}><PassageText body={excerpt.body} /></a><div class="public-passage__meta">{author.slug ? <a href={'/authors/' + author.slug}>{author.name}</a> : <span>{author.name}</span>}{showWork && <cite>{book.slug ? <a href={'/books/' + book.slug}>{book.title}</a> : book.title}</cite>}</div><a class="public-passage__open" href={excerptHref}>Open passage <span aria-hidden="true">→</span></a></article>

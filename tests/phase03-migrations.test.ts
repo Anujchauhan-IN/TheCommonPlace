@@ -1,0 +1,34 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+
+const migrations = [
+  '20261129030100_extensions_and_types.sql',
+  '20261129030200_core_schema.sql',
+  '20261129030300_authorization_and_publication.sql',
+  '20261129030400_defaults.sql',
+];
+const sql = migrations
+  .map((name) => readFileSync(new URL(`../supabase/migrations/${name}`, import.meta.url), 'utf8'))
+  .join('\n');
+
+describe('Phase 03 migrations', () => {
+  it('remain ordered and define every required table', () => {
+    expect(migrations).toEqual([...migrations].sort());
+    for (const table of ['authors','books','book_authors','editions','excerpts','excerpt_topics','topics','homepage_sections','homepage_selections','site_settings','navigation_items','pages','submissions','content_reports','content_revisions','redirects','admin_users','admin_activity','excerpt_working_drafts','abuse_limits']) {
+      expect(sql).toContain(`create table public.${table}`);
+    }
+  });
+
+  it('enforces publication visibility and administrator MFA sessions', () => {
+    expect(sql).toContain("status in ('published','scheduled')");
+    expect(sql).toContain("auth.jwt()->>'aal'");
+    expect(sql).toContain("interval '30 minutes'");
+    expect(sql).toContain("interval '12 hours'");
+    expect(sql).toContain('enable row level security');
+  });
+
+  it('does not grant anonymous writes or use a service role', () => {
+    expect(sql).not.toMatch(/grant\s+(insert|update|delete|all)[^;]+\s+to\s+anon/i);
+    expect(sql).not.toContain('service_role');
+  });
+});

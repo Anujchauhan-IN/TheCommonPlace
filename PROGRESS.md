@@ -3,7 +3,7 @@
 Last updated: 29 November 2026
 
 ## Current status
-- Current phase: Phase 02 complete; fixture-backed public pages verified
+- Current phase: Phase 03 complete; database and administrator authentication implementation verified statically
 - Authoritative plan: `project-plan.md` (version 1.0; unchanged)
 - Approved references inspected: `design/homepage-reference.png`, `design/excerpts-reference.png`, `design/authors-reference.png`, `design/books-reference.png`, `design/topic-reference.png`
 - Production mutations: none
@@ -12,7 +12,7 @@ Last updated: 29 November 2026
 - [x] Phase 00 — Foundation
 - [x] Phase 01 — Visual system and homepage
 - [x] Phase 02 — Public pages
-- [ ] Phase 03 — Database and authentication
+- [x] Phase 03 — Database and authentication
 - [ ] Phase 04 — Content administration
 - [ ] Phase 05 — Website administration
 - [ ] Phase 06 — Search and reader utilities
@@ -81,6 +81,16 @@ Last updated: 29 November 2026
 - Added public-page responsive styles, dark-mode token reuse, 44px controls, visible focus behavior and no-store dynamic page responses.
 - Added fixture integrity tests and Playwright coverage for public routes, mobile overflow, reading metadata and direct 404 status.
 
+## Phase 03 completed work
+- Added four ordered Supabase migrations covering extensions/enums, the complete Phase 03 schema, relationships, checks, indexes, publication visibility, RLS/grants and default configuration records.
+- Enforced due-publication visibility for published/scheduled excerpts and excluded drafts, future schedules, unpublished and deleted records from anonymous reads and related-record policies.
+- Added least-privilege anonymous SELECT grants, private moderation/audit/draft/session tables, explicit enabled administrator membership, JWT AAL2 checks and database-backed 30-minute idle/12-hour absolute admin sessions.
+- Added request-scoped Supabase SSR clients using Astro request/cookie boundaries plus a cookie-free anonymous client that works with both the Node Android development adapter and Cloudflare Workers.
+- Added protected `/admin`, login, TOTP enrollment/verification and logout routes with same-origin/CSRF checks, private no-store responses and security headers. Public registration and public recovery routes remain absent.
+- Added a public repository layer that uses anonymous RLS-backed Supabase queries when configured and retains the existing fixture archive only for unconfigured local visual development.
+- Added disposable database integrity/RLS assertions, migration contract tests, local Supabase auth configuration and detailed dashboard/bootstrap/migration instructions.
+- Added exact `@supabase/ssr` and `@supabase/supabase-js` dependencies and updated the lockfile.
+
 ## Verification results
 - Resume verification: `npm run check` passed with 0 errors, warnings or hints.
 - Resume verification: `npm run lint` passed.
@@ -98,13 +108,18 @@ Last updated: 29 November 2026
 - Phase 02 final `npm run lint` passed.
 - Phase 02 final `npm test` passed, 6 tests across 3 files.
 - Phase 02 final `npm run build` passed using the `@astrojs/cloudflare` production adapter.
+- Phase 03 final `npm run check` passed with 0 errors, warnings or hints.
+- Phase 03 final `npm run lint` passed after correcting the single remaining typed RPC diagnostic.
+- Phase 03 final `npm test` passed, 9 tests across 4 files.
+- Phase 03 final `npm run build` passed using the `@astrojs/cloudflare` production adapter.
+- The first Phase 03 gate attempt exposed cookie-adapter typing and a malformed test string; the corrected gate passed check/test/build, then the focused lint rerun passed. No result is reported as passing before its successful run.
 - Android Node-adapter smoke verification returned HTTP 200 for the homepage, directories, representative excerpt/author/book/topic details, informational pages and later-phase utility placeholders; an unknown author returned HTTP 404.
 - Smoke verification confirmed `Cache-Control: no-store` on dynamic public HTML.
 - Local Playwright was skipped because the documented Android host still has no supported Playwright browser executable.
 
 ## Decisions
 - `project-plan.md` remains unmodified.
-- Phase 01 and Phase 02 use accurately attributed representative fixtures only; no database, authentication, admin integration or later-phase utility functionality was implemented.
+- Phase 01 and Phase 02 representative fixtures remain available only as an unconfigured local visual-development fallback; configured environments use the anonymous Supabase repository and RLS. Phase 03 adds authentication infrastructure only, not Phase 04 editorial CRUD.
 - Search, bookmarks and suggestions have honest page structures only; their functional controls remain assigned to Phases 06 and 07.
 - Theme preference uses the specified `commonplace:v1:preferences` local-storage key and preserves other preference fields.
 - The mobile header follows the reference density by keeping search and menu visible; theme selection remains inside the overlaid menu.
@@ -112,8 +127,10 @@ Last updated: 29 November 2026
 - Adapter selection uses Astro's supported `--config` CLI option: Node config for `npm run dev`, default Cloudflare config for `dev:cloudflare`, checks, preview and production builds. No runtime monkey-patching or `node_modules` changes are used.
 
 ## Genuine blockers and limitations
-- No implementation blocker remains for Phase 02.
-- Playwright Chromium is not installed/supported in the current Android environment, so public-page browser screenshots and the new Playwright suite remain a Linux CI task.
+- No migration was applied to a local, test or remote Supabase database because no disposable Supabase database/CLI connection was available and remote mutation was prohibited.
+- `supabase/tests/phase03.sql` therefore remains pending execution against a disposable test project; direct anon/non-admin/AAL1/AAL2 API behavior and generated database types must be verified after applying the ordered migrations there.
+- Administrator login/TOTP enrollment requires dashboard-created test credentials and cannot be exercised without that external setup.
+- Playwright Chromium remains unavailable on the Android host; browser authentication checks remain a supported-host/CI task.
 
 ## Next phase
-Phase 03 — database schema, publication lifecycle, indexes, RLS, grants, local/test migrations, admin bootstrap and MFA, only when explicitly requested.
+Phase 04 — content administration, only when explicitly requested and after the Phase 03 migrations/database tests have been reviewed in a disposable test Supabase project.

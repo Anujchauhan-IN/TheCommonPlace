@@ -22,6 +22,8 @@
     "@astrojs/cloudflare": "14.4.9",
     "@astrojs/node": "11.1.14",
     "@astrojs/react": "7.1.9",
+    "@supabase/ssr": "0.12.7",
+    "@supabase/supabase-js": "2.119.2",
     "astro": "7.4.13",
     "react": "19.3.1",
     "react-dom": "19.3.1",

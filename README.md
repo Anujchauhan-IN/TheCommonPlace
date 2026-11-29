@@ -25,4 +25,6 @@ npm run build
 
 Playwright browser binaries may be unavailable on Android. Run `npm run test:e2e` where supported; CI installs Chromium and runs it on pull requests.
 
+Phase 03 Supabase migration order, dashboard setup, administrator bootstrap, MFA and database-test instructions are documented in `docs/supabase-phase03.md`. Migrations are never applied to a remote project automatically.
+
 See `project-plan.md`, `AGENTS.md`, and `PROGRESS.md` before making changes.
