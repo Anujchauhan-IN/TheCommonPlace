@@ -52,4 +52,6 @@ grant select on public.authors,public.books,public.book_authors,public.editions,
 grant select,insert,update,delete on public.authors,public.books,public.book_authors,public.editions,public.excerpts,public.excerpt_topics,public.topics,public.homepage_sections,public.homepage_selections,public.site_settings,public.navigation_items,public.pages,public.submissions,public.content_reports,public.content_revisions,public.redirects,public.admin_users,public.admin_activity,public.excerpt_working_drafts to authenticated;
 grant select on public.admin_sessions to authenticated;
 
+insert into private.schema_migrations(version, description) values ('20261129030300', 'authorization and publication') on conflict (version) do nothing;
+
 commit;

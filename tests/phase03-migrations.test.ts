@@ -25,6 +25,8 @@ describe('Phase 03 migrations', () => {
     expect(sql).toContain("interval '30 minutes'");
     expect(sql).toContain("interval '12 hours'");
     expect(sql).toContain('enable row level security');
+    expect(sql).toContain('create table if not exists private.schema_migrations');
+    for (const migration of migrations) expect(sql).toContain(migration.slice(0, 14));
   });
 
   it('does not grant anonymous writes or use a service role', () => {

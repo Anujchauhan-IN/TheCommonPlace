@@ -4,7 +4,7 @@ Last updated: 29 November 2026
 
 ## Current status
 - Current phase: Phase 03 complete; database and administrator authentication implementation verified statically
-- Authoritative plan: `project-plan.md` (version 1.0; unchanged)
+- Authoritative plan: `project-plan.md` (version 1.1; explicitly revised for the single-project Supabase decision)
 - Approved references inspected: `design/homepage-reference.png`, `design/excerpts-reference.png`, `design/authors-reference.png`, `design/books-reference.png`, `design/topic-reference.png`
 - Production mutations: none
 
@@ -88,7 +88,7 @@ Last updated: 29 November 2026
 - Added request-scoped Supabase SSR clients using Astro request/cookie boundaries plus a cookie-free anonymous client that works with both the Node Android development adapter and Cloudflare Workers.
 - Added protected `/admin`, login, TOTP enrollment/verification and logout routes with same-origin/CSRF checks, private no-store responses and security headers. Public registration and public recovery routes remain absent.
 - Added a public repository layer that uses anonymous RLS-backed Supabase queries when configured and retains the existing fixture archive only for unconfigured local visual development.
-- Added disposable database integrity/RLS assertions, migration contract tests, local Supabase auth configuration and detailed dashboard/bootstrap/migration instructions.
+- Added transaction-rolled-back database integrity/RLS assertions with unique test records, migration contract tests, Supabase auth configuration and detailed dashboard/bootstrap/migration instructions.
 - Added exact `@supabase/ssr` and `@supabase/supabase-js` dependencies and updated the lockfile.
 
 ## Verification results
@@ -113,12 +113,22 @@ Last updated: 29 November 2026
 - Phase 03 final `npm test` passed, 9 tests across 4 files.
 - Phase 03 final `npm run build` passed using the `@astrojs/cloudflare` production adapter.
 - The first Phase 03 gate attempt exposed cookie-adapter typing and a malformed test string; the corrected gate passed check/test/build, then the focused lint rerun passed. No result is reported as passing before its successful run.
+- Single-project infrastructure revision: `npx vitest run tests/phase03-migrations.test.ts` passed, 3 tests; unaffected application checks were not repeated.
 - Android Node-adapter smoke verification returned HTTP 200 for the homepage, directories, representative excerpt/author/book/topic details, informational pages and later-phase utility placeholders; an unknown author returned HTTP 404.
 - Smoke verification confirmed `Cache-Control: no-store` on dynamic public HTML.
 - Local Playwright was skipped because the documented Android host still has no supported Playwright browser executable.
 
+## Single Supabase project infrastructure revision
+- Adopted one authoritative Supabase project named `TheCommonplace` for both development and production; separate development, staging and production database projects are explicitly prohibited.
+- Revised `project-plan.md` to version 1.1 under explicit user approval, plus `AGENTS.md`, environment guidance, Supabase configuration and the Phase 03 operator documentation.
+- Added private, atomic migration tracking to all four existing migrations. Applied migration files remain append-only; future schema changes require new ordered migrations, backup review and safe forward-fix planning.
+- Revised the database test to use transaction-scoped unique slugs and unconditional rollback when run as one SQL Editor execution.
+- Documented tests that are unsafe on the shared project: destructive restores, Auth-user lifecycle automation, MFA resets, retention cleanup, real-content destructive operations and committed concurrency/load fixtures.
+- Documented pre-launch test-record inspection/removal, managed and operator backups, isolated restore verification and safe post-launch schema-change procedures.
+- No migration or remote data mutation was performed.
+
 ## Decisions
-- `project-plan.md` remains unmodified.
+- `project-plan.md` was revised only for the explicitly approved single-project Supabase decision; all schema, RLS, authentication and MFA requirements remain unchanged.
 - Phase 01 and Phase 02 representative fixtures remain available only as an unconfigured local visual-development fallback; configured environments use the anonymous Supabase repository and RLS. Phase 03 adds authentication infrastructure only, not Phase 04 editorial CRUD.
 - Search, bookmarks and suggestions have honest page structures only; their functional controls remain assigned to Phases 06 and 07.
 - Theme preference uses the specified `commonplace:v1:preferences` local-storage key and preserves other preference fields.
@@ -127,10 +137,11 @@ Last updated: 29 November 2026
 - Adapter selection uses Astro's supported `--config` CLI option: Node config for `npm run dev`, default Cloudflare config for `dev:cloudflare`, checks, preview and production builds. No runtime monkey-patching or `node_modules` changes are used.
 
 ## Genuine blockers and limitations
-- No migration was applied to a local, test or remote Supabase database because no disposable Supabase database/CLI connection was available and remote mutation was prohibited.
-- `supabase/tests/phase03.sql` therefore remains pending execution against a disposable test project; direct anon/non-admin/AAL1/AAL2 API behavior and generated database types must be verified after applying the ordered migrations there.
+- No migration was applied to the authoritative `TheCommonplace` Supabase project because remote mutation was prohibited.
+- `supabase/tests/phase03.sql` remains pending execution as one rolled-back SQL Editor transaction after the ordered migrations are manually applied; direct anonymous/AAL1/AAL2 behavior and generated database types must then be verified against the authoritative schema.
+- Automated non-admin Auth-user lifecycle, MFA-reset, destructive restore, retention cleanup and committed concurrency/load tests are intentionally prohibited against the shared project; any required non-admin check must use a clearly named temporary Dashboard user that is deleted immediately.
 - Administrator login/TOTP enrollment requires dashboard-created test credentials and cannot be exercised without that external setup.
 - Playwright Chromium remains unavailable on the Android host; browser authentication checks remain a supported-host/CI task.
 
 ## Next phase
-Phase 04 — content administration, only when explicitly requested and after the Phase 03 migrations/database tests have been reviewed in a disposable test Supabase project.
+Phase 04 — content administration, only when explicitly requested and after the four Phase 03 migrations and safe rolled-back database tests have been reviewed and manually executed on the single `TheCommonplace` Supabase project.

@@ -1,30 +1,109 @@
 # Phase 03 Supabase setup
 
-Use separate Supabase projects for test and production. Never paste production keys into the repository, and do not use a service-role key in the application.
+The project uses one authoritative Supabase project named **TheCommonplace** throughout development and production. Do not create separate development, staging or production database projects. The same database used during development becomes the production database at launch.
 
-## Migration order
+Never commit credentials, place a service-role key in the application, or apply a remote migration without explicit authorization.
 
-Run these files exactly once, in this order, in a disposable local/test project first:
+## Create and connect the project
+
+1. In the Supabase Dashboard, create one project with the project name `TheCommonplace` and record its region and project reference in the operator password manager.
+2. Open **Project Settings → API**. Copy the Project URL into `PUBLIC_SUPABASE_URL` and the publishable/anon key into `PUBLIC_SUPABASE_PUBLISHABLE_KEY` for local Astro and the eventual Cloudflare deployment. Both environments point to this same project.
+3. Keep `SITE_URL=http://localhost:4321` locally. At launch, set the deployed application's `SITE_URL` to the verified owned HTTPS origin without changing the Supabase project.
+4. Never configure the service-role key in Astro, browser code or Cloudflare application variables.
+
+## Apply the existing migrations manually
+
+The migration files are authoritative and append-only. Each migration executes in a transaction and records itself in `private.schema_migrations` only after its schema work succeeds.
+
+In **SQL Editor**, create a new query for each file, paste the complete file contents, review them, and run exactly one file at a time in this order:
 
 1. `supabase/migrations/20261129030100_extensions_and_types.sql`
 2. `supabase/migrations/20261129030200_core_schema.sql`
 3. `supabase/migrations/20261129030300_authorization_and_publication.sql`
 4. `supabase/migrations/20261129030400_defaults.sql`
 
-With the Supabase CLI installed on a supported host, `supabase db reset` applies the ordered migrations locally. No command in this repository targets a remote database automatically. Run `psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/phase03.sql` only against the disposable test database.
+Do not combine, reorder or partially run the files. Stop on any error; do not continue to the next migration until the failure has been reviewed. Repository commands do not apply these migrations remotely.
 
-## Dashboard configuration
+After all four succeed, run this read-only verification in SQL Editor:
 
-1. Authentication > Providers > Email: enable email/password sign-in, disable new-user signups and disable anonymous sign-ins.
-2. Authentication > URL Configuration: set the owned production site URL when known; add only explicit local/test redirect URLs.
-3. Authentication > Multi-Factor Authentication: enable TOTP enrollment and verification. Do not enable phone MFA for this workflow.
-4. Authentication > Users: create the initial administrator manually with a strong unique password. Do not expose a public registration or recovery route.
-5. Copy the user's UUID, then run the reviewed statement in the SQL editor: `insert into public.admin_users(user_id, enabled) values ('USER_UUID', true);`.
-6. Sign in at `/admin/login`, enroll TOTP at `/admin/mfa`, verify it, and retain recovery access through the provider dashboard after identity verification.
-7. Project Settings > API: set `PUBLIC_SUPABASE_URL` and the publishable/anon key in the matching environment. Never configure the service-role key in Astro or Cloudflare.
-8. Keep JWT/session defaults compatible with the server-enforced 30-minute idle and 12-hour absolute administrator session. The database session record is authoritative for admin access.
-9. Before production, review provider backups and retention. Maintain weekly operator-controlled encrypted PostgreSQL dumps and content exports, retain four, and test restoration in a separate project.
+```sql
+select version, description, applied_at
+from private.schema_migrations
+order by version;
+```
 
-## Security behavior
+It must return exactly these versions in order: `20261129030100`, `20261129030200`, `20261129030300`, `20261129030400`.
 
-Anonymous access is SELECT-only and RLS exposes only due published/scheduled excerpts plus related visible records. Drafts, future schedules, deleted records, moderation data, working drafts, audit records, administrator membership and sessions have no anonymous policy. Admin writes require an enabled `admin_users` row, JWT `aal2`, and an active database session. Public signup remains disabled.
+## Configure administrator authentication
+
+1. **Authentication → Providers → Email**: enable email/password sign-in, disable new-user signup, and disable anonymous sign-ins.
+2. **Authentication → URL Configuration**: while developing, set the site URL to `http://localhost:4321` and allow only explicit local callback URLs. At launch, replace the site URL with the verified HTTPS origin and retain local URLs only if development still requires them.
+3. **Authentication → Multi-Factor Authentication**: enable TOTP enrollment and verification. Phone MFA is not part of this workflow.
+4. **Authentication → Users**: manually create the sole initial administrator with a strong unique password. There is no public registration or recovery route.
+5. Copy that user's UUID and run the reviewed statement below in SQL Editor:
+
+```sql
+insert into public.admin_users(user_id, enabled)
+values ('ADMIN_USER_UUID', true)
+on conflict (user_id) do update set enabled = excluded.enabled;
+```
+
+6. Start the application, sign in at `/admin/login`, enroll TOTP at `/admin/mfa`, verify a code, and confirm `/admin` is accessible.
+7. Sign out and confirm `/admin` redirects to login. Confirm an AAL1 session cannot enter protected administration until TOTP verification succeeds.
+8. Administrator recovery is performed only through the Supabase Dashboard after identity verification.
+
+The database enforces enabled `admin_users` membership, JWT `aal2`, a 30-minute idle limit and a 12-hour absolute administrator session. Public signup remains disabled.
+
+## Verify database security
+
+Run `supabase/tests/phase03.sql` as one SQL Editor execution only after all migrations are present. It creates uniquely prefixed records inside one transaction, tests integrity and anonymous visibility, and ends with `rollback`; it must never be changed to `commit`.
+
+Also verify manually:
+
+- an anonymous public query returns only due published/scheduled excerpts;
+- drafts, future schedules, unpublished and deleted excerpts are absent;
+- anonymous insert/update/delete requests are denied;
+- `admin_users`, `admin_sessions`, moderation records, working drafts and audit records are unreadable anonymously;
+- an enabled administrator at AAL2 can use protected routes;
+- the same administrator at AAL1 is denied until TOTP verification.
+
+### Tests that must not run automatically against the shared project
+
+These operations cannot be safely enclosed in the database rollback used by the SQL test and must remain manual, narrowly scoped or deferred:
+
+- creating/deleting non-administrator Auth users solely for tests;
+- TOTP unenrollment, MFA reset and administrator recovery tests;
+- destructive backup restoration or point-in-time recovery drills against the authoritative project;
+- retention cleanup jobs that delete existing rows;
+- permanent-delete, bulk destructive or migration rollback experiments involving real content;
+- concurrency/load suites that require committed rows or can expose transient test content publicly.
+
+Use the real administrator account for safe AAL1/AAL2 route checks. If a non-admin authorization check is required before launch, create one clearly named temporary Dashboard user, do not grant `admin_users` membership, perform only read/deny checks, and delete the Auth user immediately afterward.
+
+## Test-record cleanup before launch
+
+The Phase 03 SQL test should leave no rows because it rolls back. Before launch, run this read-only check:
+
+```sql
+select 'authors' as source, slug::text from public.authors where slug::text like 'phase03-test-%'
+union all select 'books', slug::text from public.books where slug::text like 'phase03-test-%'
+union all select 'topics', slug::text from public.topics where slug::text like 'phase03-test-%'
+union all select 'excerpts', slug::text from public.excerpts where slug::text like 'phase03-test-%';
+```
+
+The result must be empty. If rows exist, investigate first. Remove only confirmed test records in a reviewed transaction, deleting excerpts before editions/books/topics/authors. Never use a broad cleanup pattern or delete real content.
+
+## Migration tracking and post-launch changes
+
+- Never edit or rename a migration already listed in `private.schema_migrations`.
+- Every schema change receives a new timestamped file in `supabase/migrations` and an atomic tracking insert in that file.
+- Review SQL, lock impact, RLS/grant changes, backward compatibility and a rollback/forward-fix plan before execution.
+- Take and verify a current backup before post-launch DDL. Prefer additive changes, short transactions and explicit `lock_timeout`/`statement_timeout` for potentially blocking work.
+- Apply one reviewed migration manually, verify its tracking row, then smoke-test anonymous reads, admin AAL2 access and affected workflows before continuing.
+- If a migration fails, preserve the error output and repair it with a new reviewed migration or safe forward fix; do not rewrite recorded history.
+
+## Backups and recovery
+
+Enable and verify the Supabase plan's managed backup/PITR capabilities before launch. In addition, create a weekly operator-controlled encrypted PostgreSQL dump and content export, retain four weekly copies, and record completion without storing credentials in the repository.
+
+A restore test must never overwrite the authoritative `TheCommonplace` project. Before launch, validate a backup only through a provider-supported isolated restore or a temporary operator-controlled PostgreSQL restore target, then destroy that temporary target after verification. After launch, recovery actions require explicit authorization and a documented maintenance/rollback plan.

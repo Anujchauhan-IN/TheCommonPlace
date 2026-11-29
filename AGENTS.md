@@ -14,7 +14,7 @@
 - Zod validates environment and request boundaries. Supabase PostgreSQL/Auth/RLS and PostgreSQL search arrive only in their planned phases.
 - Use request-scoped Supabase clients, least-privilege public reads, explicit admin membership and MFA/AAL2. Never expose or routinely use a service-role key.
 - Dynamic HTML/API responses are `no-store`; only fingerprinted static assets receive long immutable caching. Admin and preview responses are private/no-store.
-- Keep local/test and production environments separate. Public and server-only variables must stay clearly separated.
+- Use the single Supabase project named `TheCommonplace` throughout development and production; do not introduce separate development, staging or production database projects. Public and server-only variables must stay clearly separated.
 
 ## Design contract
 - `design/homepage-reference.png` is the approved visual direction. Phase 01 must compare real screenshots against it.
@@ -44,4 +44,4 @@
 - `npm run dev:cloudflare` uses `astro.config.mjs` for Cloudflare-specific local verification on supported hosts. `npm run build` always uses the Cloudflare production adapter.
 - Keep server code adapter-neutral where practical. Future request-scoped Supabase clients must use standard Astro request/cookie boundaries and the same validated environment variables in both development modes.
 - Avoid desktop-only scripts, global package assumptions, Docker requirements, and unnecessary native dependencies.
-- Use `npm ci` after the lockfile exists. Run Chromium/Firefox/WebKit and database suites in GitHub Actions when local Android browser/runtime support is unavailable; report unrun checks explicitly.
+- Use `npm ci` after the lockfile exists. Database tests against the shared Supabase project must use uniquely named records and transaction rollback; never run destructive, backup-restore, Auth-user lifecycle or MFA-reset tests against it. Run Chromium/Firefox/WebKit where supported and report unrun checks explicitly.

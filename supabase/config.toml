@@ -1,4 +1,4 @@
-project_id = "the-commonplace-local"
+project_id = "TheCommonplace"
 
 [api]
 enabled = true

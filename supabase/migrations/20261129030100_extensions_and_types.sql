@@ -8,6 +8,13 @@ create extension if not exists pg_trgm with schema extensions;
 create schema if not exists private;
 revoke all on schema private from public, anon, authenticated;
 
+create table if not exists private.schema_migrations (
+  version text primary key,
+  description text not null,
+  applied_at timestamptz not null default now()
+);
+revoke all on private.schema_migrations from public, anon, authenticated;
+
 do $$ begin create type public.work_type as enum ('book','essay','letter','speech','poem','article','collection','other'); exception when duplicate_object then null; end $$;
 do $$ begin create type public.publication_status as enum ('draft','scheduled','published','unpublished'); exception when duplicate_object then null; end $$;
 do $$ begin create type public.homepage_mode as enum ('manual','latest','automatic'); exception when duplicate_object then null; end $$;
@@ -31,5 +38,7 @@ begin
   if row(new.*) is distinct from row(old.*) then new.revision = old.revision + 1; end if;
   return new;
 end $$;
+
+insert into private.schema_migrations(version, description) values ('20261129030100', 'extensions and types') on conflict (version) do nothing;
 
 commit;
