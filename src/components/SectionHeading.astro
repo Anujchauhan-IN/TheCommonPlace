@@ -1,0 +1,14 @@
+---
+interface Props {
+  title: string;
+  href?: string;
+  id?: string;
+}
+
+const { title, href, id } = Astro.props;
+---
+
+<div class="section-heading">
+  {href ? <a id={id} href={href}>{title}</a> : <h2 id={id}>{title}</h2>}
+  <span aria-hidden="true"></span>
+</div>

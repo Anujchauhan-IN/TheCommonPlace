@@ -1,0 +1,42 @@
+---
+import SiteHeader from '../components/SiteHeader.astro';
+import '../styles/global.css';
+
+interface Props {
+  title?: string;
+  description?: string;
+}
+
+const {
+  title = 'The Commonplace',
+  description = 'A text-first literary archive of noteworthy passages and substantial readings.',
+} = Astro.props;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#DFE7EA" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#202725" media="(prefers-color-scheme: dark)" />
+    <title>{title}</title>
+    <script is:inline src="/scripts/theme.js"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main-content">Skip to content</a>
+    <div class="page-shell">
+      <SiteHeader />
+      <main id="main-content"><slot /></main>
+      <footer class="site-footer">
+        <p>The Commonplace</p>
+        <nav aria-label="Footer navigation">
+          <a href="/about">About</a>
+          <a href="/editorial-policy">Editorial policy</a>
+          <a href="/privacy">Privacy</a>
+        </nav>
+      </footer>
+    </div>
+  </body>
+</html>

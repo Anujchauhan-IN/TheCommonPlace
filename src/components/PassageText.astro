@@ -1,0 +1,16 @@
+---
+interface Props {
+  body: string;
+  class?: string;
+}
+
+const { body, class: className } = Astro.props;
+const newline = String.fromCharCode(10);
+const paragraphs = body.split(newline + newline);
+---
+
+<div class:list={['passage-text', className]}>
+  {paragraphs.map((paragraph) => (
+    <p>{paragraph.split(newline).map((line, index, lines) => <>{line}{index < lines.length - 1 && <br />}</>)}</p>
+  ))}
+</div>

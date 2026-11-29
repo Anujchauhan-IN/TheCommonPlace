@@ -1,0 +1,15 @@
+---
+interface Props {
+  author: string;
+  work: string;
+  compact?: boolean;
+}
+
+const { author, work, compact = false } = Astro.props;
+---
+
+<p class:list={['attribution', { 'attribution--compact': compact }]}>
+  <span>{author}</span>
+  <span class="attribution__separator" aria-hidden="true">·</span>
+  <cite>{work}</cite>
+</p>

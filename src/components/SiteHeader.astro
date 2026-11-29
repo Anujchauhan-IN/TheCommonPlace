@@ -1,0 +1,48 @@
+---
+import Icon from './Icon.astro';
+import ThemeToggle from './ThemeToggle.astro';
+
+const primary = [
+  { label: 'Home', href: '/' },
+  { label: 'Excerpts', href: '/excerpts' },
+  { label: 'Authors', href: '/authors' },
+  { label: 'Books', href: '/books' },
+  { label: 'Topics', href: '/topics' },
+];
+
+const secondary = [
+  { label: 'Search', href: '/search' },
+  { label: 'My Commonplace', href: '/saved' },
+  { label: 'Suggest', href: '/suggest' },
+  { label: 'About', href: '/about' },
+];
+---
+
+<header class="site-header">
+  <div class="masthead-row">
+    <a class="wordmark" href="/" aria-label="The Commonplace home">The Commonplace</a>
+    <div class="header-actions">
+      <a class="icon-button" href="/search" aria-label="Search"><Icon name="search" /></a>
+      <details class="site-menu">
+        <summary class="icon-button" aria-label="Open menu"><span></span><span></span><span></span></summary>
+        <nav aria-label="Menu navigation">
+          <ul>
+            {primary.map((item) => <li class="menu-primary"><a href={item.href}>{item.label}</a></li>)}
+            {secondary.map((item) => <li><a href={item.href}>{item.label}</a></li>)}
+          </ul>
+        </nav>
+        <div class="menu-theme">
+          <span>Appearance</span>
+          <ThemeToggle />
+        </div>
+      </details>
+    </div>
+  </div>
+  <nav class="primary-nav" aria-label="Primary navigation">
+    <ul>
+      {primary.map((item, index) => (
+        <li><a href={item.href} aria-current={index === 0 ? 'page' : undefined}>{item.label}</a></li>
+      ))}
+    </ul>
+  </nav>
+</header>
