@@ -9,7 +9,6 @@ const { author, work, compact = false } = Astro.props;
 ---
 
 <p class:list={['attribution', { 'attribution--compact': compact }]}>
-  <span>{author}</span>
-  <span class="attribution__separator" aria-hidden="true">·</span>
-  <cite>{work}</cite>
+  <span class="attribution__author">{author}</span>
+  <cite class="attribution__work">{work}</cite>
 </p>

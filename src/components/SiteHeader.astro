@@ -11,7 +11,6 @@ const primary = [
 ];
 
 const secondary = [
-  { label: 'Search', href: '/search' },
   { label: 'My Commonplace', href: '/saved' },
   { label: 'Suggest', href: '/suggest' },
   { label: 'About', href: '/about' },
@@ -23,17 +22,29 @@ const secondary = [
     <a class="wordmark" href="/" aria-label="The Commonplace home">The Commonplace</a>
     <div class="header-actions">
       <a class="icon-button" href="/search" aria-label="Search"><Icon name="search" /></a>
-      <details class="site-menu">
-        <summary class="icon-button" aria-label="Open menu"><span></span><span></span><span></span></summary>
-        <nav aria-label="Menu navigation">
-          <ul>
-            {primary.map((item) => <li class="menu-primary"><a href={item.href}>{item.label}</a></li>)}
-            {secondary.map((item) => <li><a href={item.href}>{item.label}</a></li>)}
-          </ul>
-        </nav>
-        <div class="menu-theme">
-          <span>Appearance</span>
-          <ThemeToggle />
+      <details class="site-menu" data-site-menu>
+        <summary
+          class="icon-button site-menu__toggle"
+          aria-label="Open menu"
+          aria-controls="site-menu-panel"
+          aria-expanded="false"
+          aria-haspopup="true"
+          data-menu-toggle
+        >
+          <span class="site-menu__open-icon"><Icon name="menu" size={27} /></span>
+          <span class="site-menu__close-icon"><Icon name="close" size={25} /></span>
+        </summary>
+        <div class="site-menu__panel" id="site-menu-panel" data-menu-panel>
+          <nav aria-label="Menu navigation">
+            <ul>
+              {primary.map((item) => <li class="menu-primary"><a href={item.href}>{item.label}</a></li>)}
+              {secondary.map((item) => <li><a href={item.href}>{item.label}</a></li>)}
+            </ul>
+          </nav>
+          <div class="menu-theme">
+            <span>Appearance</span>
+            <ThemeToggle />
+          </div>
         </div>
       </details>
     </div>

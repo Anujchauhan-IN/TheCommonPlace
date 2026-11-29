@@ -3,7 +3,7 @@
 Last updated: 29 November 2026
 
 ## Current status
-- Current phase: Phase 01 — Visual system and homepage complete
+- Current phase: Phase 01 complete; usability and visual hierarchy refinement complete
 - Authoritative plan: `project-plan.md` (version 1.0; unchanged)
 - Approved reference inspected: `design/homepage-reference.png`
 - Production mutations: none
@@ -35,25 +35,54 @@ Last updated: 29 November 2026
 - Added responsive layouts for mobile, tablet and desktop, including stacked compositions below 640px and two-column subject/author/bookshelf arrangements at wider sizes.
 - Added fixture integrity tests and expanded Playwright coverage for homepage sections, 320px overflow, mobile navigation and theme selection.
 
+## Android development compatibility fix
+- Added the exact compatible official `@astrojs/node` 11.1.14 adapter for local Android SSR development.
+- Added shared Astro configuration plus `astro.config.local.mjs`; `npm run dev` now uses the Node adapter and never loads the Cloudflare Vite runtime.
+- Added `npm run dev:cloudflare` for Cloudflare-specific development on supported hosts.
+- Preserved `astro.config.mjs` as the default Cloudflare configuration, so production builds and deployment remain unchanged.
+- Kept the shared application configuration and future Supabase boundaries adapter-neutral; both modes use the same Astro routes, environment variables and request/cookie interfaces.
+
+## Focused Phase 01 visual refinement
+- Replaced the CSS hamburger construction with consistent SVG menu and close icons inside a fixed 44px control.
+- Converted the dropdown to a fully overlaid, theme-aware panel with no header reflow; integrated appearance controls and omitted duplicate desktop primary links.
+- Added synchronized `aria-expanded`/labels, outside-click dismissal, Escape dismissal with focus restoration, native keyboard operation and link-close behavior.
+- Increased navigation, attribution and section-label legibility while reducing excessive section-label tracking.
+- Improved long-read line-height and paragraph spacing without changing the approved type families.
+- Increased tablet/desktop gutters while preserving 16px mobile space.
+- Reworked author spotlight breakpoints to avoid narrow passage columns, reduced vertical rules, protected author-name spacing and made the mobile author link compact.
+- Standardized homepage arrow icon sizing and editorial link alignment.
+
+## Phase 01 usability and hierarchy refinement
+- Added reusable `ExcerptContainer`, `ExcerptAction` and `TopicLabel` components so later public pages can inherit clear content boundaries and explicit navigation language.
+- Added semantic hierarchy aliases for excerpt surfaces, borders and identity surfaces using only the approved colour tokens in both themes.
+- Separated attribution into a medium-weight sans-serif author line and a smaller italic serif work title; removed continuous dot-separated metadata.
+- Added compact rectangular topic labels with borders and 44px interactive height.
+- Applied bordered solid excerpt containers to featured, subject, author, bookshelf and recent content while retaining the long reading as a natural article composition.
+- Reduced the author spotlight name scale, placed identity in a distinct stronger sage area, separated each passage and added an explicit `Explore author` action.
+- Added explicit `Open passage`, `Explore book` and `Browse all excerpts` labels so important navigation no longer depends on unexplained arrows.
+- Preserved varied editorial compositions rather than converting the homepage into a uniform card grid.
+
 ## Verification results
+- `npm run dev -- --host 127.0.0.1 --port 4321`: started successfully on Android using `@astrojs/node`; `/` and `HEAD /` returned HTTP 200, with topic labels and explicit author/book actions present in rendered HTML.
 - `npm run check`: passed with 0 errors, warnings or hints.
 - `npm run lint`: passed.
 - `npm test`: passed, 4 tests across 2 files.
-- `npm run build`: passed using Astro server output and the Cloudflare adapter.
+- `npm run build`: passed and explicitly reported `adapter: @astrojs/cloudflare`.
 - Default token contrast calculations passed AA: light text ratios 6.39–13.51:1; dark text ratios 8.71–12.74:1; action colours 7.39:1 light and 10.09:1 dark.
-- Source scan found no gradients, shadows, background images or external Google Font calls.
-- `npm run test:e2e` and screenshot comparison were not rerun locally: Phase 00 established that Cloudflare's Vite plugin cannot start on this Android host because `uv_interface_addresses` returns error 13. The Linux CI workflow remains configured for Chromium.
+- Source scan found no gradients, shadows, background images, new colour values or external Google Font calls.
+- Playwright coverage includes the hierarchy containers, topic treatment, explicit author/book actions, menu state, fixed header dimensions, Escape/outside-click dismissal, 320px overflow, theme selection and desktop duplicate-link behavior. It remains unrun locally because the Android host has no Playwright Chromium executable (`ENOENT`); Linux CI remains configured to install Chromium and run it.
 
 ## Decisions
 - `project-plan.md` remains unmodified.
 - Phase 01 uses accurately attributed representative fixtures only; no database, authentication, admin or later-phase routes were implemented.
 - Theme preference uses the specified `commonplace:v1:preferences` local-storage key and preserves other preference fields.
-- The mobile header follows the reference density by keeping search and menu visible; theme selection is inside the menu.
+- The mobile header follows the reference density by keeping search and menu visible; theme selection remains inside the overlaid menu.
 - The Cloudflare adapter continues to use passthrough image handling; no image infrastructure was introduced.
+- Adapter selection uses Astro's supported `--config` CLI option: Node config for `npm run dev`, default Cloudflare config for `dev:cloudflare`, checks, preview and production builds. No runtime monkey-patching or `node_modules` changes are used.
 
 ## Genuine blockers and limitations
-- No implementation blocker to Phase 02.
-- Browser screenshots and Playwright execution remain unverified on this Android host. Run the configured Linux CI browser job and compare 320/360/390/430/768/1280 screenshots before treating visual acceptance as independently browser-confirmed.
+- No local development-server or implementation blocker to Phase 02.
+- Playwright Chromium is not installed/supported in the current Android environment, so browser screenshots remain a Linux CI task. The server-side cause of the earlier Playwright failure is resolved.
 
 ## Next phase
 Phase 02 — public directories, detail pages, reading view, navigation, pagination and reusable passage interfaces using typed fixtures only, when explicitly requested.

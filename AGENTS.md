@@ -35,10 +35,13 @@
 - Prefer Astro components and server-first code. Keep browser JavaScript minimal.
 - Put pages in `src/pages`, shared UI in `src/components`, layouts in `src/layouts`, validation/config in `src/config`, domain/data code in `src/lib`, and server-only code in `src/server`.
 - Unit tests live in `tests`; Playwright tests live in `e2e`. Database migrations will live in `supabase/migrations` from Phase 03.
-- Required scripts: `dev`, `build`, `preview`, `check`, `test`, `test:e2e`, `lint`.
+- Required scripts: `dev`, `dev:cloudflare`, `build`, `preview`, `check`, `test`, `test:e2e`, `lint`.
 - Keep dependencies minimal and verify current peer/engine compatibility before adding any.
 
 ## Android/Acode/Termux
 - All routine commands must work from a POSIX shell with Node/npm on Android ARM64 where package support permits.
+- `npm run dev` uses `astro.config.local.mjs` with the official Node adapter so Android development does not load the Cloudflare Vite runtime.
+- `npm run dev:cloudflare` uses `astro.config.mjs` for Cloudflare-specific local verification on supported hosts. `npm run build` always uses the Cloudflare production adapter.
+- Keep server code adapter-neutral where practical. Future request-scoped Supabase clients must use standard Astro request/cookie boundaries and the same validated environment variables in both development modes.
 - Avoid desktop-only scripts, global package assumptions, Docker requirements, and unnecessary native dependencies.
 - Use `npm ci` after the lockfile exists. Run Chromium/Firefox/WebKit and database suites in GitHub Actions when local Android browser/runtime support is unavailable; report unrun checks explicitly.
