@@ -15,8 +15,6 @@ export async function authorizeAdministrator(context: APIContext, touch = true):
   const { data: membership } = await supabase.from('admin_users').select('user_id,enabled').eq('user_id', user.id).eq('enabled', true).maybeSingle();
   if (!membership) return { authorized: false, reason: 'not-admin' };
   if (touch) {
-    // Database types are regenerated after applying the migrations to the local/test project.
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
     const { data: active, error: touchError } = await supabase.rpc('touch_admin_session');
     if (touchError || active !== true) return { authorized: false, reason: 'expired' };
   }

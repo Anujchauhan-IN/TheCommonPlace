@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-argument */
 import type { APIContext } from 'astro';
 import {
   authors as fixtureAuthors,
@@ -68,8 +67,27 @@ export async function loadPublicArchive(context: APIContext): Promise<PublicArch
   for (const row of [...(bookAuthorsResult.data ?? [])].sort((a, b) => a.position - b.position)) bookAuthorIds.set(row.book_id, [...(bookAuthorIds.get(row.book_id) ?? []), row.author_id]);
   const topicIds = new Map<string, string[]>();
   for (const row of excerptTopicsResult.data ?? []) topicIds.set(row.excerpt_id, [...(topicIds.get(row.excerpt_id) ?? []), row.topic_id]);
-  const authors: AuthorFixture[] = (authorsResult.data ?? []).map((row) => ({ slug: String(row.slug), name: row.name, lifespan: row.lifespan_label ?? (row.birth_year && row.death_year ? `${row.birth_year}–${row.death_year}` : undefined) })).map((row) => row.lifespan ? row : { slug: row.slug, name: row.name });
-  const books: BookFixture[] = (booksResult.data ?? []).map((row) => ({ slug: String(row.slug), title: row.title, authorSlugs: (bookAuthorIds.get(row.id) ?? []).map((id) => String(authorById.get(id)?.slug ?? '')).filter(Boolean), workType: row.work_type, publicationLabel: row.date_label ?? (row.publication_year ? String(row.publication_year) : undefined) })).map((row) => row.publicationLabel ? row : { slug: row.slug, title: row.title, authorSlugs: row.authorSlugs, workType: row.workType });
+  const authors: AuthorFixture[] = (authorsResult.data ?? []).map((row) => {
+    const lifespan = row.lifespan_label ?? (
+      row.birth_year !== null && row.death_year !== null
+        ? `${row.birth_year}–${row.death_year}`
+        : undefined
+    );
+    return lifespan
+      ? { slug: String(row.slug), name: row.name, lifespan }
+      : { slug: String(row.slug), name: row.name };
+  });
+  const books: BookFixture[] = (booksResult.data ?? []).map((row) => {
+    const authorSlugs = (bookAuthorIds.get(row.id) ?? [])
+      .map((id) => String(authorById.get(id)?.slug ?? ''))
+      .filter(Boolean);
+    const publicationLabel = row.date_label ?? (
+      row.publication_year !== null ? String(row.publication_year) : undefined
+    );
+    return publicationLabel
+      ? { slug: String(row.slug), title: row.title, authorSlugs, workType: row.work_type, publicationLabel }
+      : { slug: String(row.slug), title: row.title, authorSlugs, workType: row.work_type };
+  });
   const topics: TopicFixture[] = (topicsResult.data ?? []).map((row) => ({ slug: String(row.slug), name: row.name, description: row.description ?? '', icon: 'knowledge' }));
   const excerpts: ExcerptFixture[] = (excerptsResult.data ?? []).map((row, index) => {
     const edition = row.edition_id ? editionById.get(row.edition_id) : undefined;

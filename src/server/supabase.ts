@@ -1,6 +1,7 @@
 import { createServerClient, type CookieOptionsWithName } from '@supabase/ssr';
 import { createClient } from '@supabase/supabase-js';
 import type { APIContext, AstroCookies } from 'astro';
+import type { Database } from '../../database.types';
 import { supabaseEnvironmentSchema } from '../config/env';
 import { createSupabaseFetch, type SupabaseFetchTrace } from './supabase-fetch';
 
@@ -55,7 +56,7 @@ function cookieAdapter(request: Request, cookies: AstroCookies) {
 export function createRequestSupabaseClient(context: APIContext, trace?: SupabaseFetchTrace) {
   const configuration = getSupabaseConfiguration(context);
   if (!configuration) return null;
-  return createServerClient(configuration.url, configuration.publishableKey, {
+  return createServerClient<Database>(configuration.url, configuration.publishableKey, {
     global: { fetch: createSupabaseFetch(trace) },
     cookies: cookieAdapter(context.request, context.cookies),
   });
@@ -64,7 +65,7 @@ export function createRequestSupabaseClient(context: APIContext, trace?: Supabas
 export function createPublicSupabaseClient(context: APIContext) {
   const configuration = getSupabaseConfiguration(context);
   if (!configuration) return null;
-  return createClient(configuration.url, configuration.publishableKey, {
+  return createClient<Database>(configuration.url, configuration.publishableKey, {
     global: { fetch: createSupabaseFetch() },
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
   });

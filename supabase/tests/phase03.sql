@@ -37,7 +37,11 @@ begin
 
  perform set_config('app.phase03_test_prefix', prefix, true);
  perform set_config('app.phase03_admin_user_id', admin_user_id::text, true);
- perform set_config('app.phase03_admin_session_id', gen_random_uuid()::text, true);
+ perform set_config(
+  'app.phase03_admin_session_id',
+  ('00000000-0000-4000-8000-' || substr(replace(gen_random_uuid()::text, '-', ''), 1, 12))::uuid::text,
+  true
+ );
  perform set_config('app.phase03_non_admin_user_id', gen_random_uuid()::text, true);
  perform set_config('app.phase03_non_admin_session_id', gen_random_uuid()::text, true);
 
@@ -85,6 +89,8 @@ begin
  values(section_id, 1, hidden_author_id);
 
  perform set_config('app.phase03_author_id', author_id::text, true);
+ perform set_config('app.phase03_book_id', book_id::text, true);
+ perform set_config('app.phase03_edition_id', edition_id::text, true);
  perform set_config('app.phase03_visible_id', visible_id::text, true);
  perform set_config('app.phase03_section_id', section_id::text, true);
 
@@ -140,6 +146,8 @@ begin
  if has_table_privilege('anon', 'public.admin_sessions', 'SELECT') then raise exception 'admin sessions are readable anonymously'; end if;
  if has_table_privilege('anon', 'public.submissions', 'SELECT') then raise exception 'moderation records are readable anonymously'; end if;
  if has_function_privilege('anon', 'public.establish_admin_session()', 'EXECUTE') then raise exception 'admin session RPC is executable anonymously'; end if;
+ if has_function_privilege('anon', 'private.valid_year(integer)', 'EXECUTE') then raise exception 'year validation helper is executable anonymously'; end if;
+ if has_function_privilege('anon', 'private.http_url(text)', 'EXECUTE') then raise exception 'URL validation helper is executable anonymously'; end if;
 end $$;
 reset role;
 
@@ -205,12 +213,47 @@ begin
  if expiry <= now() or expiry > now() + interval '12 hours' then raise exception 'administrator session expiry is invalid'; end if;
 end $$;
 do $$
-declare affected integer;
+declare affected integer; original_hash text; updated_hash text; author_revision bigint;
 begin
  if not private.is_admin_authorized() then raise exception 'AAL2 administrator was not authorized after session establishment'; end if;
- update public.authors set name = name || ' verified' where id = current_setting('app.phase03_author_id')::uuid;
+ if not has_function_privilege('authenticated', 'private.valid_year(integer)', 'EXECUTE') then raise exception 'authenticated year validation grant is missing'; end if;
+ if not has_function_privilege('authenticated', 'private.http_url(text)', 'EXECUTE') then raise exception 'authenticated URL validation grant is missing'; end if;
+ if has_function_privilege('authenticated', 'private.set_updated_revision()', 'EXECUTE') then raise exception 'trigger helper has an unnecessary authenticated grant'; end if;
+
+ select body_hash into original_hash from public.excerpts where id = current_setting('app.phase03_visible_id')::uuid;
+ insert into public.authors(name, slug, birth_year, death_year)
+ values(
+  current_setting('app.phase03_test_prefix') || 'Authorized Insert Author',
+  current_setting('app.phase03_test_prefix') || 'authorized-insert-author',
+  -500,
+  100
+ );
+ update public.authors
+ set name = name || ' verified', birth_year = -400, death_year = 200
+ where id = current_setting('app.phase03_author_id')::uuid;
  get diagnostics affected = row_count;
- if affected <> 1 then raise exception 'authorized administrator update failed'; end if;
+ if affected <> 1 then raise exception 'authorized author update failed'; end if;
+ select revision into author_revision from public.authors where id = current_setting('app.phase03_author_id')::uuid;
+ if author_revision <> 2 then raise exception 'author revision trigger failed'; end if;
+
+ update public.books set publication_year = -300 where id = current_setting('app.phase03_book_id')::uuid;
+ get diagnostics affected = row_count;
+ if affected <> 1 then raise exception 'authorized book year update failed'; end if;
+ update public.editions
+ set publication_year = 2026, source_url = 'https://example.com/phase03-edition'
+ where id = current_setting('app.phase03_edition_id')::uuid;
+ get diagnostics affected = row_count;
+ if affected <> 1 then raise exception 'authorized edition validation update failed'; end if;
+ update public.excerpts
+ set body = body || ' updated', source_url = 'https://example.com/phase03-excerpt'
+ where id = current_setting('app.phase03_visible_id')::uuid;
+ get diagnostics affected = row_count;
+ if affected <> 1 then raise exception 'authorized excerpt validation update failed'; end if;
+ select body_hash into updated_hash from public.excerpts where id = current_setting('app.phase03_visible_id')::uuid;
+ if updated_hash is null or updated_hash = original_hash then raise exception 'excerpt generated body hash did not update'; end if;
+ insert into public.submissions(body, source_url)
+ values(current_setting('app.phase03_test_prefix') || 'Authorized submission', 'https://example.com/phase03-submission');
+
  if (select count(*) from public.admin_sessions where session_id = current_setting('app.phase03_admin_session_id')::uuid) <> 1 then raise exception 'administrator cannot read own session'; end if;
  if not public.touch_admin_session() then raise exception 'authorized administrator session touch failed'; end if;
 end $$;

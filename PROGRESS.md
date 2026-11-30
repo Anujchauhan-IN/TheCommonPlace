@@ -3,10 +3,10 @@
 Last updated: 29 November 2026
 
 ## Current status
-- Current phase: Phase 03 authenticated editorial helper permission correction prepared after the rolled-back database verification exposed a denied CHECK-function call
+- Current phase: Phase 03 final acceptance verification; database integrity/RLS passed and authoritative database types are integrated, with token-dependent PostgREST checks remaining manual
 - Authoritative plan: `project-plan.md` (version 1.2; explicitly revised for the single-project Supabase decision and administrator-only recovery)
 - Approved references inspected: `design/homepage-reference.png`, `design/excerpts-reference.png`, `design/authors-reference.png`, `design/books-reference.png`, `design/topic-reference.png`
-- Remote database state: migrations 01–05 were successfully applied and confirmed by the operator; the Phase 03 database test failed safely with `permission denied for function valid_year`; migration 06 and the corrected rolled-back test remain pending operator execution; no remote database mutation was performed by the agent
+- Remote database state: migrations 01–06 are applied and confirmed; the corrected Phase 03 database integrity/RLS transaction passed and the cleanup query returned no test records; the agent performed only non-destructive anonymous PostgREST requests
 
 ## Phase checklist
 - [x] Phase 00 — Foundation
@@ -156,6 +156,15 @@ Last updated: 29 November 2026
 - Added a test-namespaced administrator session identifier and a read-only zero-row rollback/cleanup verification query.
 - Updated the SQL Editor instructions and expected migration/helper-grant results. Migrations 01–05 were not modified, no remote SQL was executed, authentication code was untouched and Phase 04 was not started.
 
+## Phase 03 final acceptance verification
+- Recorded the operator's successful authoritative database verification: migration 06 applied, the complete transaction-scoped integrity/RLS test passed and the read-only cleanup query was executed successfully.
+- Added the Dashboard-generated authoritative `database.types.ts` file and integrated `Database` into both the request-scoped SSR client and the cookie-free public client. Removed obsolete unsafe-assignment suppressions and corrected exact-optional fixture mapping exposed by the generated types.
+- Documented Dashboard generation as the primary Android-compatible method and the official pinned Linux ARM64-musl Supabase CLI command as an optional credential-controlled alternative.
+- Added a direct PostgREST verifier that uses only the publishable key and optional short-lived user JWTs, never logs credentials and makes no successful mutations.
+- Anonymous PostgREST verification passed against the authoritative project: public read allowed, private membership read denied and an impossible-ID write denied.
+- Non-admin, administrator AAL1 and administrator AAL2 PostgREST checks require short-lived operator-provided tokens. No non-admin Auth user exists for this check, and none was created or deleted.
+- Added focused tests for the complete generated schema, RPC contracts, both typed clients and the four-state PostgREST verifier. Working authentication flows and applied migrations were not modified, and Phase 04 was not started.
+
 ## Android Astro DNS investigation
 - Investigated the reported real-login trace `auth-token (transport, EAI_AGAIN, TypeError)` without changing application networking, DNS settings, TLS or migrations.
 - Started six fresh Astro Node development processes and submitted one synthetic invalid-credentials Auth request through each. All six resolved the configured Supabase hostname and returned structured HTTP 400 `invalid_credentials`; the status-0 failure did not reproduce.
@@ -166,10 +175,17 @@ Last updated: 29 November 2026
 - No source correction was applied because the failure was not reproducible and changing DNS behavior, hardcoding addresses or adding authentication retries without evidence would mask the environment fault. Phase 04 was not started.
 
 ## Verification results
+- Phase 03 final acceptance: operator reported migration 06 applied, the complete database integrity/RLS test passed against the authoritative project, and the cleanup query completed successfully.
+- Phase 03 final acceptance: authoritative Dashboard-generated database types passed strict integration checks for all 21 public tables, three administrator-session RPCs and both Supabase clients.
+- Phase 03 final acceptance: `npm run check` passed with 0 errors, warnings or hints.
+- Phase 03 final acceptance: `npm run lint` passed.
+- Phase 03 final acceptance: `npm test` passed, 34 tests across 10 files.
+- Phase 03 final acceptance: `npm run build` passed using the `@astrojs/cloudflare` production adapter.
+- Phase 03 final acceptance: anonymous PostgREST checks passed; non-admin/AAL1/AAL2 HTTP checks were skipped because short-lived tokens were not supplied.
 - Phase 03 validation-helper correction: isolated gate using the current open `supabase/tests/phase03.sql` buffer passed `npm run check` with 0 errors/warnings/hints, `npm run lint`, `npm test` with 28 tests across 8 files, and `npm run build` with the Cloudflare adapter.
 - Phase 03 validation-helper correction: focused migration coverage passed 4 tests, including exact narrow grants and authorized year/URL/revision/generated-column write assertions.
 - The first focused test attempt in the main workspace read the editor's previously saved SQL rather than its current unsaved buffer and failed the new buffer-content assertion; no application or migration test failed in the isolated current-buffer gate.
-- Migration 06 and the corrected SQL verification were not executed remotely by the agent.
+- Migration 06 and the corrected SQL verification were not executed remotely by the agent; the operator subsequently completed both successfully.
 - Phase 03 remaining verification preparation: focused migration/test safety coverage passed, 4 tests.
 - Phase 03 remaining verification preparation: `npm run check` passed with 0 errors, warnings or hints.
 - Phase 03 remaining verification preparation: `npm run lint` passed.
@@ -265,14 +281,12 @@ Last updated: 29 November 2026
 - Adapter selection uses Astro's supported `--config` CLI option: Node config for `npm run dev`, default Cloudflare config for `dev:cloudflare`, checks, preview and production builds. No runtime monkey-patching or `node_modules` changes are used.
 
 ## Genuine blockers and limitations
-- Migration `20261129030600_authenticated_validation_helpers.sql` remains pending operator review and application to the authoritative project; migrations 01–05 are already applied and must not be changed or rerun.
-- The corrected `supabase/tests/phase03.sql` remains pending execution as one rolled-back SQL Editor transaction; its success message and the separate zero-row rollback/cleanup query must be recorded.
-- Database types have not yet been generated from the authoritative schema and committed, as required by the physical database contract.
-- Direct PostgREST permission checks with anonymous, non-admin, AAL1 and AAL2 tokens have not been separately recorded; the saved SQL test simulates those database roles and JWT claims but does not traverse the HTTP API.
+- Direct anonymous PostgREST verification passed. Non-admin, administrator AAL1 and administrator AAL2 PostgREST checks remain manual because no existing non-admin account or short-lived administrator tokens were provided; do not create a user solely for this check without explicit authorization.
+- The transaction-scoped SQL verification already passed the equivalent non-admin/AAL1/AAL2 database roles and JWT claims, but it does not replace the remaining HTTP-path evidence.
 - Administrator login, interrupted TOTP enrollment recovery, TOTP verification, subsequent login, Zoho SMTP recovery-email delivery and the full existing-TOTP password-reset flow were manually verified successfully by the operator.
 - Supabase global sign-out revokes refresh sessions, while already issued access-token JWTs remain valid until their configured expiry; keep JWT lifetime short as documented.
 - Automated non-admin Auth-user lifecycle, MFA-reset, destructive restore, retention cleanup and committed concurrency/load tests are intentionally prohibited against the shared project; any required non-admin check must use a clearly named temporary Dashboard user that is deleted immediately.
 - Playwright Chromium remains unavailable on the Android host; browser authentication UI checks remain a supported-host/CI task.
 
 ## Next phase
-Stop after the Phase 03 authenticated editorial helper permission correction. Do not begin Phase 04 until migration 06 is reviewed/applied, the corrected rolled-back database test and cleanup query pass, generated database types and any required direct PostgREST checks are completed or explicitly deferred, and the Phase 03 gate is reviewed.
+Stop after the Phase 03 final acceptance verification. Do not begin Phase 04 until the token-dependent PostgREST checks are completed or explicitly accepted as deferred and the final Phase 03 gate is reviewed.

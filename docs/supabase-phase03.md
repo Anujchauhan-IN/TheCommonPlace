@@ -11,6 +11,33 @@ Never commit credentials, place a service-role key in the application, or apply 
 3. Keep `SITE_URL=http://localhost:4321` locally. At launch, set the deployed application's `SITE_URL` to the verified owned HTTPS origin without changing the Supabase project.
 4. Never configure the service-role key in Astro, browser code or Cloudflare application variables.
 
+## Generate and use authoritative TypeScript database types
+
+On Android/Acode, use the Supabase Dashboard because it requires no unsupported local database runtime or credential-bearing project link:
+
+1. Open the authoritative **TheCommonplace** project in Supabase Dashboard.
+2. Open **API → Generate TypeScript types** and download the generated TypeScript file for the current schema.
+3. Save it at the repository root as `database.types.ts`; do not hand-edit generated table, relationship, enum or RPC definitions.
+4. Run `npm run check` to confirm the generated file matches the application queries.
+5. Regenerate and replace the file after every applied schema migration that changes the Data API contract.
+
+Both `createRequestSupabaseClient` and `createPublicSupabaseClient` use `Database` from this file. The generated file itself is excluded from lint rules that can conflict with generator output, but remains covered by strict TypeScript checking and focused schema/client tests.
+
+The official CLI is also available as a Linux ARM64-musl binary. When an operator has a temporary Personal Access Token, this equivalent Android-compatible command may be used without committing the token or project reference:
+
+```sh
+printf 'Supabase access token: ' >&2
+IFS= read -r -s SUPABASE_ACCESS_TOKEN
+printf '\n' >&2
+export SUPABASE_ACCESS_TOKEN
+npx --yes supabase@3.4.0 gen types typescript \
+  --remote="$SUPABASE_PROJECT_REF" \
+  --schema public > database.types.ts
+unset SUPABASE_ACCESS_TOKEN SUPABASE_PROJECT_REF
+```
+
+Official guidance: https://supabase.com/docs/guides/api/rest/generating-types
+
 ## Apply the existing migrations manually
 
 The migration files are authoritative and append-only. Each migration executes in a transaction and records itself in `private.schema_migrations` only after its schema work succeeds.
@@ -204,6 +231,8 @@ Official references:
 
 ## Verify database security
 
+Recorded operator result: migrations 01–06 are applied, `supabase/tests/phase03.sql` completed successfully as one rolled-back transaction, and the cleanup query returned no test records.
+
 Run `supabase/tests/phase03.sql` as one SQL Editor execution only after all six migrations are present. The test:
 
 - requires the existing enabled administrator membership but never changes it or the Auth user;
@@ -223,6 +252,33 @@ Run `supabase/tests/phase03.sql` as one SQL Editor execution only after all six 
 6. Run the failed-test rollback verification query below as a separate read-only query. Expected result: zero rows.
 
 The AAL2 scenario inserts and revokes only a test-namespaced `admin_sessions` row inside the rolled-back transaction. It does not update the real administrator, existing sessions or real content. If execution stops on an assertion, PostgreSQL leaves the transaction aborted and unable to commit; do not issue `COMMIT`. Close the query and investigate the reported assertion.
+
+### Focused PostgREST permission checks
+
+Run the Android-compatible Node verifier using the existing public project configuration:
+
+```sh
+npm run verify:phase03:postgrest
+```
+
+Without user tokens it performs only non-destructive anonymous checks: a public excerpt read must succeed, a private `admin_users` read must be denied, and an update request against the impossible all-zero UUID must be denied. It never prints keys or tokens.
+
+Optional short-lived user tokens are read only from the current process environment:
+
+- `PHASE03_NON_ADMIN_JWT`: an existing authenticated user with no `admin_users` membership; public reads succeed and administrator tables return no rows.
+- `PHASE03_ADMIN_AAL1_JWT`: the existing administrator after password sign-in but before TOTP; administrator tables return no rows.
+- `PHASE03_ADMIN_AAL2_JWT`: the administrator after TOTP and application-session establishment; enabled membership and the matching own session are visible.
+
+Do not create an Auth user solely for this check without explicit authorization. Capture tokens only through trusted operator tooling, never paste them into source, documentation, chat or shell commands that will be retained. After placing available tokens in environment variables, run:
+
+```sh
+PHASE03_REQUIRE_ALL=1 npm run verify:phase03:postgrest
+unset PHASE03_NON_ADMIN_JWT PHASE03_ADMIN_AAL1_JWT PHASE03_ADMIN_AAL2_JWT PHASE03_REQUIRE_ALL
+```
+
+Expected complete result: four `PASS` lines and no `SKIP`. If an existing non-admin user is unavailable, run the administrator checks without `PHASE03_REQUIRE_ALL=1`, record the non-admin check as manual/deferred, and do not create or delete a user.
+
+Official Data API guidance: https://supabase.com/docs/guides/api/creating-routes
 
 Also verify manually:
 
