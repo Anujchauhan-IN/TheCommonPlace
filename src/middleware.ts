@@ -1,7 +1,13 @@
 import { defineMiddleware } from 'astro:middleware';
 import { authorizeAdministrator } from './server/admin-auth';
 
-const publicAdminPaths = new Set(['/admin/login', '/admin/mfa']);
+const publicAdminPaths = new Set([
+  '/admin/login',
+  '/admin/mfa',
+  '/admin/recover',
+  '/admin/recovery/callback',
+  '/admin/recovery/verify',
+]);
 
 export const onRequest = defineMiddleware(async (context, next) => {
   const path = context.url.pathname;

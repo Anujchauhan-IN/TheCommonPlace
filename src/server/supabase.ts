@@ -2,29 +2,23 @@ import { createServerClient, type CookieOptionsWithName } from '@supabase/ssr';
 import { createClient } from '@supabase/supabase-js';
 import type { APIContext, AstroCookies } from 'astro';
 import { supabaseEnvironmentSchema } from '../config/env';
-
-interface RuntimeWithEnv { runtime?: { env?: Record<string, unknown> } }
+import { createSupabaseFetch, type SupabaseFetchTrace } from './supabase-fetch';
 
 export type SupabaseConfiguration = {
   url: string;
   publishableKey: string;
-  source: 'runtime' | 'build';
+  source: 'astro-environment';
 };
 
-function hasSupabaseValue(source: Record<string, unknown>): boolean {
-  return typeof source.PUBLIC_SUPABASE_URL === 'string' || typeof source.PUBLIC_SUPABASE_PUBLISHABLE_KEY === 'string';
-}
-
 export function getSupabaseConfiguration(context: APIContext): SupabaseConfiguration | null {
-  const runtimeEnvironment = (context.locals as RuntimeWithEnv).runtime?.env;
-  const buildEnvironment = import.meta.env as Record<string, unknown>;
-  const source = runtimeEnvironment && hasSupabaseValue(runtimeEnvironment) ? runtimeEnvironment : buildEnvironment;
+  void context;
+  const source = import.meta.env as Record<string, unknown>;
   const parsed = supabaseEnvironmentSchema.safeParse(source);
   if (!parsed.success) {
     if (import.meta.env.DEV) {
       console.error('[supabase configuration diagnostic]', {
         stage: 'configuration',
-        source: source === runtimeEnvironment ? 'runtime' : 'build',
+        source: 'astro-environment',
         issues: parsed.error.issues.map(({ code, path }) => ({ code, path })),
       });
     }
@@ -34,7 +28,7 @@ export function getSupabaseConfiguration(context: APIContext): SupabaseConfigura
   return {
     url: parsed.data.PUBLIC_SUPABASE_URL,
     publishableKey: parsed.data.PUBLIC_SUPABASE_PUBLISHABLE_KEY,
-    source: source === runtimeEnvironment ? 'runtime' : 'build',
+    source: 'astro-environment',
   };
 }
 
@@ -58,10 +52,11 @@ function cookieAdapter(request: Request, cookies: AstroCookies) {
   };
 }
 
-export function createRequestSupabaseClient(context: APIContext) {
+export function createRequestSupabaseClient(context: APIContext, trace?: SupabaseFetchTrace) {
   const configuration = getSupabaseConfiguration(context);
   if (!configuration) return null;
   return createServerClient(configuration.url, configuration.publishableKey, {
+    global: { fetch: createSupabaseFetch(trace) },
     cookies: cookieAdapter(context.request, context.cookies),
   });
 }
@@ -70,6 +65,7 @@ export function createPublicSupabaseClient(context: APIContext) {
   const configuration = getSupabaseConfiguration(context);
   if (!configuration) return null;
   return createClient(configuration.url, configuration.publishableKey, {
+    global: { fetch: createSupabaseFetch() },
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
   });
 }

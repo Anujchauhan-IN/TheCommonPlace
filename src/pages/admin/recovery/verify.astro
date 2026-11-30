@@ -1,0 +1,75 @@
+---
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import { describeAuthFailure, developmentAuthMessage, logDevelopmentAuthFailure } from '../../../server/auth-diagnostics';
+import { issueCsrfToken, verifyCsrfToken, verifySameOrigin } from '../../../server/security';
+import { createRequestSupabaseClient } from '../../../server/supabase';
+
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+const csrf = issueCsrfToken(Astro);
+const supabase = createRequestSupabaseClient(Astro);
+let error = '';
+let diagnostic = '';
+
+if (!supabase) return Astro.redirect('/admin/recover', 303);
+const { data: { user } } = await supabase.auth.getUser();
+if (!user) return Astro.redirect('/admin/recover', 303);
+const factors = await supabase.auth.mfa.listFactors();
+const verifiedFactor = factors.data?.totp.find((factor) => factor.status === 'verified');
+
+if (!verifiedFactor) {
+  error = 'Password recovery requires the existing verified authenticator. Use the Supabase Dashboard recovery procedure if it is unavailable.';
+}
+
+if (Astro.request.method === 'POST' && verifiedFactor) {
+  const form = await Astro.request.formData();
+  if (!verifySameOrigin(Astro) || !verifyCsrfToken(Astro, form.get('csrf'))) {
+    Astro.response.status = 403;
+    error = 'The request could not be verified.';
+  } else {
+    const code = String(form.get('code') ?? '').replace(/\s/g, '');
+    const result = await supabase.auth.mfa.challengeAndVerify({ factorId: verifiedFactor.id, code });
+    if (result.error) {
+      Astro.response.status = 401;
+      error = 'The authenticator code was not accepted.';
+      if (import.meta.env.DEV) {
+        const details = describeAuthFailure('password-recovery-mfa', result.error);
+        logDevelopmentAuthFailure(details);
+        diagnostic = developmentAuthMessage(details);
+      }
+    } else {
+      const established = await supabase.rpc('establish_admin_session');
+      if (established.error) {
+        await supabase.auth.signOut({ scope: 'local' });
+        Astro.response.status = 403;
+        error = 'Password recovery is not available for this account.';
+        if (import.meta.env.DEV) {
+          const details = describeAuthFailure('admin-session', established.error);
+          logDevelopmentAuthFailure(details);
+          diagnostic = developmentAuthMessage(details);
+        }
+      } else {
+        return Astro.redirect('/admin/recovery/reset', 303);
+      }
+    }
+  }
+}
+---
+<BaseLayout title="Verify administrator recovery — The Commonplace" noindex={true}>
+  <section class="admin-auth">
+    <p class="eyebrow">Private administration</p>
+    <h1>Verify existing authenticator</h1>
+    {error && <p class="form-error" role="alert">{error}</p>}
+    {diagnostic && <p class="form-diagnostic">{diagnostic}</p>}
+    {verifiedFactor && (
+      <>
+        <p>Enter a code from the administrator authenticator. Recovery cannot enroll or replace a factor.</p>
+        <form method="post">
+          <input type="hidden" name="csrf" value={csrf} />
+          <label>Authenticator code<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required autofocus /></label>
+          <button type="submit">Verify authenticator</button>
+        </form>
+      </>
+    )}
+    <p><a class="admin-auth__link" href="/admin/login">Cancel recovery</a></p>
+  </section>
+</BaseLayout>

@@ -3,8 +3,8 @@
 Last updated: 29 November 2026
 
 ## Current status
-- Current phase: Phase 03 authentication correction implemented; real administrator login and TOTP completion remain for manual verification
-- Authoritative plan: `project-plan.md` (version 1.1; explicitly revised for the single-project Supabase decision)
+- Current phase: Phase 03 Auth transport correction and administrator-only password recovery implemented; real administrator login/recovery remain for manual verification
+- Authoritative plan: `project-plan.md` (version 1.2; explicitly revised for the single-project Supabase decision and administrator-only recovery)
 - Approved references inspected: `design/homepage-reference.png`, `design/excerpts-reference.png`, `design/authors-reference.png`, `design/books-reference.png`, `design/topic-reference.png`
 - Remote database state: all four Phase 03 migrations were reported successfully applied by the operator; no remote database mutation was performed during this correction
 
@@ -86,7 +86,7 @@ Last updated: 29 November 2026
 - Enforced due-publication visibility for published/scheduled excerpts and excluded drafts, future schedules, unpublished and deleted records from anonymous reads and related-record policies.
 - Added least-privilege anonymous SELECT grants, private moderation/audit/draft/session tables, explicit enabled administrator membership, JWT AAL2 checks and database-backed 30-minute idle/12-hour absolute admin sessions.
 - Added request-scoped Supabase SSR clients using Astro request/cookie boundaries plus a cookie-free anonymous client that works with both the Node Android development adapter and Cloudflare Workers.
-- Added protected `/admin`, login, TOTP enrollment/verification and logout routes with same-origin/CSRF checks, private no-store responses and security headers. Public registration and public recovery routes remain absent.
+- Added protected `/admin`, login, TOTP enrollment/verification and logout routes with same-origin/CSRF checks, private no-store responses and security headers. Public registration remains absent.
 - Added a public repository layer that uses anonymous RLS-backed Supabase queries when configured and retains the existing fixture archive only for unconfigured local visual development.
 - Added transaction-rolled-back database integrity/RLS assertions with unique test records, migration contract tests, Supabase auth configuration and detailed dashboard/bootstrap/migration instructions.
 - Added exact `@supabase/ssr` and `@supabase/supabase-js` dependencies and updated the lockfile.
@@ -102,6 +102,19 @@ Last updated: 29 November 2026
 - Repaired administrator UI styles that referenced nonexistent custom properties, restoring visible borders, approved light/dark surfaces, solid buttons, 44px targets and responsive control sizing.
 - Added wrapping constraints for narrow screens, enlarged text and long manual TOTP setup keys.
 - Added focused environment, safe-diagnostic and administrator-login responsive test coverage without adding Phase 04 functionality.
+
+## Phase 03 Auth transport and administrator recovery correction
+- Reproduced a synthetic invalid-credentials POST through the same Astro SSR login route and process; it reached `/auth/v1/token` and returned structured `AuthApiError`, HTTP 400, `invalid_credentials`. This rules out form parsing, selected environment values, request-scoped client construction and all token POSTs as general failures.
+- Isolated the remaining real-login discrepancy to the valid-credential response path: Supabase Auth's SDK converts both native fetch rejection and response-body/JSON failures into `AuthRetryableFetchError` status 0 and discards the original native cause.
+- Added an adapter-neutral custom fetch boundary to every Supabase client. Auth responses are read once and reconstructed before SDK parsing, while safe traces retain only target category, method, transport/response-body phase, HTTP status, duration, exception class and network code. Request bodies, email addresses, passwords, headers, keys, tokens, URLs and response bodies are never logged.
+- Removed obsolete request-local runtime environment probing and now uses the validated Astro environment consistently in Android Node development and Cloudflare builds.
+- Changed retryable/status-0/5xx password sign-in failures to HTTP 503 with an authentication-service message; only structured credential failures return HTTP 401.
+- Added administrator-only native Supabase password recovery at `/admin/recover`, a token-hash callback, existing-TOTP-only verification and a normally authorized password-reset route.
+- Recovery uses generic anti-enumeration responses, bounded inputs, CSRF/origin checks, a short-lived HttpOnly token cookie, one safe invalid/expired/used-link state and Supabase Auth's native recovery email rate limits.
+- Recovery cannot enroll or remove MFA, alter `admin_users`, create accounts or grant access by itself. `establish_admin_session` still requires enabled membership and AAL2 before password update.
+- Password reset requires confirmation and 12–128 characters with lowercase, uppercase, number and symbol; success revokes the current application session and globally signs out Supabase Auth sessions. Existing access JWTs remain bounded by Supabase's configured expiry.
+- Revised `project-plan.md` to version 1.2 under explicit user approval, updated local redirect configuration and documented exact Dashboard URL, email-template, SMTP, password-policy, rate-limit and manual recovery requirements.
+- No migration, RLS policy, remote database data or production infrastructure was changed, and Phase 04 was not started.
 
 ## Verification results
 - Resume verification: `npm run check` passed with 0 errors, warnings or hints.
@@ -138,10 +151,17 @@ Last updated: 29 November 2026
 - Direct Android `signInWithPassword` diagnostic reached Supabase Auth and returned `AuthApiError`, HTTP 400, code `invalid_credentials` for deliberate false credentials.
 - Local Astro login-form smoke test returned HTTP 401 with development stage `password-sign-in` and code `invalid_credentials`; server output contained the safe diagnostic and did not contain the submitted email.
 - Focused Playwright administrator-login coverage was attempted but could not launch because the Android host lacks the expected Chromium executable (`ENOENT`).
+- Auth transport/recovery correction: `npm run check` passed with 0 errors, warnings or hints.
+- Auth transport/recovery correction: `npm run lint` passed.
+- Auth transport/recovery correction: `npm test` passed, 18 tests across 7 files.
+- Auth transport/recovery correction: `npm run build` passed using the `@astrojs/cloudflare` production adapter.
+- Synthetic Astro password POST returned HTTP 401 with structured `invalid_credentials` and safe fetch trace `auth-token (response, HTTP 400)`; submitted credentials were absent from server logs.
+- Recovery route smoke checks confirmed the request page, HTTP 200 generic response for invalid email syntax without an outbound Auth request, and the shared invalid/expired/used callback state.
+- Focused login/recovery Playwright coverage was attempted; all three tests were unrun because Chromium could not launch on Android (`ENOENT`).
 
 ## Single Supabase project infrastructure revision
 - Adopted one authoritative Supabase project named `TheCommonplace` for both development and production; separate development, staging and production database projects are explicitly prohibited.
-- Revised `project-plan.md` to version 1.1 under explicit user approval, plus `AGENTS.md`, environment guidance, Supabase configuration and the Phase 03 operator documentation.
+- Revised `project-plan.md` to version 1.1 under explicit user approval for the single-project decision, then to version 1.2 under explicit user approval for administrator-only native Supabase password recovery.
 - Added private, atomic migration tracking to all four existing migrations. Applied migration files remain append-only; future schema changes require new ordered migrations, backup review and safe forward-fix planning.
 - Revised the database test to use transaction-scoped unique slugs and unconditional rollback when run as one SQL Editor execution.
 - Documented tests that are unsafe on the shared project: destructive restores, Auth-user lifecycle automation, MFA resets, retention cleanup, real-content destructive operations and committed concurrency/load fixtures.
@@ -166,7 +186,7 @@ Last updated: 29 November 2026
 - No remote SQL was executed by the agent, and migrations 01 and 02 were not modified.
 
 ## Decisions
-- `project-plan.md` was revised only for the explicitly approved single-project Supabase decision; all schema, RLS, authentication and MFA requirements remain unchanged.
+- `project-plan.md` revisions were limited to the explicitly approved single-project Supabase decision and administrator-only native recovery. Schema, RLS, enabled-membership and MFA/AAL2 requirements remain unchanged.
 - Phase 01 and Phase 02 representative fixtures remain available only as an unconfigured local visual-development fallback; configured environments use the anonymous Supabase repository and RLS. Phase 03 adds authentication infrastructure only, not Phase 04 editorial CRUD.
 - Search, bookmarks and suggestions have honest page structures only; their functional controls remain assigned to Phases 06 and 07.
 - Theme preference uses the specified `commonplace:v1:preferences` local-storage key and preserves other preference fields.
@@ -176,9 +196,11 @@ Last updated: 29 November 2026
 
 ## Genuine blockers and limitations
 - `supabase/tests/phase03.sql` remains pending execution as one rolled-back SQL Editor transaction unless the operator has completed it separately; direct anonymous/AAL1/AAL2 database behavior and generated types must be verified against the authoritative schema.
-- The real administrator password and TOTP factor are intentionally unavailable to the agent. The operator must repeat login in development and report the displayed safe code if it still fails, then complete TOTP enrollment/verification and confirm `/admin` access.
+- The real administrator password and TOTP factor are intentionally unavailable to the agent. The operator must repeat login after this fetch-boundary correction; if it still fails, the displayed safe fetch phase/network code now identifies whether the platform rejected transport or the Auth response body failed.
+- The operator must configure the exact recovery callback allowlist and token-hash email template before real recovery can complete. Real recovery changes the authoritative administrator password and remains a manual test.
+- Supabase global sign-out revokes refresh sessions, while already issued access-token JWTs remain valid until their configured expiry; keep JWT lifetime short as documented.
 - Automated non-admin Auth-user lifecycle, MFA-reset, destructive restore, retention cleanup and committed concurrency/load tests are intentionally prohibited against the shared project; any required non-admin check must use a clearly named temporary Dashboard user that is deleted immediately.
 - Playwright Chromium remains unavailable on the Android host; browser authentication UI checks remain a supported-host/CI task.
 
 ## Next phase
-Stop after the Phase 03 administrator-login correction. Do not begin Phase 04 until explicitly requested after manual administrator login, TOTP and any pending rolled-back database checks are reviewed.
+Stop after the Phase 03 Auth transport and administrator-recovery correction. Do not begin Phase 04 until explicitly requested after manual administrator login, TOTP, recovery configuration and any pending rolled-back database checks are reviewed.

@@ -2,6 +2,10 @@ export type AuthFailureStage =
   | 'configuration'
   | 'form-validation'
   | 'password-sign-in'
+  | 'password-recovery-request'
+  | 'password-recovery-token'
+  | 'password-recovery-mfa'
+  | 'password-update'
   | 'mfa-enrollment'
   | 'mfa-verification'
   | 'admin-session';
@@ -37,6 +41,10 @@ export function describeAuthFailure(stage: AuthFailureStage, error: unknown): Au
     status: numberProperty(error, 'status'),
     networkCode: stringProperty(cause, 'code'),
   };
+}
+
+export function isRetryableAuthFailure(diagnostic: AuthFailureDiagnostic): boolean {
+  return diagnostic.name === 'AuthRetryableFetchError' || diagnostic.status === 0 || (diagnostic.status ?? 0) >= 500;
 }
 
 export function developmentAuthMessage(diagnostic: AuthFailureDiagnostic): string {

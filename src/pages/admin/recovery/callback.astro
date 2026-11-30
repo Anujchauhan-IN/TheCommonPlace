@@ -1,0 +1,76 @@
+---
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import { clearRecoveryToken, readRecoveryToken, storeRecoveryToken } from '../../../server/admin-recovery';
+import { describeAuthFailure, developmentAuthMessage, logDevelopmentAuthFailure } from '../../../server/auth-diagnostics';
+import { issueCsrfToken, verifyCsrfToken, verifySameOrigin } from '../../../server/security';
+import { createRequestSupabaseClient } from '../../../server/supabase';
+import { developmentSupabaseFetchMessage, type SupabaseFetchTrace } from '../../../server/supabase-fetch';
+
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+Astro.response.headers.set('Referrer-Policy', 'no-referrer');
+const queryToken = Astro.url.searchParams.get('token_hash');
+const queryType = Astro.url.searchParams.get('type');
+if (Astro.request.method === 'GET' && (queryToken !== null || queryType !== null)) {
+  if (queryType === 'recovery' && queryToken && storeRecoveryToken(Astro, queryToken)) {
+    return Astro.redirect('/admin/recovery/callback', 303);
+  }
+  clearRecoveryToken(Astro);
+  return Astro.redirect('/admin/recovery/callback?invalid=1', 303);
+}
+
+const csrf = issueCsrfToken(Astro);
+let error = Astro.url.searchParams.get('invalid') === '1'
+  ? 'This recovery link is invalid, expired or has already been used.'
+  : '';
+let diagnostic = '';
+const hasToken = Boolean(readRecoveryToken(Astro));
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const token = readRecoveryToken(Astro);
+  clearRecoveryToken(Astro);
+  if (!verifySameOrigin(Astro) || !verifyCsrfToken(Astro, form.get('csrf'))) {
+    Astro.response.status = 403;
+    error = 'The request could not be verified.';
+  } else if (!token) {
+    Astro.response.status = 400;
+    error = 'This recovery link is invalid, expired or has already been used.';
+  } else {
+    const fetchTrace: SupabaseFetchTrace = {};
+    const supabase = createRequestSupabaseClient(Astro, fetchTrace);
+    const result = supabase
+      ? await supabase.auth.verifyOtp({ token_hash: token, type: 'recovery' })
+      : { error: new Error('Supabase configuration unavailable') };
+    if (result.error) {
+      Astro.response.status = 400;
+      error = 'This recovery link is invalid, expired or has already been used.';
+      if (import.meta.env.DEV) {
+        const details = describeAuthFailure('password-recovery-token', result.error);
+        logDevelopmentAuthFailure(details);
+        diagnostic = `${developmentAuthMessage(details)} ${developmentSupabaseFetchMessage(fetchTrace)}`;
+      }
+    } else {
+      return Astro.redirect('/admin/recovery/verify', 303);
+    }
+  }
+}
+---
+<BaseLayout title="Confirm administrator recovery — The Commonplace" noindex={true}>
+  <section class="admin-auth">
+    <p class="eyebrow">Private administration</p>
+    <h1>Confirm password recovery</h1>
+    {error && <p class="form-error" role="alert">{error}</p>}
+    {diagnostic && <p class="form-diagnostic">{diagnostic}</p>}
+    {!error && hasToken && (
+      <>
+        <p>Continue to verify the existing administrator authenticator before choosing a new password.</p>
+        <form method="post">
+          <input type="hidden" name="csrf" value={csrf} />
+          <button type="submit">Continue recovery</button>
+        </form>
+      </>
+    )}
+    {!hasToken && !error && <p class="form-error">Open the recovery link sent to the administrator email address.</p>}
+    <p><a class="admin-auth__link" href="/admin/recover">Request another recovery link</a></p>
+  </section>
+</BaseLayout>

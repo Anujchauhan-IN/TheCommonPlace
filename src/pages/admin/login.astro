@@ -3,16 +3,23 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 import {
   describeAuthFailure,
   developmentAuthMessage,
+  isRetryableAuthFailure,
   logDevelopmentAuthFailure,
 } from '../../server/auth-diagnostics';
 import { createRequestSupabaseClient, getSupabaseConfiguration } from '../../server/supabase';
+import {
+  developmentSupabaseFetchMessage,
+  type SupabaseFetchTrace,
+} from '../../server/supabase-fetch';
 import { issueCsrfToken, verifyCsrfToken, verifySameOrigin } from '../../server/security';
 
 Astro.response.headers.set('Cache-Control', 'private, no-store');
 const configured = Boolean(getSupabaseConfiguration(Astro));
 const csrf = issueCsrfToken(Astro);
+const resetComplete = Astro.url.searchParams.get('reset') === 'success';
 let error = '';
 let diagnostic = '';
+const fetchTrace: SupabaseFetchTrace = {};
 
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
@@ -29,7 +36,7 @@ if (Astro.request.method === 'POST') {
       logDevelopmentAuthFailure(details);
       if (import.meta.env.DEV) diagnostic = developmentAuthMessage(details);
     } else {
-      const supabase = createRequestSupabaseClient(Astro);
+      const supabase = createRequestSupabaseClient(Astro, fetchTrace);
       if (!supabase) {
         Astro.response.status = 503;
         error = 'Administrator sign-in is not configured.';
@@ -40,11 +47,16 @@ if (Astro.request.method === 'POST') {
         try {
           const result = await supabase.auth.signInWithPassword({ email, password });
           if (result.error) {
-            Astro.response.status = 401;
-            error = 'Invalid administrator credentials.';
             const details = describeAuthFailure('password-sign-in', result.error);
+            const retryable = isRetryableAuthFailure(details);
+            Astro.response.status = retryable ? 503 : 401;
+            error = retryable
+              ? 'Administrator sign-in could not complete because the authentication service did not return a usable response.'
+              : 'Invalid administrator credentials.';
             logDevelopmentAuthFailure(details);
-            if (import.meta.env.DEV) diagnostic = developmentAuthMessage(details);
+            if (import.meta.env.DEV) {
+              diagnostic = `${developmentAuthMessage(details)} ${developmentSupabaseFetchMessage(fetchTrace)}`;
+            }
           } else {
             return Astro.redirect('/admin/mfa', 303);
           }
@@ -65,6 +77,7 @@ if (Astro.request.method === 'POST') {
     <p class="eyebrow">Private administration</p>
     <h1>Administrator sign in</h1>
     {!configured && <p class="form-error">Supabase is not configured for this environment.</p>}
+    {resetComplete && <p class="form-success" role="status">The administrator password was updated. Sign in with the new password and complete TOTP verification.</p>}
     {error && <p class="form-error" role="alert">{error}</p>}
     {diagnostic && <p class="form-diagnostic">{diagnostic}</p>}
     <form method="post">
@@ -73,6 +86,7 @@ if (Astro.request.method === 'POST') {
       <label>Password<input name="password" type="password" autocomplete="current-password" required /></label>
       <button type="submit">Continue</button>
     </form>
-    <p>Public registration and public password recovery are not available.</p>
+    <p><a class="admin-auth__link" href="/admin/recover">Forgot password?</a></p>
+    <p>Public registration is not available.</p>
   </section>
 </BaseLayout>

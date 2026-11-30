@@ -113,10 +113,15 @@ It must return exactly these versions in order: `20261129030100`, `2026112903020
 ## Configure administrator authentication
 
 1. **Authentication → Providers → Email**: enable email/password sign-in, disable new-user signup, and disable anonymous sign-ins.
-2. **Authentication → URL Configuration**: while developing, set the site URL to `http://localhost:4321` and allow only explicit local callback URLs. At launch, replace the site URL with the verified HTTPS origin and retain local URLs only if development still requires them.
-3. **Authentication → Multi-Factor Authentication**: enable TOTP enrollment and verification. Phone MFA is not part of this workflow.
-4. **Authentication → Users**: manually create the sole initial administrator with a strong unique password. There is no public registration or recovery route.
-5. Copy that user's UUID and run the reviewed statement below in SQL Editor:
+2. In the same Email provider settings, require a minimum password length of 12 and require lowercase, uppercase, numeric and symbol characters. Enable leaked-password protection when the project plan supports it.
+3. **Authentication → URL Configuration**: while developing, set the site URL to `http://localhost:4321`. Add these exact redirect URLs, retaining only the origins actually used:
+   - `http://localhost:4321/admin/recovery/callback`
+   - `http://127.0.0.1:4321/admin/recovery/callback`
+   - `https://YOUR_CONFIRMED_DOMAIN/admin/recovery/callback` at launch
+4. Do not use wildcard production redirect URLs. At launch, replace the placeholder with the verified HTTPS origin and remove local callbacks if local recovery is no longer required.
+5. **Authentication → Multi-Factor Authentication**: enable TOTP enrollment and verification. Phone MFA is not part of this workflow.
+6. **Authentication → Users**: manually create the sole initial administrator with a strong unique password. Public registration remains unavailable.
+7. Copy that user's UUID and run the reviewed statement below in SQL Editor:
 
 ```sql
 insert into public.admin_users(user_id, enabled)
@@ -124,11 +129,45 @@ values ('ADMIN_USER_UUID', true)
 on conflict (user_id) do update set enabled = excluded.enabled;
 ```
 
-6. Start the application, sign in at `/admin/login`, enroll TOTP at `/admin/mfa`, verify a code, and confirm `/admin` is accessible.
-7. Sign out and confirm `/admin` redirects to login. Confirm an AAL1 session cannot enter protected administration until TOTP verification succeeds.
-8. Administrator recovery is performed only through the Supabase Dashboard after identity verification.
+8. Start the application, sign in at `/admin/login`, enroll TOTP at `/admin/mfa`, verify a code, and confirm `/admin` is accessible.
+9. Sign out and confirm `/admin` redirects to login. Confirm an AAL1 session cannot enter protected administration until TOTP verification succeeds.
 
 The database enforces enabled `admin_users` membership, JWT `aal2`, a 30-minute idle limit and a 12-hour absolute administrator session. Public signup remains disabled.
+
+## Configure administrator password recovery
+
+The application uses Supabase Auth's native recovery token and email delivery. It never creates users, changes `admin_users`, enrolls or removes TOTP factors, or uses a service-role key.
+
+1. Open **Authentication → Email Templates → Reset password** and use a token-hash link that points only to the application callback:
+
+```html
+<a href="{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=recovery">
+  Reset administrator password
+</a>
+```
+
+2. Keep the recovery subject and body generic. Do not include infrastructure details or claim that the recipient is an administrator.
+3. Configure custom SMTP before production if the hosted test email service's recipient and hourly limits are insufficient. Verify sender-domain authentication and delivery without storing SMTP credentials in the repository.
+4. Open **Authentication → Rate Limits** and keep recovery email limits conservative. The application also validates bounded input and always returns the same browser response for known, unknown, throttled and non-administrator addresses. Supabase Auth's native recovery-email rate limit is the authoritative server-side limit; no unauthenticated database rate-limit bypass or service-role credential is introduced.
+5. Keep the Auth JWT lifetime short. A password update terminates the user's other Supabase sessions and the application follows it with global sign-out, revoking refresh tokens. Supabase documents that already issued access-token JWTs remain valid until their configured expiry.
+
+Recovery flow:
+
+1. `/admin/recover` accepts an email address and always shows the same anti-enumeration response.
+2. Supabase sends a one-time recovery link to an existing Auth user when provider policy and rate limits permit it.
+3. `/admin/recovery/callback` removes the token hash from the URL, stores it briefly in an HttpOnly, SameSite cookie and requires a same-origin CSRF-protected POST before token exchange. Invalid, expired and already-used links share one response.
+4. `/admin/recovery/verify` accepts only an already verified TOTP factor. It never enrolls or replaces a factor. The existing `establish_admin_session` RPC confirms enabled administrator membership and AAL2.
+5. `/admin/recovery/reset` is protected by normal administrator authorization. It requires password confirmation and the configured strength policy, updates the password, revokes the current application session and globally signs out Supabase sessions.
+6. The next login requires the new password and normal TOTP verification. If the existing TOTP factor is unavailable, use Supabase Dashboard identity verification; do not weaken or reset MFA through the public application.
+
+Official references:
+
+- https://supabase.com/docs/guides/auth/passwords
+- https://supabase.com/docs/guides/auth/auth-email-templates
+- https://supabase.com/docs/guides/auth/redirect-urls
+- https://supabase.com/docs/guides/auth/password-security
+- https://supabase.com/docs/guides/auth/rate-limits
+- https://supabase.com/docs/guides/auth/signout
 
 ## Verify database security
 

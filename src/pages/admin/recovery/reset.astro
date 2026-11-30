@@ -1,0 +1,64 @@
+---
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import { validateNewPassword } from '../../../server/admin-recovery';
+import { describeAuthFailure, developmentAuthMessage, logDevelopmentAuthFailure } from '../../../server/auth-diagnostics';
+import { issueCsrfToken, verifyCsrfToken, verifySameOrigin } from '../../../server/security';
+import { createRequestSupabaseClient } from '../../../server/supabase';
+
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+const csrf = issueCsrfToken(Astro);
+const supabase = createRequestSupabaseClient(Astro);
+let error = '';
+let diagnostic = '';
+
+if (!supabase) return Astro.redirect('/admin/login', 303);
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  if (!verifySameOrigin(Astro) || !verifyCsrfToken(Astro, form.get('csrf'))) {
+    Astro.response.status = 403;
+    error = 'The request could not be verified.';
+  } else {
+    const validated = validateNewPassword(
+      String(form.get('password') ?? ''),
+      String(form.get('password_confirmation') ?? ''),
+    );
+    if (!validated.success) {
+      Astro.response.status = 400;
+      error = validated.error;
+    } else {
+      const updated = await supabase.auth.updateUser({ password: validated.password });
+      if (updated.error) {
+        Astro.response.status = 400;
+        error = updated.error.code === 'weak_password'
+          ? 'The password does not meet the configured security policy.'
+          : 'The password could not be updated. Request a new recovery link and try again.';
+        if (import.meta.env.DEV) {
+          const details = describeAuthFailure('password-update', updated.error);
+          logDevelopmentAuthFailure(details);
+          diagnostic = developmentAuthMessage(details);
+        }
+      } else {
+        await supabase.rpc('revoke_admin_session');
+        await supabase.auth.signOut({ scope: 'global' });
+        return Astro.redirect('/admin/login?reset=success', 303);
+      }
+    }
+  }
+}
+---
+<BaseLayout title="Set administrator password — The Commonplace" noindex={true}>
+  <section class="admin-auth">
+    <p class="eyebrow">Private administration</p>
+    <h1>Set a new administrator password</h1>
+    <p>Use 12–128 characters with uppercase and lowercase letters, a number and a symbol.</p>
+    {error && <p class="form-error" role="alert">{error}</p>}
+    {diagnostic && <p class="form-diagnostic">{diagnostic}</p>}
+    <form method="post">
+      <input type="hidden" name="csrf" value={csrf} />
+      <label>New password<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required /></label>
+      <label>Confirm new password<input name="password_confirmation" type="password" autocomplete="new-password" minlength="12" maxlength="128" required /></label>
+      <button type="submit">Set new password</button>
+    </form>
+  </section>
+</BaseLayout>

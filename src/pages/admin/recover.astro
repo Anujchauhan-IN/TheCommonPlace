@@ -1,0 +1,64 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { describeAuthFailure, developmentAuthMessage, logDevelopmentAuthFailure } from '../../server/auth-diagnostics';
+import {
+  fixedRecoveryCallback,
+  genericRecoveryResponse,
+  recoveryEmailSchema,
+} from '../../server/admin-recovery';
+import { issueCsrfToken, verifyCsrfToken, verifySameOrigin } from '../../server/security';
+import { createRequestSupabaseClient } from '../../server/supabase';
+import { developmentSupabaseFetchMessage, type SupabaseFetchTrace } from '../../server/supabase-fetch';
+
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+const csrf = issueCsrfToken(Astro);
+let submitted = false;
+let error = '';
+let diagnostic = '';
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  if (!verifySameOrigin(Astro) || !verifyCsrfToken(Astro, form.get('csrf'))) {
+    Astro.response.status = 403;
+    error = 'The request could not be verified.';
+  } else {
+    submitted = true;
+    const email = recoveryEmailSchema.safeParse(String(form.get('email') ?? ''));
+    if (email.success) {
+      const fetchTrace: SupabaseFetchTrace = {};
+      const supabase = createRequestSupabaseClient(Astro, fetchTrace);
+      if (supabase) {
+        const result = await supabase.auth.resetPasswordForEmail(email.data, {
+          redirectTo: fixedRecoveryCallback(Astro),
+        });
+        if (result.error && import.meta.env.DEV) {
+          const details = describeAuthFailure('password-recovery-request', result.error);
+          logDevelopmentAuthFailure(details);
+          diagnostic = `${developmentAuthMessage(details)} ${developmentSupabaseFetchMessage(fetchTrace)}`;
+        }
+      }
+    }
+  }
+}
+---
+<BaseLayout title="Recover administrator password — The Commonplace" noindex={true}>
+  <section class="admin-auth">
+    <p class="eyebrow">Private administration</p>
+    <h1>Recover administrator password</h1>
+    {error && <p class="form-error" role="alert">{error}</p>}
+    {submitted ? (
+      <p class="form-success" role="status">{genericRecoveryResponse}</p>
+    ) : (
+      <>
+        <p>Enter the administrator email address. Recovery never creates an account or changes administrator access.</p>
+        <form method="post">
+          <input type="hidden" name="csrf" value={csrf} />
+          <label>Email<input name="email" type="email" autocomplete="username" maxlength="320" required /></label>
+          <button type="submit">Send recovery link</button>
+        </form>
+      </>
+    )}
+    {diagnostic && <p class="form-diagnostic">{diagnostic}</p>}
+    <p><a class="admin-auth__link" href="/admin/login">Return to administrator sign in</a></p>
+  </section>
+</BaseLayout>

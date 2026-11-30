@@ -1684,13 +1684,19 @@ main {
 }
 
 .form-error,
+.form-success,
 .form-diagnostic {
   padding-left: 12px;
   border-left: 3px solid currentColor;
 }
 
-.form-error {
+.form-error,
+.form-success {
   font-weight: 600;
+}
+
+.form-success {
+  color: var(--action);
 }
 
 .form-diagnostic {
@@ -1703,6 +1709,14 @@ main {
   height: auto;
   padding: 8px;
   background: white;
+}
+
+.admin-auth__link {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  font-family: var(--sans);
+  font-weight: 600;
 }
 
 .mfa-secret,
