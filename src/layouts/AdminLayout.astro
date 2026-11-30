@@ -39,10 +39,11 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
           <small>Administration</small>
         </a>
         <div class="admin-topbar__actions">
-          <a class="admin-icon-action" href="/" aria-label="View public site">
-            <Icon name="external" size={21} />
+          <a class="admin-website-link" href="/">
+            <Icon name="external" size={18} />
+            <span>View website</span>
           </a>
-          <ThemeToggle />
+          <span class="admin-desktop-theme"><ThemeToggle /></span>
           <details class="admin-mobile-menu">
             <summary class="admin-icon-action" aria-label="Open administration menu">
               <Icon name="menu" size={25} />
@@ -55,11 +56,8 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
                     <span>{item.label}</span>
                   </a>
                 ))}
-                <a href="/">
-                  <Icon name="external" size={20} />
-                  <span>View public site</span>
-                </a>
               </nav>
+              <div class="admin-mobile-theme"><span>Appearance</span><ThemeToggle /></div>
               <form method="post" action="/admin/logout">
                 <input type="hidden" name="csrf" value={csrf} />
                 <button type="submit"><Icon name="logout" size={20} />Sign out</button>
@@ -79,7 +77,7 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
           ))}
         </nav>
         <div class="admin-sidebar__footer">
-          <a href="/"><Icon name="external" size={19} /><span>View public site</span></a>
+          <a href="/"><Icon name="external" size={19} /><span>View website</span></a>
           <form method="post" action="/admin/logout">
             <input type="hidden" name="csrf" value={csrf} />
             <button type="submit"><Icon name="logout" size={19} /><span>Sign out</span></button>

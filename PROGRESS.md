@@ -3,7 +3,7 @@
 Last updated: 30 November 2026
 
 ## Current status
-- Current phase: Phase 04.1 administration shell complete and awaiting visual/functional review; Phase 04.2 has not started
+- Current phase: Phase 04.1 administration shell and focused navigation refinement complete and awaiting visual/functional review; Phase 04.2 has not started
 - Authoritative plan: `project-plan.md` (version 1.2; explicitly revised for the single-project Supabase decision and administrator-only recovery)
 - Approved references inspected: `design/homepage-reference.png`, `design/excerpts-reference.png`, `design/authors-reference.png`, `design/books-reference.png`, `design/topic-reference.png`
 - Remote database state: migrations 01–06 are applied and confirmed; the corrected Phase 03 database integrity/RLS transaction passed and the cleanup query returned no test records; the agent performed only non-destructive anonymous PostgREST requests
@@ -191,9 +191,20 @@ Last updated: 30 November 2026
 - Added a focused publishing overview using authenticated, typed Supabase count queries with no mutation. Draft, unpublished and recycled records are distinct; future publication is scheduled; due scheduled records are counted as live.
 - Added a safe unavailable state instead of displaying false zero counts when a count query fails.
 - Added functional administration icons and responsive styles with 44px or larger controls, 320px-safe layouts and no cards, gradients or shadows.
+- Added a conditional Administration section to the existing public hamburger menu with a same-tab Editorial desk link. It renders only after the existing authorization path confirms an enabled administrator, AAL2 and an active administrator session.
+- Avoided authentication requests for ordinary anonymous visitors by checking for a Supabase Auth session cookie before invoking administrator authorization; stale or forged cookies still cannot expose the link without full authorization.
+- Preserved anonymous public repository queries and added `Vary: Cookie` alongside `Cache-Control: no-store` so administrator-specific navigation cannot be served through shared HTML caches.
+- Replaced the administration header's ambiguous public-site icon with a visible same-tab View website link and retained a compact responsive appearance control.
 - No migration, authentication-flow change, remote mutation, dependency or Phase 04.2 functionality was introduced.
 
 ## Verification results
+- Phase 04.1 navigation refinement focused tests passed: 8 tests across 2 files, covering session-cookie gating, full authorization wiring, anonymous omission, cache separation, same-tab navigation, effective publication counts and responsive shell contracts.
+- Phase 04.1 navigation refinement `npm run check` passed with 0 errors, warnings or hints.
+- Phase 04.1 navigation refinement `npm run lint` passed.
+- Phase 04.1 navigation refinement `npm test` passed, 42 tests across 12 files.
+- Phase 04.1 navigation refinement `npm run build` passed using the `@astrojs/cloudflare` production adapter.
+- Android Node-adapter smoke checks confirmed anonymous `/` and `/excerpts` responses contain no rendered Administration section or Editorial desk link and return `Cache-Control: no-store` with `Vary: Cookie`.
+- Authenticated navigation rendering remains for manual visual review because no administrator browser session was automated on the Android host.
 - Phase 04.1 focused tests passed: 4 tests covering effective publication counts, query-failure handling, available-only navigation, CSRF sign-out, noindex and responsive control contracts.
 - Phase 04.1 `npm run check` passed with 0 errors, warnings or hints.
 - Phase 04.1 `npm run lint` passed.

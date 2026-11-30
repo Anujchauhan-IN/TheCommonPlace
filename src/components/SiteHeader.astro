@@ -2,7 +2,13 @@
 import Icon from './Icon.astro';
 import ThemeToggle from './ThemeToggle.astro';
 
+interface Props {
+  showAdministration?: boolean;
+}
+
 type IconName = 'search' | 'bookmark' | 'plus' | 'info';
+
+const { showAdministration = false } = Astro.props;
 
 const primary = [
   { label: 'Home', href: '/' },
@@ -43,6 +49,14 @@ const isCurrent = (href: string) => href === '/' ? path === '/' : path === href 
             <ul class="menu-group menu-secondary">
               {secondary.map((item) => <li><a href={item.href} aria-current={isCurrent(item.href) ? 'page' : undefined}>{item.icon && <Icon name={item.icon} size={20} />}<span>{item.label}</span></a></li>)}
             </ul>
+            {showAdministration && (
+              <>
+                <p class="menu-group-label menu-admin-label">Administration</p>
+                <ul class="menu-group menu-admin">
+                  <li><a href="/admin"><Icon name="dashboard" size={20} /><span>Editorial desk</span></a></li>
+                </ul>
+              </>
+            )}
           </nav>
           <div class="menu-theme"><span>Appearance</span><ThemeToggle /></div>
         </div>

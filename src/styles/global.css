@@ -949,9 +949,20 @@ main {
   padding-bottom: 8px;
 }
 
-.site-menu .menu-secondary .icon {
+.site-menu .menu-secondary .icon,
+.site-menu .menu-admin .icon {
   flex: none;
   color: var(--action);
+}
+
+.menu-admin-label {
+  padding-top: 13px;
+  margin-top: 2px;
+  border-top: 1px solid var(--control-border);
+}
+
+.site-menu .menu-admin {
+  padding-bottom: 8px;
 }
 
 .opening-quote {
@@ -1816,6 +1827,29 @@ main {
   gap: 2px;
 }
 
+.admin-website-link {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 8px;
+  color: var(--masthead-ink);
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.1;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.admin-website-link:hover {
+  color: var(--masthead-ink);
+  text-decoration: underline;
+}
+
+.admin-desktop-theme {
+  display: none;
+}
+
 .admin-icon-action {
   display: inline-grid;
   width: 44px;
@@ -1874,6 +1908,22 @@ main {
   background: var(--surface);
   color: var(--action);
   font-weight: 600;
+}
+
+.admin-mobile-theme {
+  display: flex;
+  min-height: 52px;
+  align-items: center;
+  justify-content: space-between;
+  padding-left: 16px;
+  border-bottom: 1px solid var(--rules);
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 500;
+}
+
+.admin-mobile-theme .icon-button {
+  color: var(--ink);
 }
 
 .admin-mobile-menu form button {
@@ -2093,6 +2143,15 @@ main {
     display: none;
   }
 
+  .admin-desktop-theme {
+    display: inline-flex;
+  }
+
+  .admin-website-link {
+    padding-inline: 12px;
+    font-size: 0.76rem;
+  }
+
   .admin-sidebar {
     position: sticky;
     top: 72px;
@@ -2156,6 +2215,19 @@ main {
   }
 
   .admin-brand span {
-    font-size: 1.13rem;
+    font-size: 1.05rem;
+  }
+
+  .admin-brand small {
+    font-size: 0.6rem;
+  }
+
+  .admin-website-link {
+    padding-inline: 5px;
+    font-size: 0.68rem;
+  }
+
+  .admin-website-link .icon {
+    display: none;
   }
 }

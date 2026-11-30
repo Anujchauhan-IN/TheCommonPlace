@@ -5,6 +5,15 @@ export type AdminAuthorization =
   | { authorized: true; userId: string }
   | { authorized: false; reason: 'unconfigured' | 'anonymous' | 'mfa-required' | 'not-admin' | 'expired' };
 
+export function requestHasSupabaseAuthCookie(request: Request): boolean {
+  const cookieHeader = request.headers.get('cookie');
+  if (!cookieHeader) return false;
+  return cookieHeader.split(';').some((part) => {
+    const name = part.slice(0, Math.max(0, part.indexOf('='))).trim();
+    return /^sb-[a-z0-9]+-auth-token(?:\.\d+)?$/i.test(name);
+  });
+}
+
 export async function authorizeAdministrator(context: APIContext, touch = true): Promise<AdminAuthorization> {
   const supabase = createRequestSupabaseClient(context);
   if (!supabase) return { authorized: false, reason: 'unconfigured' };

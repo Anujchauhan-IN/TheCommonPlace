@@ -1,5 +1,6 @@
 ---
 import SiteHeader from '../components/SiteHeader.astro';
+import { authorizeAdministrator, requestHasSupabaseAuthCookie } from '../server/admin-auth';
 import '../styles/global.css';
 
 interface Props {
@@ -15,6 +16,13 @@ const {
 } = Astro.props;
 
 Astro.response.headers.set('Cache-Control', 'no-store');
+Astro.response.headers.set('Vary', 'Cookie');
+
+let showAdministration = false;
+if (!Astro.url.pathname.startsWith('/admin') && requestHasSupabaseAuthCookie(Astro.request)) {
+  const authorization = await authorizeAdministrator(Astro);
+  showAdministration = authorization.authorized;
+}
 ---
 
 <!doctype html>
@@ -32,7 +40,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
   <body>
     <a class="skip-link" href="#main-content">Skip to content</a>
     <div class="page-shell">
-      <SiteHeader />
+      <SiteHeader showAdministration={showAdministration} />
       <main id="main-content"><slot /></main>
       <footer class="site-footer">
         <p>The Commonplace</p>
