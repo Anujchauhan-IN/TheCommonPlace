@@ -155,7 +155,7 @@ Recovery flow:
 
 1. `/admin/recover` accepts an email address and always shows the same anti-enumeration response.
 2. Supabase sends a one-time recovery link to an existing Auth user when provider policy and rate limits permit it.
-3. `/admin/recovery/callback` removes the token hash from the URL, stores it briefly in an HttpOnly, SameSite cookie and requires a same-origin CSRF-protected POST before token exchange. Invalid, expired and already-used links share one response.
+3. `/admin/recovery/callback` removes the token hash from the URL, stores it briefly in an HttpOnly, `SameSite=Lax` cookie scoped to the callback, and requires a same-origin CSRF-protected POST before token exchange. `Lax` is required because recovery begins as a top-level navigation from an external email client; the POST remains protected by same-origin and CSRF checks. Invalid, expired and already-used links share one response.
 4. `/admin/recovery/verify` accepts only an already verified TOTP factor. It never enrolls or replaces a factor. The existing `establish_admin_session` RPC confirms enabled administrator membership and AAL2.
 5. `/admin/recovery/reset` is protected by normal administrator authorization. It requires password confirmation and the configured strength policy, updates the password, revokes the current application session and globally signs out Supabase sessions.
 6. The next login requires the new password and normal TOTP verification. If the existing TOTP factor is unavailable, use Supabase Dashboard identity verification; do not weaken or reset MFA through the public application.

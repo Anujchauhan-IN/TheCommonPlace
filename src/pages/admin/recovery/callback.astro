@@ -1,6 +1,11 @@
 ---
 import BaseLayout from '../../../layouts/BaseLayout.astro';
-import { clearRecoveryToken, readRecoveryToken, storeRecoveryToken } from '../../../server/admin-recovery';
+import {
+  clearRecoveryToken,
+  exchangeRecoveryToken,
+  readRecoveryToken,
+  storeRecoveryToken,
+} from '../../../server/admin-recovery';
 import { describeAuthFailure, developmentAuthMessage, logDevelopmentAuthFailure } from '../../../server/auth-diagnostics';
 import { issueCsrfToken, verifyCsrfToken, verifySameOrigin } from '../../../server/security';
 import { createRequestSupabaseClient } from '../../../server/supabase';
@@ -39,9 +44,9 @@ if (Astro.request.method === 'POST') {
     const fetchTrace: SupabaseFetchTrace = {};
     const supabase = createRequestSupabaseClient(Astro, fetchTrace);
     const result = supabase
-      ? await supabase.auth.verifyOtp({ token_hash: token, type: 'recovery' })
-      : { error: new Error('Supabase configuration unavailable') };
-    if (result.error) {
+      ? await exchangeRecoveryToken(supabase.auth, token)
+      : { success: false as const, error: new Error('Supabase configuration unavailable') };
+    if (!result.success) {
       Astro.response.status = 400;
       error = 'This recovery link is invalid, expired or has already been used.';
       if (import.meta.env.DEV) {

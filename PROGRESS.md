@@ -3,7 +3,7 @@
 Last updated: 29 November 2026
 
 ## Current status
-- Current phase: Phase 03 administrator TOTP enrollment lifecycle correction implemented; real administrator enrollment/login/recovery remain for manual verification
+- Current phase: Phase 03 administrator recovery callback correction implemented; administrator login/TOTP and Zoho SMTP delivery manually verified, full password reset pending manual verification
 - Authoritative plan: `project-plan.md` (version 1.2; explicitly revised for the single-project Supabase decision and administrator-only recovery)
 - Approved references inspected: `design/homepage-reference.png`, `design/excerpts-reference.png`, `design/authors-reference.png`, `design/books-reference.png`, `design/topic-reference.png`
 - Remote database state: all four Phase 03 migrations were reported successfully applied by the operator; no remote database mutation was performed during this correction
@@ -127,6 +127,18 @@ Last updated: 29 November 2026
 - Added focused regression coverage for interrupted enrollment, duplicate submissions, enrollment-name conflicts, verified-factor protection, stale-AAL2 restart protection and fresh-secret restart behavior.
 - No dependency, migration, Auth-table, remote data or infrastructure change was made, and Phase 04 was not started.
 
+## Phase 03 administrator recovery callback correction
+- Recorded the operator's successful manual administrator login, TOTP authentication and Zoho SMTP recovery-email delivery checks.
+- Traced the missing Continue recovery action to the short-lived recovery token cookie being set as `SameSite=Strict` during a cross-site email navigation and then immediately redirected to a clean callback URL; the redirected request could arrive without the cookie.
+- Changed only the recovery token cookie to `SameSite=Lax`, retaining HttpOnly, a 10-minute lifetime, callback-only path scope and `Secure` on HTTPS while allowing localhost HTTP development.
+- Preserved the exact supported email-template contract `{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=recovery`, fixed same-origin callback construction and the exact `verifyOtp({ token_hash, type: 'recovery' })` exchange.
+- Kept the token hash out of the cleaned URL, cleared the application token cookie before exchange, retained Supabase's one-time token semantics and preserved same-origin/CSRF protection for the exchange POST.
+- Preserved existing verified-TOTP-only recovery, enabled administrator membership, AAL2/admin-session establishment, protected reset route, password policy, session revocation and global sign-out.
+- Added focused functional coverage for the callback cookie handoff, exact token exchange parameters, localhost/HTTPS cookie behavior, complete callback-to-reset route contracts and token-free failure logging.
+- A local Node-adapter HTTP smoke test followed the token-hash callback redirect with a cookie jar, observed `SameSite=Lax`, callback path scope and the rendered Continue recovery action.
+- Updated the Phase 03 Supabase instructions to document why the callback cookie must be `SameSite=Lax`. No Dashboard template or redirect change is required when the exact documented template and callback allowlist are already configured.
+- No remote database mutation, migration, dependency or working login/TOTP enrollment change was made, and Phase 04 was not started.
+
 ## Android Astro DNS investigation
 - Investigated the reported real-login trace `auth-token (transport, EAI_AGAIN, TypeError)` without changing application networking, DNS settings, TLS or migrations.
 - Started six fresh Astro Node development processes and submitted one synthetic invalid-credentials Auth request through each. All six resolved the configured Supabase hostname and returned structured HTTP 400 `invalid_credentials`; the status-0 failure did not reproduce.
@@ -183,6 +195,12 @@ Last updated: 29 November 2026
 - TOTP enrollment lifecycle correction: `npm test` passed, 24 tests across 8 files, including 6 focused enrollment lifecycle regressions.
 - TOTP enrollment lifecycle correction: `npm run build` passed using the `@astrojs/cloudflare` production adapter.
 - Real Supabase enrollment/restart was not automated because Auth-user lifecycle and MFA-reset tests are prohibited against the shared project; the administrator must manually confirm the corrected flow.
+- Recovery callback correction: `npm run check` passed with 0 errors, warnings or hints.
+- Recovery callback correction: `npm run lint` passed.
+- Recovery callback correction: `npm test` passed, 27 tests across 8 files, including 6 focused administrator recovery tests.
+- Recovery callback correction: `npm run build` passed using the `@astrojs/cloudflare` production adapter.
+- Recovery callback HTTP smoke test passed on the Android Node adapter: the token-hash URL returned a 303 cleanup redirect, set the callback-scoped HttpOnly `SameSite=Lax` cookie, and rendered Continue recovery after following the redirect.
+- The real recovery token was not exchanged and the administrator password was not changed by the agent; full recovery remains a manual operator check.
 
 ## Single Supabase project infrastructure revision
 - Adopted one authoritative Supabase project named `TheCommonplace` for both development and production; separate development, staging and production database projects are explicitly prohibited.
@@ -221,11 +239,11 @@ Last updated: 29 November 2026
 
 ## Genuine blockers and limitations
 - `supabase/tests/phase03.sql` remains pending execution as one rolled-back SQL Editor transaction unless the operator has completed it separately; direct anonymous/AAL1/AAL2 database behavior and generated types must be verified against the authoritative schema.
-- The real administrator password and TOTP factor are intentionally unavailable to the agent. The operator must manually confirm initial enrollment, interrupted-enrollment resume/restart, login and recovery; safe diagnostics identify only failure stage, error class/code/status and network code.
-- The operator must configure the exact recovery callback allowlist and token-hash email template before real recovery can complete. Real recovery changes the authoritative administrator password and remains a manual test.
+- Administrator login and subsequent TOTP authentication were manually verified successfully by the operator. Interrupted-enrollment restart remains available but was not destructively re-tested after successful enrollment.
+- Zoho SMTP recovery-email delivery and the exact token-hash link were manually verified. The operator must now repeat the link, Continue recovery, existing-TOTP verification and password-update flow; real recovery changes the authoritative administrator password and remains a manual test.
 - Supabase global sign-out revokes refresh sessions, while already issued access-token JWTs remain valid until their configured expiry; keep JWT lifetime short as documented.
 - Automated non-admin Auth-user lifecycle, MFA-reset, destructive restore, retention cleanup and committed concurrency/load tests are intentionally prohibited against the shared project; any required non-admin check must use a clearly named temporary Dashboard user that is deleted immediately.
 - Playwright Chromium remains unavailable on the Android host; browser authentication UI checks remain a supported-host/CI task.
 
 ## Next phase
-Stop after the Phase 03 administrator TOTP enrollment lifecycle correction. Do not begin Phase 04 until explicitly requested after manual administrator enrollment/login, TOTP restart, recovery configuration and any pending rolled-back database checks are reviewed.
+Stop after the Phase 03 administrator recovery callback correction. Do not begin Phase 04 until explicitly requested after the corrected callback, existing-TOTP recovery verification, password update and any pending rolled-back database checks are reviewed.
