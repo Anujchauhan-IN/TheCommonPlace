@@ -1,6 +1,5 @@
 ---
 import SiteHeader from '../components/SiteHeader.astro';
-import { authorizeAdministrator, requestHasSupabaseAuthCookie } from '../server/admin-auth';
 import '../styles/global.css';
 
 interface Props {
@@ -17,12 +16,7 @@ const {
 
 Astro.response.headers.set('Cache-Control', 'no-store');
 Astro.response.headers.set('Vary', 'Cookie');
-
-let showAdministration = false;
-if (!Astro.url.pathname.startsWith('/admin') && requestHasSupabaseAuthCookie(Astro.request)) {
-  const authorization = await authorizeAdministrator(Astro);
-  showAdministration = authorization.authorized;
-}
+const showAdministration = Astro.locals.showAdministration;
 ---
 
 <!doctype html>

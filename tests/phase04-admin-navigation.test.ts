@@ -20,16 +20,20 @@ describe('Phase 04.1 administrator navigation refinement', () => {
     expect(requestHasSupabaseAuthCookie(requestWithCookie('other=value; sb-abcdefghijklmnopqrst-auth-token.1=value'))).toBe(true);
   });
 
-  it('guards the public administration link with the existing full authorization check', async () => {
+  it('consumes middleware-resolved authorization without mutating cookies during layout rendering', async () => {
     const layout = await readFile('src/layouts/BaseLayout.astro', 'utf8');
+    const middleware = await readFile('src/server/request-middleware.ts', 'utf8');
     const header = await readFile('src/components/SiteHeader.astro', 'utf8');
 
-    expect(layout).toContain('requestHasSupabaseAuthCookie(Astro.request)');
-    expect(layout).toContain('await authorizeAdministrator(Astro)');
-    expect(layout).toContain('showAdministration = authorization.authorized');
+    expect(layout).toContain('const showAdministration = Astro.locals.showAdministration');
+    expect(layout).not.toContain('authorizeAdministrator');
+    expect(layout).not.toContain('createRequestSupabaseClient');
     expect(layout).toContain('<SiteHeader showAdministration={showAdministration} />');
     expect(layout).toContain("Astro.response.headers.set('Cache-Control', 'no-store')");
     expect(layout).toContain("Astro.response.headers.set('Vary', 'Cookie')");
+    expect(middleware).toContain('const authorization = await authorize(context)');
+    expect(middleware).toContain('context.locals.showAdministration = authorization.authorized');
+    expect(middleware.indexOf('await authorize(context)')).toBeLessThan(middleware.indexOf('await next()'));
 
     expect(header).toContain('{showAdministration && (');
     expect(header).toContain('Administration</p>');

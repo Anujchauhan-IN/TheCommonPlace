@@ -3,7 +3,7 @@
 Last updated: 30 November 2026
 
 ## Current status
-- Current phase: Phase 04.1 administration shell, navigation and homepage content-source consistency refinements complete; Phase 04.2 has not started
+- Current phase: Phase 04.1 administration shell and follow-up navigation, homepage consistency and authentication lifecycle corrections complete; Phase 04.2 has not started
 - Authoritative plan: `project-plan.md` (version 1.2; explicitly revised for the single-project Supabase decision and administrator-only recovery)
 - Approved references inspected: `design/homepage-reference.png`, `design/excerpts-reference.png`, `design/authors-reference.png`, `design/books-reference.png`, `design/topic-reference.png`
 - Remote database state: migrations 01–06 are applied and confirmed; the corrected Phase 03 database integrity/RLS transaction passed and the cleanup query returned no test records; the agent performed only non-destructive anonymous PostgREST requests
@@ -201,9 +201,21 @@ Last updated: 30 November 2026
 - Homepage rendering now uses only RLS-visible excerpts and related public records, hides sections without eligible content, and therefore reflects publication, unpublication, scheduling and recycling consistently with public directories.
 - Added distinct restrained states: a successful empty database returns HTTP 200 without demonstration content, while query failure returns HTTP 503 with `Retry-After` and no fixture substitution.
 - Improved public archive attribution so an excerpt without an explicit author override uses its source work's first ordered author, preserving the documented precedence rule.
-- No migration, seed data, authentication-flow change, remote mutation, dependency, Phase 05 control or Phase 04.2 functionality was introduced.
+- Identified the `ResponseSentError` root cause: `BaseLayout.astro` initiated `authorizeAdministrator()` during layout rendering. When `getUser()` encountered an expired access token, Supabase refreshed it and `@supabase/ssr` called the Astro cookie adapter after response streaming had already committed headers.
+- Moved all public administrator-navigation authorization into awaited request middleware before `next()`. Required refresh-cookie writes now complete before Astro renders or streams the page.
+- Added typed request-scoped `Astro.locals.showAdministration`; `BaseLayout` and `SiteHeader` now consume resolved state and perform no authentication or cookie mutation.
+- Preserved enabled membership, AAL2 and active administrator-session checks by continuing to use the existing `authorizeAdministrator()` path for both protected admin routes and eligible public document requests.
+- Limited public authorization work to GET/HEAD HTML document requests carrying a Supabase Auth cookie, so anonymous visitors and asset/API requests do not incur unnecessary authentication calls. Anonymous content continues through the cookie-free public Supabase client.
+- No migration, seed data, authentication weakening, remote data mutation, dependency, Phase 05 control or Phase 04.2 functionality was introduced.
 
 ## Verification results
+- Authentication response-lifecycle focused tests passed: 8 tests across 2 files, covering anonymous bypass, expired-token refresh ordering, refresh with denied AAL2 navigation, authenticated public navigation state and layout-only locals consumption.
+- Authentication lifecycle `npm run check` passed with 0 errors, warnings or hints.
+- Authentication lifecycle `npm run lint` passed.
+- Authentication lifecycle `npm test` passed, 50 tests across 14 files.
+- Authentication lifecycle `npm run build` passed using the `@astrojs/cloudflare` production adapter.
+- Android Node-adapter lifecycle smoke verification sent three public homepage requests with a synthetic expired session and invalid refresh token. All returned HTTP 200, refresh handling completed before rendering, and logs contained no `ResponseSentError` or late-cookie exception.
+- Cloudflare compatibility was verified through the successful production adapter type check and build; Cloudflare local runtime execution remains a supported-host check under the existing Android constraints.
 - Homepage content-source focused tests passed: 6 tests across 2 files, covering empty database handling, eligible-content-only selection, invalid-selection fallback, section omission and fixture isolation.
 - Homepage consistency `npm run check` passed with 0 errors, warnings or hints.
 - Homepage consistency `npm run lint` passed.
