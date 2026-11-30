@@ -12,6 +12,7 @@ import {
 import { createPublicSupabaseClient } from '../server/supabase';
 
 export interface PublicArchive {
+  source: 'fixtures' | 'database';
   authors: AuthorFixture[];
   books: BookFixture[];
   excerpts: ExcerptFixture[];
@@ -20,6 +21,10 @@ export interface PublicArchive {
   getBook(slug: string): BookFixture | undefined;
   getTopic(slug: string): TopicFixture | undefined;
   getExcerpt(slug: string): ExcerptFixture | undefined;
+  getAuthorById(id: string): AuthorFixture | undefined;
+  getBookById(id: string): BookFixture | undefined;
+  getTopicById(id: string): TopicFixture | undefined;
+  getExcerptById(id: string): ExcerptFixture | undefined;
   getExcerptAuthor(excerpt: ExcerptFixture): AuthorFixture;
   getExcerptBook(excerpt: ExcerptFixture): BookFixture;
   getBookAuthors(book: BookFixture): AuthorFixture[];
@@ -28,13 +33,17 @@ export interface PublicArchive {
   getExcerptsByTopic(slug: string): ExcerptFixture[];
 }
 
-function archiveFrom(authors: AuthorFixture[], books: BookFixture[], topics: TopicFixture[], excerpts: ExcerptFixture[]): PublicArchive {
+function archiveFrom(source: 'fixtures' | 'database', authors: AuthorFixture[], books: BookFixture[], topics: TopicFixture[], excerpts: ExcerptFixture[]): PublicArchive {
   const getAuthor = (slug: string) => authors.find((item) => item.slug === slug);
   const getBook = (slug: string) => books.find((item) => item.slug === slug);
   const getTopic = (slug: string) => topics.find((item) => item.slug === slug);
   const getExcerpt = (slug: string) => excerpts.find((item) => item.slug === slug);
   return {
-    authors, books, topics, excerpts, getAuthor, getBook, getTopic, getExcerpt,
+    source, authors, books, topics, excerpts, getAuthor, getBook, getTopic, getExcerpt,
+    getAuthorById: (id) => authors.find((item) => item.id === id),
+    getBookById: (id) => books.find((item) => item.id === id),
+    getTopicById: (id) => topics.find((item) => item.id === id),
+    getExcerptById: (id) => excerpts.find((item) => item.id === id),
     getExcerptAuthor: (excerpt) => getAuthor(excerpt.authorSlug) ?? { slug: '', name: 'Unknown author' },
     getExcerptBook: (excerpt) => getBook(excerpt.bookSlug) ?? { slug: '', title: 'Unknown source', authorSlugs: [], workType: 'other' },
     getBookAuthors: (book) => book.authorSlugs.map((slug) => getAuthor(slug)).filter((item): item is AuthorFixture => Boolean(item)),
@@ -44,7 +53,7 @@ function archiveFrom(authors: AuthorFixture[], books: BookFixture[], topics: Top
   };
 }
 
-const fixtureArchive = archiveFrom(fixtureAuthors, fixtureBooks, fixtureTopics, fixtureExcerpts);
+const fixtureArchive = archiveFrom('fixtures', fixtureAuthors, fixtureBooks, fixtureTopics, fixtureExcerpts);
 
 export async function loadPublicArchive(context: APIContext): Promise<PublicArchive> {
   const supabase = createPublicSupabaseClient(context);
@@ -74,8 +83,8 @@ export async function loadPublicArchive(context: APIContext): Promise<PublicArch
         : undefined
     );
     return lifespan
-      ? { slug: String(row.slug), name: row.name, lifespan }
-      : { slug: String(row.slug), name: row.name };
+      ? { id: row.id, slug: String(row.slug), name: row.name, lifespan }
+      : { id: row.id, slug: String(row.slug), name: row.name };
   });
   const books: BookFixture[] = (booksResult.data ?? []).map((row) => {
     const authorSlugs = (bookAuthorIds.get(row.id) ?? [])
@@ -85,17 +94,19 @@ export async function loadPublicArchive(context: APIContext): Promise<PublicArch
       row.publication_year !== null ? String(row.publication_year) : undefined
     );
     return publicationLabel
-      ? { slug: String(row.slug), title: row.title, authorSlugs, workType: row.work_type, publicationLabel }
-      : { slug: String(row.slug), title: row.title, authorSlugs, workType: row.work_type };
+      ? { id: row.id, slug: String(row.slug), title: row.title, authorSlugs, workType: row.work_type, publicationLabel }
+      : { id: row.id, slug: String(row.slug), title: row.title, authorSlugs, workType: row.work_type };
   });
-  const topics: TopicFixture[] = (topicsResult.data ?? []).map((row) => ({ slug: String(row.slug), name: row.name, description: row.description ?? '', icon: 'knowledge' }));
+  const topics: TopicFixture[] = (topicsResult.data ?? []).map((row) => ({ id: row.id, slug: String(row.slug), name: row.name, description: row.description ?? '', icon: 'knowledge' }));
   const excerpts: ExcerptFixture[] = (excerptsResult.data ?? []).map((row, index) => {
     const edition = row.edition_id ? editionById.get(row.edition_id) : undefined;
-    const authorSlug = row.author_id ? String(authorById.get(row.author_id)?.slug ?? '') : '';
+    const effectiveAuthorId = row.author_id ?? (row.book_id ? bookAuthorIds.get(row.book_id)?.[0] : undefined);
+    const effectiveAuthor = effectiveAuthorId ? authorById.get(effectiveAuthorId) : undefined;
+    const authorSlug = effectiveAuthor ? String(effectiveAuthor.slug) : '';
     const topicSlugs = (topicIds.get(row.id) ?? []).map((id) => String(topicById.get(id)?.slug ?? '')).filter(Boolean);
     const bookRow = row.book_id ? (booksResult.data ?? []).find((book) => book.id === row.book_id) : undefined;
-    const base = { slug: String(row.slug), body: row.body, authorSlug, authorName: row.author_id ? authorById.get(row.author_id)?.name ?? 'Unknown author' : 'Unknown author', bookSlug: bookRow ? String(bookRow.slug) : '', bookTitle: bookRow?.title ?? 'Unknown source', topicSlugs, publishedOrder: Date.parse(row.publish_at ?? '') || -index };
+    const base = { id: row.id, slug: String(row.slug), body: row.body, authorSlug, authorName: effectiveAuthor?.name ?? 'Unknown author', bookSlug: bookRow ? String(bookRow.slug) : '', bookTitle: bookRow?.title ?? 'Unknown source', topicSlugs, publishedOrder: Date.parse(row.publish_at ?? '') || -index };
     return { ...base, ...(row.title ? { title: row.title } : {}), ...(row.context ? { context: row.context } : {}), ...(row.chapter ? { chapter: row.chapter } : {}), ...(edition?.title ? { edition: edition.title } : {}), ...(edition?.translator ? { translator: edition.translator } : {}) };
   });
-  return archiveFrom(authors, books, topics, excerpts);
+  return archiveFrom('database', authors, books, topics, excerpts);
 }

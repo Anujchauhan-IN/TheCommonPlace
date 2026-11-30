@@ -1,10 +1,12 @@
 export interface AuthorFixture {
+  id?: string;
   slug: string;
   name: string;
   lifespan?: string;
 }
 
 export interface BookFixture {
+  id?: string;
   slug: string;
   title: string;
   authorSlugs: string[];
@@ -13,6 +15,7 @@ export interface BookFixture {
 }
 
 export interface ExcerptFixture {
+  id?: string;
   slug: string;
   title?: string;
   body: string;
@@ -29,6 +32,7 @@ export interface ExcerptFixture {
 }
 
 export interface TopicFixture {
+  id?: string;
   slug: string;
   name: string;
   description: string;

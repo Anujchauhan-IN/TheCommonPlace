@@ -3,7 +3,7 @@
 Last updated: 30 November 2026
 
 ## Current status
-- Current phase: Phase 04.1 administration shell and focused navigation refinement complete and awaiting visual/functional review; Phase 04.2 has not started
+- Current phase: Phase 04.1 administration shell, navigation and homepage content-source consistency refinements complete; Phase 04.2 has not started
 - Authoritative plan: `project-plan.md` (version 1.2; explicitly revised for the single-project Supabase decision and administrator-only recovery)
 - Approved references inspected: `design/homepage-reference.png`, `design/excerpts-reference.png`, `design/authors-reference.png`, `design/books-reference.png`, `design/topic-reference.png`
 - Remote database state: migrations 01–06 are applied and confirmed; the corrected Phase 03 database integrity/RLS transaction passed and the cleanup query returned no test records; the agent performed only non-destructive anonymous PostgREST requests
@@ -195,9 +195,21 @@ Last updated: 30 November 2026
 - Avoided authentication requests for ordinary anonymous visitors by checking for a Supabase Auth session cookie before invoking administrator authorization; stale or forged cookies still cannot expose the link without full authorization.
 - Preserved anonymous public repository queries and added `Vary: Cookie` alongside `Cache-Control: no-store` so administrator-specific navigation cannot be served through shared HTML caches.
 - Replaced the administration header's ambiguous public-site icon with a visible same-tab View website link and retained a compact responsive appearance control.
-- No migration, authentication-flow change, remote mutation, dependency or Phase 04.2 functionality was introduced.
+- Identified the homepage inconsistency: `src/pages/index.astro` imported `homepage-fixtures.ts` directly, bypassing the configured Supabase repository used by every public directory.
+- Added a typed homepage repository that uses anonymous RLS-backed `homepage_sections`, `homepage_selections` and the existing public archive whenever Supabase is configured; fixture compositions remain only for explicitly unconfigured local development and isolated tests.
+- Homepage sections now respect enabled database configuration, headings, modes, rotation intervals, item counts, layout variants and eligible selections, with safe latest fallbacks and duplicate avoidance where alternatives exist.
+- Homepage rendering now uses only RLS-visible excerpts and related public records, hides sections without eligible content, and therefore reflects publication, unpublication, scheduling and recycling consistently with public directories.
+- Added distinct restrained states: a successful empty database returns HTTP 200 without demonstration content, while query failure returns HTTP 503 with `Retry-After` and no fixture substitution.
+- Improved public archive attribution so an excerpt without an explicit author override uses its source work's first ordered author, preserving the documented precedence rule.
+- No migration, seed data, authentication-flow change, remote mutation, dependency, Phase 05 control or Phase 04.2 functionality was introduced.
 
 ## Verification results
+- Homepage content-source focused tests passed: 6 tests across 2 files, covering empty database handling, eligible-content-only selection, invalid-selection fallback, section omission and fixture isolation.
+- Homepage consistency `npm run check` passed with 0 errors, warnings or hints.
+- Homepage consistency `npm run lint` passed.
+- Homepage consistency `npm test` passed, 46 tests across 13 files.
+- Homepage consistency `npm run build` passed using the `@astrojs/cloudflare` production adapter.
+- Configured Android Node-adapter smoke verification queried the authoritative empty project, returned HTTP 200, rendered the restrained empty state and contained none of the previous demonstration passage or author text.
 - Phase 04.1 navigation refinement focused tests passed: 8 tests across 2 files, covering session-cookie gating, full authorization wiring, anonymous omission, cache separation, same-tab navigation, effective publication counts and responsive shell contracts.
 - Phase 04.1 navigation refinement `npm run check` passed with 0 errors, warnings or hints.
 - Phase 04.1 navigation refinement `npm run lint` passed.

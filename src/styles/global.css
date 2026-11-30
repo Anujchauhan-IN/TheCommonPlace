@@ -363,6 +363,35 @@ main {
   margin-top: var(--section-gap);
 }
 
+.home-empty {
+  max-width: 760px;
+  padding: clamp(28px, 7vw, 52px) 0;
+  margin: clamp(24px, 7vw, 64px) 0;
+  border-block: 1px solid var(--rules);
+}
+
+.home-empty h1 {
+  max-width: 680px;
+  margin: 8px 0 10px;
+  font-size: clamp(2rem, 8vw, 3.2rem);
+  font-weight: 600;
+  line-height: 1.04;
+  letter-spacing: -0.03em;
+}
+
+.home-empty > p:last-child {
+  max-width: 620px;
+  margin: 0;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 0.9rem;
+}
+
+.home-empty--error {
+  border-left: 5px solid var(--accent);
+  padding-left: clamp(16px, 4vw, 28px);
+}
+
 .section-heading {
   display: grid;
   grid-template-columns: max-content minmax(28px, 1fr);
@@ -815,6 +844,11 @@ main {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  .home-section--stacked .subject-grid,
+  .home-section--stacked .author-passages {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .subject-passage:nth-child(odd),
   .author-passage:nth-child(odd) {
     padding-right: 18px;
@@ -828,6 +862,10 @@ main {
   .bookshelf-composition {
     grid-template-columns: minmax(235px, 0.9fr) minmax(0, 2.1fr);
     gap: 18px;
+  }
+
+  .home-section--stacked .bookshelf-composition {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .book-passages {
