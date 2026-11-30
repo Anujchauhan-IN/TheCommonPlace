@@ -6,7 +6,7 @@ Last updated: 29 November 2026
 - Current phase: Phase 03 complete; database and administrator authentication implementation verified statically
 - Authoritative plan: `project-plan.md` (version 1.1; explicitly revised for the single-project Supabase decision)
 - Approved references inspected: `design/homepage-reference.png`, `design/excerpts-reference.png`, `design/authors-reference.png`, `design/books-reference.png`, `design/topic-reference.png`
-- Remote database state: migration `20261129030100` was applied manually by the operator; migration `20261129030200` failed inside its transaction and was not recorded as applied
+- Remote database state: migrations `20261129030100` and `20261129030200` were applied manually by the operator; migration `20261129030300` failed inside its transaction and was not recorded as applied
 
 ## Phase checklist
 - [x] Phase 00 — Foundation
@@ -114,6 +114,7 @@ Last updated: 29 November 2026
 - Phase 03 final `npm run build` passed using the `@astrojs/cloudflare` production adapter.
 - The first Phase 03 gate attempt exposed cookie-adapter typing and a malformed test string; the corrected gate passed check/test/build, then the focused lint rerun passed. No result is reported as passing before its successful run.
 - Single-project infrastructure revision: `npx vitest run tests/phase03-migrations.test.ts` passed, 3 tests; unaffected application checks were not repeated.
+- Migration 03 correction verification: PostgreSQL parser accepted all 63 migration-03 statements and all 7 migration-04 statements; focused migration tests passed, 3 tests.
 - Android Node-adapter smoke verification returned HTTP 200 for the homepage, directories, representative excerpt/author/book/topic details, informational pages and later-phase utility placeholders; an unknown author returned HTTP 404.
 - Smoke verification confirmed `Cache-Control: no-store` on dynamic public HTML.
 - Local Playwright was skipped because the documented Android host still has no supported Playwright browser executable.
@@ -133,7 +134,16 @@ Last updated: 29 November 2026
 - Scanned the remaining migrations: there are no other generated columns or function-based expression indexes; the remaining indexes are column, composite or immutable partial-predicate indexes.
 - Preserved migration `20261129030100` unchanged because it is already applied.
 - Documented a read-only catalog query that must return no core-schema tables and no `20261129030200` tracking row before retrying. Migration 02 is wrapped in `begin`/`commit`, so PostgreSQL rolls back its DDL and tracking insert on failure.
-- PostgreSQL executables are unavailable in the Android workspace, and no remote SQL was executed. The corrected open migration buffer passed a static expression scan; the focused Vitest command read the prior on-disk version because the corrected migration remains unsaved in the editor, so database execution validation remains pending the operator's retry.
+- Migration 02 was subsequently saved and applied successfully by the operator.
+
+## Migration 03 authorization correction
+- Renamed the reserved composite-function parameter `row` to `excerpt_row` and changed every field reference to explicit `(excerpt_row).field` syntax.
+- Added the minimum private-schema usage/function execution grants required for anonymous publication policies and authenticated administrator policies after the migration-wide private-function revocation. RLS predicates and MFA/session authorization requirements remain unchanged.
+- Thoroughly inspected migration 03 function declarations, signatures, policy dependencies, grants and the dynamic policy block. Inspected migration 04 conflict targets, enum/default dependencies and seed values; no migration 04 correction was required.
+- Installed PostgreSQL 17 locally and attempted two isolated cluster initializations. Android's kernel rejected PostgreSQL shared-memory allocation during `initdb` (`shmget: No space left on device`), including an mmap/low-memory configuration, so engine execution could not proceed.
+- Parsed the saved migrations with PostgreSQL's extracted parser (`libpg_query`): migration 03 parsed as 63 statements and migration 04 as 7 statements.
+- Documented a read-only recovery query that checks for migration 03 functions, policies, enabled RLS state, private-schema grants and its tracking row; it must return zero rows before retrying.
+- No remote SQL was executed by the agent, and migrations 01 and 02 were not modified.
 
 ## Decisions
 - `project-plan.md` was revised only for the explicitly approved single-project Supabase decision; all schema, RLS, authentication and MFA requirements remain unchanged.
@@ -145,7 +155,7 @@ Last updated: 29 November 2026
 - Adapter selection uses Astro's supported `--config` CLI option: Node config for `npm run dev`, default Cloudflare config for `dev:cloudflare`, checks, preview and production builds. No runtime monkey-patching or `node_modules` changes are used.
 
 ## Genuine blockers and limitations
-- Migration `20261129030100` is applied on the authoritative project. Corrected migration `20261129030200` and subsequent migrations remain pending manual execution after the rollback-state query is empty.
+- Migrations `20261129030100` and `20261129030200` are applied on the authoritative project. Corrected migration `20261129030300` and migration `20261129030400` remain pending manual execution after the migration-03 rollback-state query is empty.
 - `supabase/tests/phase03.sql` remains pending execution as one rolled-back SQL Editor transaction after all ordered migrations are manually applied; direct anonymous/AAL1/AAL2 behavior and generated database types must then be verified against the authoritative schema.
 - Automated non-admin Auth-user lifecycle, MFA-reset, destructive restore, retention cleanup and committed concurrency/load tests are intentionally prohibited against the shared project; any required non-admin check must use a clearly named temporary Dashboard user that is deleted immediately.
 - Administrator login/TOTP enrollment requires dashboard-created test credentials and cannot be exercised without that external setup.

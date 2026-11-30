@@ -51,6 +51,55 @@ order by 1, 2;
 
 If it returns any row, stop and investigate rather than deleting objects or rerunning blindly. Migration `20261129030100` remains applied and must not be rerun or modified.
 
+### Recovery check after a failed authorization migration
+
+Migration `20261129030300_authorization_and_publication.sql` is also enclosed by `begin`/`commit`. After a failure, run this read-only query; it should return no rows:
+
+```sql
+with expected_tables(name) as (
+  values
+    ('authors'), ('books'), ('book_authors'), ('editions'), ('topics'),
+    ('excerpts'), ('excerpt_topics'), ('homepage_sections'),
+    ('homepage_selections'), ('site_settings'), ('navigation_items'),
+    ('pages'), ('submissions'), ('content_reports'), ('content_revisions'),
+    ('redirects'), ('admin_users'), ('admin_sessions'), ('admin_activity'),
+    ('excerpt_working_drafts'), ('abuse_limits')
+), expected_functions(schema_name, function_name) as (
+  values
+    ('private', 'excerpt_is_visible'), ('private', 'jwt_user_id'),
+    ('private', 'jwt_session_id'), ('private', 'is_admin_member'),
+    ('private', 'has_aal2'), ('private', 'has_active_admin_session'),
+    ('private', 'is_admin_authorized'),
+    ('public', 'establish_admin_session'), ('public', 'touch_admin_session'),
+    ('public', 'revoke_admin_session')
+)
+select 'function' as object_type, n.nspname || '.' || p.proname as object_name
+from expected_functions e
+join pg_catalog.pg_namespace n on n.nspname = e.schema_name
+join pg_catalog.pg_proc p on p.pronamespace = n.oid and p.proname = e.function_name
+union all
+select 'policy', schemaname || '.' || tablename || '.' || policyname
+from pg_catalog.pg_policies
+where schemaname = 'public' and tablename in (select name from expected_tables)
+union all
+select 'rls_enabled', n.nspname || '.' || c.relname
+from expected_tables e
+join pg_catalog.pg_class c on c.relname = e.name and c.relkind in ('r', 'p')
+join pg_catalog.pg_namespace n on n.oid = c.relnamespace and n.nspname = 'public'
+where c.relrowsecurity
+union all
+select 'private_schema_usage', role_name
+from (values ('anon'), ('authenticated')) roles(role_name)
+where pg_catalog.has_schema_privilege(role_name, 'private', 'USAGE')
+union all
+select 'migration', version
+from private.schema_migrations
+where version = '20261129030300'
+order by 1, 2;
+```
+
+A zero-row result confirms that migration 03 did not retain its functions, policies, RLS state, private-schema grants or tracking row. Do not rerun migrations 01 or 02.
+
 After all four succeed, run this read-only verification in SQL Editor:
 
 ```sql

@@ -1,8 +1,8 @@
 begin;
 
-create or replace function private.excerpt_is_visible(row public.excerpts)
+create or replace function private.excerpt_is_visible(excerpt_row public.excerpts)
 returns boolean language sql stable set search_path = ''
-as $$ select row.deleted_at is null and row.status in ('published','scheduled') and row.publish_at is not null and row.publish_at <= now() $$;
+as $$ select (excerpt_row).deleted_at is null and (excerpt_row).status in ('published','scheduled') and (excerpt_row).publish_at is not null and (excerpt_row).publish_at <= now() $$;
 
 create or replace function private.jwt_user_id() returns uuid language sql stable set search_path='' as $$ select auth.uid() $$;
 create or replace function private.jwt_session_id() returns uuid language sql stable set search_path='' as $$ select nullif(auth.jwt()->>'session_id','')::uuid $$;
@@ -11,6 +11,9 @@ create or replace function private.has_aal2() returns boolean language sql stabl
 create or replace function private.has_active_admin_session() returns boolean language sql stable security definer set search_path='' as $$ select exists(select 1 from public.admin_sessions where session_id=private.jwt_session_id() and user_id=auth.uid() and revoked_at is null and expires_at>now() and last_seen_at>now()-interval '30 minutes') $$;
 create or replace function private.is_admin_authorized() returns boolean language sql stable security definer set search_path='' as $$ select private.is_admin_member() and private.has_aal2() and private.has_active_admin_session() $$;
 revoke all on all functions in schema private from public, anon, authenticated;
+grant usage on schema private to anon, authenticated;
+grant execute on function private.excerpt_is_visible(public.excerpts) to anon, authenticated;
+grant execute on function private.is_admin_member(), private.has_aal2(), private.has_active_admin_session(), private.is_admin_authorized() to authenticated;
 
 create or replace function public.establish_admin_session() returns timestamptz language plpgsql security definer set search_path='' as $$
 declare sid uuid:=private.jwt_session_id(); expiry timestamptz:=now()+interval '12 hours';

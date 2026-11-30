@@ -22,6 +22,11 @@ describe('Phase 03 migrations', () => {
   it('enforces publication visibility and administrator MFA sessions', () => {
     expect(sql).toContain("status in ('published','scheduled')");
     expect(sql).toContain("auth.jwt()->>'aal'");
+    expect(sql).toContain('private.excerpt_is_visible(excerpt_row public.excerpts)');
+    expect(sql).toContain('(excerpt_row).deleted_at');
+    expect(sql).not.toContain('private.excerpt_is_visible(row public.excerpts)');
+    expect(sql).toContain('grant usage on schema private to anon, authenticated');
+    expect(sql).toContain('grant execute on function private.excerpt_is_visible(public.excerpts) to anon, authenticated');
     expect(sql).toContain("interval '30 minutes'");
     expect(sql).toContain("interval '12 hours'");
     expect(sql).toContain('enable row level security');
