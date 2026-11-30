@@ -1,0 +1,36 @@
+---
+import Icon from '../../../components/Icon.astro';
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+import { isSourceCollection, listSourceRecords, sourceConfig } from '../../../server/source-records';
+import { issueCsrfToken } from '../../../server/security';
+import { createRequestSupabaseClient } from '../../../server/supabase';
+
+const collection=Astro.params.collection;
+if(!collection||!isSourceCollection(collection)) return Astro.redirect('/admin',302);
+Astro.response.headers.set('Cache-Control','private, no-store');
+const config=sourceConfig[collection];
+const csrf=issueCsrfToken(Astro);
+const supabase=createRequestSupabaseClient(Astro);
+let message:string|null=null;
+let listing;
+try{listing=supabase?await listSourceRecords(supabase,collection,Astro.url):null;}catch{message=`${config.plural} could not be loaded. No content was changed.`;listing=null;}
+const pageUrl=(page:number)=>{const params=new URLSearchParams(Astro.url.searchParams);params.set('page',String(page));return `?${params.toString()}`;};
+---
+
+<AdminLayout title={`${config.plural} — Administration`} heading={config.plural} description={config.description} csrf={csrf}>
+  <div class="admin-list-actions"><a class="admin-primary-action" href={`/admin/${collection}/new`}><Icon name="plus" size={18}/>New {config.label.toLowerCase()}</a></div>
+  <form method="get" class="admin-list-filters" role="search">
+    <label><span>Search</span><input type="search" name="q" value={listing?.query??Astro.url.searchParams.get('q')??''} placeholder={`Search ${config.plural.toLowerCase()}`} /></label>
+    <label><span>Sort</span><select name="sort"><option value="updated" selected={listing?.sort==='updated'}>Recently updated</option><option value="created" selected={listing?.sort==='created'}>Recently created</option><option value="name" selected={listing?.sort==='name'}>Name</option></select></label>
+    <label><span>State</span><select name="state"><option value="active" selected={listing?.state==='active'}>Active</option><option value="recycled" selected={listing?.state==='recycled'}>Recycled</option><option value="all" selected={listing?.state==='all'}>All</option></select></label>
+    <button type="submit">Apply</button>
+  </form>
+  {message && <p class="admin-inline-notice" role="alert">{message}</p>}
+  {listing && (
+    <>
+      <p class="admin-result-count">{listing.total} record{listing.total===1?'':'s'}</p>
+      {listing.items.length ? <ol class="admin-record-list">{listing.items.map((item)=><li><a href={`/admin/${collection}/${item.id}`}><span><strong>{item.label}</strong>{item.detail&&<small>{item.detail}</small>}</span><span class="admin-record-meta">{item.deletedAt?'Recycled':`Revision ${item.revision}`}<Icon name="arrow" size={18}/></span></a></li>)}</ol> : <div class="admin-empty-state"><h2>No matching records</h2><p>Adjust the search or state filter, or create a new {config.label.toLowerCase()}.</p></div>}
+      {listing.pageCount>1&&<nav class="admin-pagination" aria-label={`${config.plural} pages`}><a href={pageUrl(Math.max(1,listing.page-1))} aria-disabled={listing.page<=1}>Previous</a><span>Page {listing.page} of {listing.pageCount}</span><a href={pageUrl(Math.min(listing.pageCount,listing.page+1))} aria-disabled={listing.page>=listing.pageCount}>Next</a></nav>}
+    </>
+  )}
+</AdminLayout>

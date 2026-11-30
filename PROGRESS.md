@@ -3,10 +3,10 @@
 Last updated: 30 November 2026
 
 ## Current status
-- Current phase: Phase 04.1 administration shell and follow-up navigation, homepage consistency and authentication lifecycle corrections complete; Phase 04.2 has not started
-- Authoritative plan: `project-plan.md` (version 1.2; explicitly revised for the single-project Supabase decision and administrator-only recovery)
+- Current phase: Phase 04.2 source record management implementation and migration application complete; manual usability review is recorded and the corrected rollback SQL verification rerun remains pending; Phase 04.3 has not started
+- Authoritative plan: `project-plan.md` (version 1.3; explicitly revised for the single-project Supabase decision, administrator-only recovery and approved Phase 04/05/09 refinements)
 - Approved references inspected: `design/homepage-reference.png`, `design/excerpts-reference.png`, `design/authors-reference.png`, `design/books-reference.png`, `design/topic-reference.png`
-- Remote database state: migrations 01–06 are applied and confirmed; the corrected Phase 03 database integrity/RLS transaction passed and the cleanup query returned no test records; the agent performed only non-destructive anonymous PostgREST requests
+- Remote database state: migrations 01–07, including `20261130040100_source_record_management.sql`, are applied by the operator; its tracking row and early authorization checks were reached successfully by the rollback test; the agent performed no remote mutation
 
 ## Phase checklist
 - [x] Phase 00 — Foundation
@@ -208,7 +208,41 @@ Last updated: 30 November 2026
 - Limited public authorization work to GET/HEAD HTML document requests carrying a Supabase Auth cookie, so anonymous visitors and asset/API requests do not incur unnecessary authentication calls. Anonymous content continues through the cookie-free public Supabase client.
 - No migration, seed data, authentication weakening, remote data mutation, dependency, Phase 05 control or Phase 04.2 functionality was introduced.
 
+## Phase 04.2 completed work
+- Added protected administration routes for authors, books, editions and topics using the existing administrator shell, MFA/AAL2 authorization and private/no-store responses.
+- Added compact mobile-first searchable lists with active/recycled/all filters, name/recent sorting, 20-record pagination, useful empty/error states and available-only source navigation.
+- Added creation and editing forms with technical-only validation, Unicode code-point limits, signed historical years, HTTP/HTTPS-only edition URLs and optional source metadata throughout. No copyright, attribution or publication eligibility requirement was added.
+- Added ordered multiple-author book relationships with accessible add, remove and move controls; the complete ordered relationship update is submitted transactionally with the book.
+- Added authenticated live previews that use escaped text, preserve paragraph structure and do not independently publish records.
+- Added dependency summaries and published-content impact notices. Recycling is blocked for referenced sources instead of silently detaching excerpts, editions, topics or work attribution; unreferenced records can be recycled and restored.
+- Added optimistic revision tokens and conflict-safe responses. Source creates, edits, relationship replacement, recycle/restore, revision snapshots and administrative audit events are grouped in transactional PostgreSQL RPCs.
+- Added a 50-revision retention helper and append-only migration `20261130040100_source_record_management.sql`; RPC execution is restricted to authenticated users and every mutation independently requires the existing enabled administrator, AAL2 and active-session authorization predicate.
+- Added safe public author/book/topic slug changes: only publicly used records write redirects, historical redirect targets are collapsed to avoid chains, conflicting redirect targets are rejected and old public detail URLs resolve through validated same-origin HTTP 301 redirects.
+- Added one-MiB form request limits, same-origin/CSRF checks, generic mutation errors and no service-role usage or broad anonymous grants.
+- Added transaction-scoped manual SQL verification in `supabase/tests/phase04_2.sql` for ordered authors, revision/audit recording, public slug redirects, stale-write rejection and dependency-protected recycling. It requires an existing enabled administrator UUID and always rolls back.
+- Completed a focused pre-application migration review against migrations 01–06. Corrected source-recycle dependency checks to include homepage selections and added row locks that serialize book-author/edition writes with source recycling.
+- Expanded `supabase/tests/phase04_2.sql` to verify RPC grants plus anonymous, authenticated non-admin, administrator AAL1 and authorized AAL2 behavior; added unique per-run fixtures, valid publication timestamps, stale-write checks and a forced late revision failure proving row, relationship, redirect and audit rollback.
+- Corrected the SQL Editor `42P01` test failure: the test-only unqualified temporary table depended on `pg_temp` resolution after role switching. Fixture IDs now use transaction-local `set_config`/`current_setting` values, eliminating temporary-table ownership, namespace and search-path dependence without changing the applied migration.
+- The operator applied migration `20261130040100_source_record_management.sql` and regenerated the authoritative `database.types.ts`, which now includes all five Phase 04.2 RPC signatures. No generated type was manually altered, and no remote content, Auth user, MFA factor or administrator session was mutated by the agent.
+
+## Phase 04.2 remaining manual database instructions
+1. Do not rerun the already applied migration. Confirm its existing tracking row only if needed with: `select version, description from private.schema_migrations where version = '20261130040100';`.
+2. Save the corrected `supabase/tests/phase04_2.sql`, replace `REPLACE_WITH_EXISTING_ADMIN_USER_UUID` with the existing enabled administrator Auth user UUID, and run the complete script as one SQL Editor execution. Expected result: no raised exception and final `ROLLBACK`; no test source records, redirects, revisions, audit events or session remain committed.
+3. Keep stale-tab conflict, public-impact warning, redirect, dependency-blocked recycle, unreferenced recycle/restore and corrected full rollback-script completion explicitly pending until each is manually observed.
+
 ## Verification results
+- Phase 04.2 pre-application focused verification passed: 9 tests across 2 files, covering compatibility with the six previously applied migrations, source defaults, optional metadata, generated slugs, ordered-author duplicate rejection, RPC authorization contracts, concurrency locks, rollback-only database verification and migration tracking.
+- Operator application of migration `20261130040100` and Dashboard regeneration of `database.types.ts` are confirmed; generated types include `admin_save_author`, `admin_save_book`, `admin_save_edition`, `admin_save_topic` and `admin_set_source_recycled`. The first transaction-scoped SQL test passed its migration-row, grant, anonymous, non-admin and AAL1 denial stages before failing on the test-only `phase04_sources` temporary relation; the transaction aborted and did not permanently retain its administrator session or fixtures.
+- The temporary-table defect was corrected by storing fixture IDs in transaction-local settings. Direct static checks confirmed no temporary table/reference, preserved authorization and rollback assertions, no embedded administrator UUID, no Auth-table mutation and a final `ROLLBACK`; the corrected SQL Editor rerun remains unverified.
+- Manual Phase 04.2 UI testing confirmed that duplicate author names are allowed and produce legitimate collision suffixes such as `george-orwell-2`. It also confirmed that supplied administration screenshots used Chrome desktop mode, so the visible desktop sidebar is not evidence of a mobile defect.
+- Manual testing identified post-submit navigation, feedback, duplicate-submission, listing context, filter-label, icon, field-label, slug-control, preview, revision-display and recycling-bin discoverability refinements. These are approved for Phases 04.6, 04.7 and 04.10 rather than immediate Phase 04.2 code changes.
+- Phase 04.2 `npm run check` passed with 0 errors, warnings or hints.
+- Phase 04.2 `npm run lint` passed.
+- Phase 04.2 `npm test` passed, 54 tests across 15 files.
+- Phase 04.2 `npm run build` passed using the `@astrojs/cloudflare` production adapter.
+- Phase 04.2 `git diff --check` passed.
+- Android Node-adapter smoke verification returned HTTP 303 from anonymous `/admin/authors` to `/admin/login`, HTTP 200 for `/authors`, HTTP 404 for an unknown author and no authentication response-lifecycle exception.
+- Authenticated visual/end-to-end source mutation verification remains partly manual because the Android host has no supported Playwright browser executable; only the explicitly recorded manual observations are confirmed.
 - Authentication response-lifecycle focused tests passed: 8 tests across 2 files, covering anonymous bypass, expired-token refresh ordering, refresh with denied AAL2 navigation, authenticated public navigation state and layout-only locals consumption.
 - Authentication lifecycle `npm run check` passed with 0 errors, warnings or hints.
 - Authentication lifecycle `npm run lint` passed.
@@ -334,8 +368,14 @@ Last updated: 30 November 2026
 
 ## Decisions
 - The approved Phase 04 plan includes available-only administration navigation, distraction-free writing, serialized autosave with stale-response protection, explicit Publish changes, published-impact notices for source edits, add/remove/replace bulk topic operations, complete and selected-excerpt exports, and effective due-schedule state display.
+- Phase 04.3 must add a persistent authorized-administrator Compose action to public content headers and administration headers, open the excerpt editor directly, consume middleware-resolved authorization only, and support state-preserving inline source creation with automatic selection of the new record. It was intentionally not implemented in Phase 04.2.
+- Phase 04.6 owns the dedicated revision-history interface and removal of prominent raw revision numbers from routine lists/forms while preserving optimistic concurrency, audits, comparison and safe restoration.
+- Phase 04.7 owns the centralized searchable recycling bin for excerpts and all source types, including restoration, deletion dates, dependency-safe permanent deletion and explicit confirmation.
+- Phase 04.10 owns standalone source submission redirects/feedback, duplicate-submit prevention, directory return after recycle/restore, richer listing context, dashboard/navigation clarity, responsive filter corrections, distinct icons, simplified field labels, advanced manual slug controls, narrow-screen previews and logical administration navigation groups.
+- Duplicate author names remain valid editorial data. Collision suffixes are expected slug behavior and must not be replaced with a unique-name restriction.
+- Phase 05 adds mobile public bottom navigation for Home, Excerpts, Authors, Books and Topics while preserving desktop navigation, secondary hamburger destinations, header utilities and strict separation from administration navigation.
 - Token-dependent non-admin, administrator AAL1 and administrator AAL2 PostgREST checks are explicitly deferred to Phase 09 as mandatory pre-launch verification. The existing transaction-scoped SQL role/JWT checks do not replace this required HTTP-path evidence, and no Auth user will be created solely for the check without explicit authorization.
-- `project-plan.md` revisions were limited to the explicitly approved single-project Supabase decision and administrator-only native recovery. Schema, RLS, enabled-membership and MFA/AAL2 requirements remain unchanged.
+- `project-plan.md` version 1.3 incorporates the explicitly approved Phase 04.3, 04.6, 04.7, 04.10, Phase 05 mobile-navigation and Phase 09 regression refinements without changing the approved development sequence. Schema, RLS, enabled-membership and MFA/AAL2 requirements remain unchanged.
 - Phase 01 and Phase 02 representative fixtures remain available only as an unconfigured local visual-development fallback; configured environments use the anonymous Supabase repository and RLS. Phase 03 adds authentication infrastructure only, not Phase 04 editorial CRUD.
 - Search, bookmarks and suggestions have honest page structures only; their functional controls remain assigned to Phases 06 and 07.
 - Theme preference uses the specified `commonplace:v1:preferences` local-storage key and preserves other preference fields.
@@ -352,4 +392,4 @@ Last updated: 30 November 2026
 - Playwright Chromium remains unavailable on the Android host; browser authentication UI checks remain a supported-host/CI task.
 
 ## Next phase
-Stop after Phase 04.1 for visual and functional review. Do not begin Phase 04.2 source-record management until explicitly approved.
+Stop after the Phase 04.2 documentation handoff and corrected rollback-test rerun. Do not begin Phase 04.3 excerpt composition and editing until explicitly approved.

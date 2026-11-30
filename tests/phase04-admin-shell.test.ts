@@ -83,7 +83,8 @@ describe('Phase 04.1 administration shell', () => {
   it('exposes only available administration navigation', async () => {
     const layout = await readFile('src/layouts/AdminLayout.astro', 'utf8');
     expect(layout).toContain("{ label: 'Dashboard', href: '/admin'");
-    expect(layout).not.toMatch(/href:\s*'\/admin\/(excerpts|authors|books|editions|topics|revisions|trash|export)'/);
+    for (const route of ['authors', 'books', 'editions', 'topics']) expect(layout).toContain(`href: '/admin/${route}'`);
+    expect(layout).not.toMatch(/href:\s*'\/admin\/(excerpts|revisions|trash|export)'/);
     expect(layout).toContain('method="post" action="/admin/logout"');
     expect(layout).toContain('name="csrf"');
     expect(layout).toContain('noindex, nofollow');

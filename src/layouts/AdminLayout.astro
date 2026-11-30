@@ -2,6 +2,7 @@
 import Icon from '../components/Icon.astro';
 import ThemeToggle from '../components/ThemeToggle.astro';
 import '../styles/global.css';
+import '../styles/phase04-source-records.css';
 
 interface Props {
   title: string;
@@ -14,8 +15,12 @@ const { title, heading, description, csrf } = Astro.props;
 const path = Astro.url.pathname;
 const navigation = [
   { label: 'Dashboard', href: '/admin', icon: 'dashboard' as const },
+  { label: 'Authors', href: '/admin/authors', icon: 'society' as const },
+  { label: 'Books', href: '/admin/books', icon: 'book' as const },
+  { label: 'Editions', href: '/admin/editions', icon: 'bookmark' as const },
+  { label: 'Topics', href: '/admin/topics', icon: 'knowledge' as const },
 ];
-const isCurrent = (href: string) => path === href;
+const isCurrent = (href: string) => path === href || (href !== '/admin' && path.startsWith(`${href}/`));
 
 Astro.response.headers.set('Cache-Control', 'private, no-store');
 ---

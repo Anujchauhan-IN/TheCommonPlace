@@ -25,3 +25,15 @@ export function verifyCsrfToken(context: APIContext, submitted: FormDataEntryVal
   const cookie = context.cookies.get(CSRF_COOKIE)?.value;
   return typeof submitted === 'string' && Boolean(cookie) && submitted === cookie;
 }
+
+export async function readFormDataWithinLimit(context: APIContext, maximumBytes = 1024 * 1024): Promise<FormData | null> {
+  const declaredLength = Number(context.request.headers.get('content-length'));
+  if (Number.isFinite(declaredLength) && declaredLength > maximumBytes) return null;
+  try {
+    const copy = context.request.clone();
+    if ((await copy.arrayBuffer()).byteLength > maximumBytes) return null;
+    return await context.request.formData();
+  } catch {
+    return null;
+  }
+}

@@ -878,6 +878,138 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      admin_save_author: {
+        Args: {
+          p_biography: string
+          p_birth_year: number
+          p_death_year: number
+          p_expected_revision: number
+          p_id: string
+          p_lifespan_label: string
+          p_name: string
+          p_slug: string
+        }
+        Returns: {
+          biography: string | null
+          birth_year: number | null
+          created_at: string
+          death_year: number | null
+          deleted_at: string | null
+          id: string
+          lifespan_label: string | null
+          name: string
+          revision: number
+          slug: string
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "authors"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      admin_save_book: {
+        Args: {
+          p_author_ids: string[]
+          p_date_label: string
+          p_description: string
+          p_expected_revision: number
+          p_id: string
+          p_original_title: string
+          p_publication_year: number
+          p_slug: string
+          p_title: string
+          p_work_type: Database["public"]["Enums"]["work_type"]
+        }
+        Returns: {
+          created_at: string
+          date_label: string | null
+          deleted_at: string | null
+          description: string | null
+          id: string
+          original_title: string | null
+          publication_year: number | null
+          revision: number
+          slug: string
+          title: string
+          updated_at: string
+          work_type: Database["public"]["Enums"]["work_type"]
+        }
+        SetofOptions: {
+          from: "*"
+          to: "books"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      admin_save_edition: {
+        Args: {
+          p_book_id: string
+          p_date_label: string
+          p_expected_revision: number
+          p_id: string
+          p_publication_year: number
+          p_publisher: string
+          p_source_url: string
+          p_title: string
+          p_translator: string
+        }
+        Returns: {
+          book_id: string
+          created_at: string
+          date_label: string | null
+          deleted_at: string | null
+          id: string
+          publication_year: number | null
+          publisher: string | null
+          revision: number
+          source_url: string | null
+          title: string | null
+          translator: string | null
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "editions"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      admin_save_topic: {
+        Args: {
+          p_description: string
+          p_expected_revision: number
+          p_id: string
+          p_name: string
+          p_slug: string
+        }
+        Returns: {
+          created_at: string
+          deleted_at: string | null
+          description: string | null
+          id: string
+          name: string
+          revision: number
+          slug: string
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "topics"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      admin_set_source_recycled: {
+        Args: {
+          p_entity_type: string
+          p_expected_revision: number
+          p_id: string
+          p_recycled: boolean
+        }
+        Returns: Json
+      }
       establish_admin_session: { Args: never; Returns: string }
       revoke_admin_session: { Args: never; Returns: undefined }
       touch_admin_session: { Args: never; Returns: boolean }
