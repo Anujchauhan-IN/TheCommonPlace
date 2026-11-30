@@ -3,10 +3,10 @@
 Last updated: 29 November 2026
 
 ## Current status
-- Current phase: Phase 03 complete; database and administrator authentication implementation verified statically
+- Current phase: Phase 03 authentication correction implemented; real administrator login and TOTP completion remain for manual verification
 - Authoritative plan: `project-plan.md` (version 1.1; explicitly revised for the single-project Supabase decision)
 - Approved references inspected: `design/homepage-reference.png`, `design/excerpts-reference.png`, `design/authors-reference.png`, `design/books-reference.png`, `design/topic-reference.png`
-- Remote database state: migrations `20261129030100` and `20261129030200` were applied manually by the operator; migration `20261129030300` failed inside its transaction and was not recorded as applied
+- Remote database state: all four Phase 03 migrations were reported successfully applied by the operator; no remote database mutation was performed during this correction
 
 ## Phase checklist
 - [x] Phase 00 — Foundation
@@ -91,6 +91,18 @@ Last updated: 29 November 2026
 - Added transaction-rolled-back database integrity/RLS assertions with unique test records, migration contract tests, Supabase auth configuration and detailed dashboard/bootstrap/migration instructions.
 - Added exact `@supabase/ssr` and `@supabase/supabase-js` dependencies and updated the lockfile.
 
+## Phase 03 administrator login correction
+- Traced the login POST through same-origin/CSRF validation, form parsing, request-scoped `createServerClient`, password sign-in, cookie writes and the MFA redirect.
+- Confirmed from the Android Node environment that the configured project hostname resolves over IPv4, the Auth health endpoint returns HTTP 200 with the configured publishable key, and a direct `signInWithPassword` request returns the expected structured `invalid_credentials` response for deliberately false credentials.
+- Confirmed the full local Astro form route submits to Supabase and receives the same structured Auth response; the previous page collapsed every Auth, API-key and network failure into the single misleading message `Invalid administrator credentials.`
+- Added development-only, credential-free diagnostics for configuration, form validation, password sign-in, TOTP enrollment/verification and administrator-session establishment. Diagnostics include only stage, error class, Supabase error code, HTTP status and low-level network code.
+- Added strict paired validation for the canonical Supabase project URL and publishable/legacy anon key, and prevented runtime/build environment values from being mixed variable-by-variable.
+- Added explicit missing-field handling and a distinct unavailable-service response while retaining generic production credential errors.
+- Corrected TOTP code whitespace normalization from the literal `/s/g` match to `/\\s/g`.
+- Repaired administrator UI styles that referenced nonexistent custom properties, restoring visible borders, approved light/dark surfaces, solid buttons, 44px targets and responsive control sizing.
+- Added wrapping constraints for narrow screens, enlarged text and long manual TOTP setup keys.
+- Added focused environment, safe-diagnostic and administrator-login responsive test coverage without adding Phase 04 functionality.
+
 ## Verification results
 - Resume verification: `npm run check` passed with 0 errors, warnings or hints.
 - Resume verification: `npm run lint` passed.
@@ -118,6 +130,14 @@ Last updated: 29 November 2026
 - Android Node-adapter smoke verification returned HTTP 200 for the homepage, directories, representative excerpt/author/book/topic details, informational pages and later-phase utility placeholders; an unknown author returned HTTP 404.
 - Smoke verification confirmed `Cache-Control: no-store` on dynamic public HTML.
 - Local Playwright was skipped because the documented Android host still has no supported Playwright browser executable.
+- Administrator login correction: `npm run check` passed with 0 errors, warnings or hints.
+- Administrator login correction: `npm run lint` passed.
+- Administrator login correction: `npm test` passed, 12 tests across 5 files.
+- Administrator login correction: `npm run build` passed using the `@astrojs/cloudflare` production adapter.
+- Android Auth connectivity diagnostic passed: DNS resolved over IPv4; `/auth/v1/health` returned HTTP 200 with the configured publishable key.
+- Direct Android `signInWithPassword` diagnostic reached Supabase Auth and returned `AuthApiError`, HTTP 400, code `invalid_credentials` for deliberate false credentials.
+- Local Astro login-form smoke test returned HTTP 401 with development stage `password-sign-in` and code `invalid_credentials`; server output contained the safe diagnostic and did not contain the submitted email.
+- Focused Playwright administrator-login coverage was attempted but could not launch because the Android host lacks the expected Chromium executable (`ENOENT`).
 
 ## Single Supabase project infrastructure revision
 - Adopted one authoritative Supabase project named `TheCommonplace` for both development and production; separate development, staging and production database projects are explicitly prohibited.
@@ -155,11 +175,10 @@ Last updated: 29 November 2026
 - Adapter selection uses Astro's supported `--config` CLI option: Node config for `npm run dev`, default Cloudflare config for `dev:cloudflare`, checks, preview and production builds. No runtime monkey-patching or `node_modules` changes are used.
 
 ## Genuine blockers and limitations
-- Migrations `20261129030100` and `20261129030200` are applied on the authoritative project. Corrected migration `20261129030300` and migration `20261129030400` remain pending manual execution after the migration-03 rollback-state query is empty.
-- `supabase/tests/phase03.sql` remains pending execution as one rolled-back SQL Editor transaction after all ordered migrations are manually applied; direct anonymous/AAL1/AAL2 behavior and generated database types must then be verified against the authoritative schema.
+- `supabase/tests/phase03.sql` remains pending execution as one rolled-back SQL Editor transaction unless the operator has completed it separately; direct anonymous/AAL1/AAL2 database behavior and generated types must be verified against the authoritative schema.
+- The real administrator password and TOTP factor are intentionally unavailable to the agent. The operator must repeat login in development and report the displayed safe code if it still fails, then complete TOTP enrollment/verification and confirm `/admin` access.
 - Automated non-admin Auth-user lifecycle, MFA-reset, destructive restore, retention cleanup and committed concurrency/load tests are intentionally prohibited against the shared project; any required non-admin check must use a clearly named temporary Dashboard user that is deleted immediately.
-- Administrator login/TOTP enrollment requires dashboard-created test credentials and cannot be exercised without that external setup.
-- Playwright Chromium remains unavailable on the Android host; browser authentication checks remain a supported-host/CI task.
+- Playwright Chromium remains unavailable on the Android host; browser authentication UI checks remain a supported-host/CI task.
 
 ## Next phase
-Phase 04 — content administration, only when explicitly requested and after the four Phase 03 migrations and safe rolled-back database tests have been reviewed and manually executed on the single `TheCommonplace` Supabase project.
+Stop after the Phase 03 administrator-login correction. Do not begin Phase 04 until explicitly requested after manual administrator login, TOTP and any pending rolled-back database checks are reviewed.

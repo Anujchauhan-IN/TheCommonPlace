@@ -1,13 +1,78 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import {
+  describeAuthFailure,
+  developmentAuthMessage,
+  logDevelopmentAuthFailure,
+} from '../../server/auth-diagnostics';
 import { createRequestSupabaseClient, getSupabaseConfiguration } from '../../server/supabase';
 import { issueCsrfToken, verifyCsrfToken, verifySameOrigin } from '../../server/security';
-Astro.response.headers.set('Cache-Control','private, no-store');
-const configured=Boolean(getSupabaseConfiguration(Astro)); const csrf=issueCsrfToken(Astro); let error='';
-if(Astro.request.method==='POST'){
- const form=await Astro.request.formData();
- if(!verifySameOrigin(Astro)||!verifyCsrfToken(Astro,form.get('csrf'))) { Astro.response.status=403; error='The request could not be verified.'; }
- else { const supabase=createRequestSupabaseClient(Astro); const email=String(form.get('email')??'').trim(); const password=String(form.get('password')??''); if(!supabase){error='Supabase is not configured.';} else { const result=await supabase.auth.signInWithPassword({email,password}); if(result.error){Astro.response.status=401;error='Invalid administrator credentials.';} else return Astro.redirect('/admin/mfa',303); } }
+
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+const configured = Boolean(getSupabaseConfiguration(Astro));
+const csrf = issueCsrfToken(Astro);
+let error = '';
+let diagnostic = '';
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  if (!verifySameOrigin(Astro) || !verifyCsrfToken(Astro, form.get('csrf'))) {
+    Astro.response.status = 403;
+    error = 'The request could not be verified.';
+  } else {
+    const email = String(form.get('email') ?? '').trim();
+    const password = String(form.get('password') ?? '');
+    if (!email || !password) {
+      Astro.response.status = 400;
+      error = 'Enter the administrator email and password.';
+      const details = describeAuthFailure('form-validation', new Error('Missing required form fields'));
+      logDevelopmentAuthFailure(details);
+      if (import.meta.env.DEV) diagnostic = developmentAuthMessage(details);
+    } else {
+      const supabase = createRequestSupabaseClient(Astro);
+      if (!supabase) {
+        Astro.response.status = 503;
+        error = 'Administrator sign-in is not configured.';
+        const details = describeAuthFailure('configuration', new Error('Supabase configuration unavailable'));
+        logDevelopmentAuthFailure(details);
+        if (import.meta.env.DEV) diagnostic = developmentAuthMessage(details);
+      } else {
+        try {
+          const result = await supabase.auth.signInWithPassword({ email, password });
+          if (result.error) {
+            Astro.response.status = 401;
+            error = 'Invalid administrator credentials.';
+            const details = describeAuthFailure('password-sign-in', result.error);
+            logDevelopmentAuthFailure(details);
+            if (import.meta.env.DEV) diagnostic = developmentAuthMessage(details);
+          } else {
+            return Astro.redirect('/admin/mfa', 303);
+          }
+        } catch (caught) {
+          Astro.response.status = 503;
+          error = 'Administrator sign-in could not reach the authentication service.';
+          const details = describeAuthFailure('password-sign-in', caught);
+          logDevelopmentAuthFailure(details);
+          if (import.meta.env.DEV) diagnostic = developmentAuthMessage(details);
+        }
+      }
+    }
+  }
 }
 ---
-<BaseLayout title="Administrator sign in — The Commonplace" noindex={true}><section class="admin-auth"><p class="eyebrow">Private administration</p><h1>Administrator sign in</h1>{!configured&&<p class="form-error">Supabase is not configured for this environment.</p>}{error&&<p class="form-error" role="alert">{error}</p>}<form method="post"><input type="hidden" name="csrf" value={csrf}/><label>Email<input name="email" type="email" autocomplete="username" required/></label><label>Password<input name="password" type="password" autocomplete="current-password" required/></label><button type="submit">Continue</button></form><p>Public registration and public password recovery are not available.</p></section></BaseLayout>
+<BaseLayout title="Administrator sign in — The Commonplace" noindex={true}>
+  <section class="admin-auth">
+    <p class="eyebrow">Private administration</p>
+    <h1>Administrator sign in</h1>
+    {!configured && <p class="form-error">Supabase is not configured for this environment.</p>}
+    {error && <p class="form-error" role="alert">{error}</p>}
+    {diagnostic && <p class="form-diagnostic">{diagnostic}</p>}
+    <form method="post">
+      <input type="hidden" name="csrf" value={csrf} />
+      <label>Email<input name="email" type="email" autocomplete="username" required /></label>
+      <label>Password<input name="password" type="password" autocomplete="current-password" required /></label>
+      <button type="submit">Continue</button>
+    </form>
+    <p>Public registration and public password recovery are not available.</p>
+  </section>
+</BaseLayout>

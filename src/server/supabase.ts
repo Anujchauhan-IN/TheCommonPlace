@@ -1,20 +1,41 @@
 import { createServerClient, type CookieOptionsWithName } from '@supabase/ssr';
 import { createClient } from '@supabase/supabase-js';
 import type { APIContext, AstroCookies } from 'astro';
+import { supabaseEnvironmentSchema } from '../config/env';
 
 interface RuntimeWithEnv { runtime?: { env?: Record<string, unknown> } }
 
-function runtimeValue(context: APIContext, name: string): string | undefined {
-  const runtime = (context.locals as RuntimeWithEnv).runtime?.env?.[name];
-  const buildEnvironment = import.meta.env as Record<string, unknown>;
-  const value = typeof runtime === 'string' ? runtime : buildEnvironment[name];
-  return typeof value === 'string' && value.length > 0 && !value.startsWith('replace-') && !value.includes('example.supabase.co') ? value : undefined;
+export type SupabaseConfiguration = {
+  url: string;
+  publishableKey: string;
+  source: 'runtime' | 'build';
+};
+
+function hasSupabaseValue(source: Record<string, unknown>): boolean {
+  return typeof source.PUBLIC_SUPABASE_URL === 'string' || typeof source.PUBLIC_SUPABASE_PUBLISHABLE_KEY === 'string';
 }
 
-export function getSupabaseConfiguration(context: APIContext) {
-  const url = runtimeValue(context, 'PUBLIC_SUPABASE_URL');
-  const publishableKey = runtimeValue(context, 'PUBLIC_SUPABASE_PUBLISHABLE_KEY');
-  return url && publishableKey ? { url, publishableKey } : null;
+export function getSupabaseConfiguration(context: APIContext): SupabaseConfiguration | null {
+  const runtimeEnvironment = (context.locals as RuntimeWithEnv).runtime?.env;
+  const buildEnvironment = import.meta.env as Record<string, unknown>;
+  const source = runtimeEnvironment && hasSupabaseValue(runtimeEnvironment) ? runtimeEnvironment : buildEnvironment;
+  const parsed = supabaseEnvironmentSchema.safeParse(source);
+  if (!parsed.success) {
+    if (import.meta.env.DEV) {
+      console.error('[supabase configuration diagnostic]', {
+        stage: 'configuration',
+        source: source === runtimeEnvironment ? 'runtime' : 'build',
+        issues: parsed.error.issues.map(({ code, path }) => ({ code, path })),
+      });
+    }
+    return null;
+  }
+  if (!parsed.data.PUBLIC_SUPABASE_URL || !parsed.data.PUBLIC_SUPABASE_PUBLISHABLE_KEY) return null;
+  return {
+    url: parsed.data.PUBLIC_SUPABASE_URL,
+    publishableKey: parsed.data.PUBLIC_SUPABASE_PUBLISHABLE_KEY,
+    source: source === runtimeEnvironment ? 'runtime' : 'build',
+  };
 }
 
 function readRequestCookies(request: Request): { name: string; value: string }[] {

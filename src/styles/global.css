@@ -1622,15 +1622,18 @@ main {
 
 .admin-auth {
   width: min(100%, 560px);
-  margin: var(--space-section) auto;
+  min-width: 0;
+  margin: var(--section-gap) auto;
   padding: clamp(20px, 4vw, 36px);
-  border: 1px solid var(--color-rule);
-  background: var(--color-surface);
+  overflow-wrap: anywhere;
+  border: 1px solid var(--rules);
+  background: var(--surface);
 }
 
 .admin-auth form,
 .admin-auth label {
   display: grid;
+  min-width: 0;
   gap: 8px;
 }
 
@@ -1639,18 +1642,79 @@ main {
   margin-block: 24px;
 }
 
+.admin-auth label,
 .admin-auth input,
-.admin-auth button {
-  min-height: 44px;
-  border: 1px solid var(--color-control-border);
-  border-radius: 0;
-  font: inherit;
+.admin-auth button,
+.admin-auth summary,
+.form-diagnostic {
+  font-family: var(--sans);
 }
 
-.admin-auth input { padding: 10px 12px; background: var(--color-canvas); color: var(--color-ink); }
-.admin-auth button { padding: 10px 16px; background: var(--color-action); color: var(--color-canvas); cursor: pointer; }
-.form-error { border-left: 3px solid currentColor; padding-left: 12px; font-weight: 600; }
-.mfa-qr { width: min(240px, 100%); height: auto; background: white; padding: 8px; }
+.admin-auth input,
+.admin-auth button {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 44px;
+  border: 1px solid var(--control-border);
+  border-radius: 0;
+  font-size: 1rem;
+}
+
+.admin-auth input {
+  width: 100%;
+  padding: 10px 12px;
+  background: var(--canvas);
+  color: var(--ink);
+}
+
+.admin-auth button {
+  justify-self: start;
+  padding: 10px 18px;
+  background: var(--action);
+  color: var(--canvas);
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: center;
+  white-space: normal;
+  cursor: pointer;
+}
+
+.admin-auth button:hover {
+  border-color: var(--ink);
+}
+
+.form-error,
+.form-diagnostic {
+  padding-left: 12px;
+  border-left: 3px solid currentColor;
+}
+
+.form-error {
+  font-weight: 600;
+}
+
+.form-diagnostic {
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.mfa-qr {
+  width: min(240px, 100%);
+  height: auto;
+  padding: 8px;
+  background: white;
+}
+
+.mfa-secret,
+.mfa-secret code {
+  max-width: 100%;
+}
+
+.mfa-secret code {
+  display: block;
+  padding-top: 8px;
+  overflow-wrap: anywhere;
+}
 
 @media (prefers-reduced-motion: no-preference) {
   a,
