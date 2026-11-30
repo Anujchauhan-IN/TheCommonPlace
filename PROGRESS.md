@@ -116,6 +116,15 @@ Last updated: 29 November 2026
 - Revised `project-plan.md` to version 1.2 under explicit user approval, updated local redirect configuration and documented exact Dashboard URL, email-template, SMTP, password-policy, rate-limit and manual recovery requirements.
 - No migration, RLS policy, remote database data or production infrastructure was changed, and Phase 04 was not started.
 
+## Android Astro DNS investigation
+- Investigated the reported real-login trace `auth-token (transport, EAI_AGAIN, TypeError)` without changing application networking, DNS settings, TLS or migrations.
+- Started six fresh Astro Node development processes and submitted one synthetic invalid-credentials Auth request through each. All six resolved the configured Supabase hostname and returned structured HTTP 400 `invalid_credentials`; the status-0 failure did not reproduce.
+- Preloaded a temporary process-only `dns.lookup` probe without changing repository files. It confirmed Astro/Undici resolves the expected Supabase hostname through the operating-system resolver with `AI_ADDRCONFIG`/all-address lookup and received a successful result.
+- Confirmed the Astro process uses Node 22.23.4 on Linux ARM64 with musl 1.2.5, no proxy variables, no custom CA variables, no `RES_OPTIONS`, no `LOCALDOMAIN` and the same global fetch implementation used by standalone Node.
+- The verified failure layer is Android/Acode Alpine's musl `getaddrinfo` path: `EAI_AGAIN` is a temporary resolver failure before HTTP or TLS. There is no evidence of a wrong outbound hostname, stale Astro environment, custom dispatcher, IPv6 selection issue or application-specific DNS configuration.
+- The remaining trigger could not be reproduced while Acode Terminal was foregrounded. The observed difference between successful foreground terminal checks and browser-triggered real login is consistent with Android background/battery/network treatment of Acode's long-running proot process, but that trigger requires operator confirmation in Android UI.
+- No source correction was applied because the failure was not reproducible and changing DNS behavior, hardcoding addresses or adding authentication retries without evidence would mask the environment fault. Phase 04 was not started.
+
 ## Verification results
 - Resume verification: `npm run check` passed with 0 errors, warnings or hints.
 - Resume verification: `npm run lint` passed.
