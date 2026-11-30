@@ -3,10 +3,10 @@
 Last updated: 29 November 2026
 
 ## Current status
-- Current phase: Phase 03 administrator recovery callback correction implemented; administrator login/TOTP and Zoho SMTP delivery manually verified, full password reset pending manual verification
+- Current phase: Phase 03 remaining database verification prepared; administrator login, interrupted TOTP enrollment recovery, TOTP verification, subsequent login, Zoho SMTP delivery and full password reset were manually verified successfully
 - Authoritative plan: `project-plan.md` (version 1.2; explicitly revised for the single-project Supabase decision and administrator-only recovery)
 - Approved references inspected: `design/homepage-reference.png`, `design/excerpts-reference.png`, `design/authors-reference.png`, `design/books-reference.png`, `design/topic-reference.png`
-- Remote database state: all four Phase 03 migrations were reported successfully applied by the operator; no remote database mutation was performed during this correction
+- Remote database state: migrations 01–04 were reported successfully applied by the operator; migration 05 and the rolled-back Phase 03 database verification remain pending operator execution; no remote database mutation was performed by the agent
 
 ## Phase checklist
 - [x] Phase 00 — Foundation
@@ -139,6 +139,14 @@ Last updated: 29 November 2026
 - Updated the Phase 03 Supabase instructions to document why the callback cookie must be `SameSite=Lax`. No Dashboard template or redirect change is required when the exact documented template and callback allowlist are already configured.
 - No remote database mutation, migration, dependency or working login/TOTP enrollment change was made, and Phase 04 was not started.
 
+## Phase 03 remaining verification preparation
+- Recorded the operator's successful manual verification of administrator login, interrupted TOTP enrollment recovery, TOTP verification, subsequent login, Zoho SMTP recovery-email delivery and the complete password-reset flow.
+- Inspected the saved database integrity/RLS test and expanded it to cover unique transaction-only fixtures, edition/work integrity, publication constraints, scheduled visibility, related public records, anonymous access, authenticated non-admin access, administrator AAL1 denial, AAL2 session establishment, authorized writes, session touch/revocation and post-revocation denial.
+- The test reads the existing enabled administrator membership but does not modify the administrator Auth account, MFA factors, membership, existing sessions or real content. Its random test content and random administrator session are enclosed in one transaction and end in unconditional `rollback`.
+- Identified a focused public RLS gap: an enabled homepage selection could expose the UUID of an author, book or topic with no visible excerpt. Added append-only migration `20261129030500_homepage_selection_visibility.sql` and a regression assertion; the operator must review and apply it before running the saved SQL verification.
+- Added exact SQL Editor execution steps, success output and post-rollback cleanup expectations to `docs/supabase-phase03.md`.
+- No remote SQL was executed, working authentication code was not modified and Phase 04 was not started.
+
 ## Android Astro DNS investigation
 - Investigated the reported real-login trace `auth-token (transport, EAI_AGAIN, TypeError)` without changing application networking, DNS settings, TLS or migrations.
 - Started six fresh Astro Node development processes and submitted one synthetic invalid-credentials Auth request through each. All six resolved the configured Supabase hostname and returned structured HTTP 400 `invalid_credentials`; the status-0 failure did not reproduce.
@@ -149,6 +157,12 @@ Last updated: 29 November 2026
 - No source correction was applied because the failure was not reproducible and changing DNS behavior, hardcoding addresses or adding authentication retries without evidence would mask the environment fault. Phase 04 was not started.
 
 ## Verification results
+- Phase 03 remaining verification preparation: focused migration/test safety coverage passed, 4 tests.
+- Phase 03 remaining verification preparation: `npm run check` passed with 0 errors, warnings or hints.
+- Phase 03 remaining verification preparation: `npm run lint` passed.
+- Phase 03 remaining verification preparation: `npm test` passed, 28 tests across 8 files.
+- Phase 03 remaining verification preparation: `npm run build` passed using the `@astrojs/cloudflare` production adapter.
+- The remote migration and rolled-back SQL Editor test were not run by the agent.
 - Resume verification: `npm run check` passed with 0 errors, warnings or hints.
 - Resume verification: `npm run lint` passed.
 - Resume verification: `npm test` passed, 4 tests across 2 files.
@@ -238,12 +252,14 @@ Last updated: 29 November 2026
 - Adapter selection uses Astro's supported `--config` CLI option: Node config for `npm run dev`, default Cloudflare config for `dev:cloudflare`, checks, preview and production builds. No runtime monkey-patching or `node_modules` changes are used.
 
 ## Genuine blockers and limitations
-- `supabase/tests/phase03.sql` remains pending execution as one rolled-back SQL Editor transaction unless the operator has completed it separately; direct anonymous/AAL1/AAL2 database behavior and generated types must be verified against the authoritative schema.
-- Administrator login and subsequent TOTP authentication were manually verified successfully by the operator. Interrupted-enrollment restart remains available but was not destructively re-tested after successful enrollment.
-- Zoho SMTP recovery-email delivery and the exact token-hash link were manually verified. The operator must now repeat the link, Continue recovery, existing-TOTP verification and password-update flow; real recovery changes the authoritative administrator password and remains a manual test.
+- Migration `20261129030500_homepage_selection_visibility.sql` remains pending operator review and application to the authoritative project.
+- `supabase/tests/phase03.sql` remains pending execution as one rolled-back SQL Editor transaction; its success message and the separate zero-row cleanup query must be recorded.
+- Database types have not yet been generated from the authoritative schema and committed, as required by the physical database contract.
+- Direct PostgREST permission checks with anonymous, non-admin, AAL1 and AAL2 tokens have not been separately recorded; the saved SQL test simulates those database roles and JWT claims but does not traverse the HTTP API.
+- Administrator login, interrupted TOTP enrollment recovery, TOTP verification, subsequent login, Zoho SMTP recovery-email delivery and the full existing-TOTP password-reset flow were manually verified successfully by the operator.
 - Supabase global sign-out revokes refresh sessions, while already issued access-token JWTs remain valid until their configured expiry; keep JWT lifetime short as documented.
 - Automated non-admin Auth-user lifecycle, MFA-reset, destructive restore, retention cleanup and committed concurrency/load tests are intentionally prohibited against the shared project; any required non-admin check must use a clearly named temporary Dashboard user that is deleted immediately.
 - Playwright Chromium remains unavailable on the Android host; browser authentication UI checks remain a supported-host/CI task.
 
 ## Next phase
-Stop after the Phase 03 administrator recovery callback correction. Do not begin Phase 04 until explicitly requested after the corrected callback, existing-TOTP recovery verification, password update and any pending rolled-back database checks are reviewed.
+Stop after the Phase 03 remaining verification preparation. Do not begin Phase 04 until migration 05 is reviewed/applied, the rolled-back database test and cleanup query pass, generated database types and any required direct PostgREST checks are completed or explicitly deferred, and the Phase 03 gate is reviewed.

@@ -21,6 +21,9 @@ In **SQL Editor**, create a new query for each file, paste the complete file con
 2. `supabase/migrations/20261129030200_core_schema.sql`
 3. `supabase/migrations/20261129030300_authorization_and_publication.sql`
 4. `supabase/migrations/20261129030400_defaults.sql`
+5. `supabase/migrations/20261129030500_homepage_selection_visibility.sql`
+
+Migration 05 closes a public RLS gap in which an enabled homepage selection could reveal the UUID of an author, book or topic that had no visible excerpt. If migrations 01–04 are already recorded, run only migration 05; do not rerun or edit recorded migrations.
 
 Do not combine, reorder or partially run the files. Stop on any error; do not continue to the next migration until the failure has been reviewed. Repository commands do not apply these migrations remotely.
 
@@ -100,7 +103,7 @@ order by 1, 2;
 
 A zero-row result confirms that migration 03 did not retain its functions, policies, RLS state, private-schema grants or tracking row. Do not rerun migrations 01 or 02.
 
-After all four succeed, run this read-only verification in SQL Editor:
+After all five succeed, run this read-only verification in SQL Editor:
 
 ```sql
 select version, description, applied_at
@@ -108,7 +111,7 @@ from private.schema_migrations
 order by version;
 ```
 
-It must return exactly these versions in order: `20261129030100`, `20261129030200`, `20261129030300`, `20261129030400`.
+It must return exactly these versions in order: `20261129030100`, `20261129030200`, `20261129030300`, `20261129030400`, `20261129030500`.
 
 ## Configure administrator authentication
 
@@ -171,7 +174,25 @@ Official references:
 
 ## Verify database security
 
-Run `supabase/tests/phase03.sql` as one SQL Editor execution only after all migrations are present. It creates uniquely prefixed records inside one transaction, tests integrity and anonymous visibility, and ends with `rollback`; it must never be changed to `commit`.
+Run `supabase/tests/phase03.sql` as one SQL Editor execution only after all five migrations are present. The test:
+
+- requires the existing enabled administrator membership but never changes it or the Auth user;
+- creates randomly named content and a randomly identified administrator session only inside one transaction;
+- checks edition/work integrity, publication requirements, case-insensitive slug uniqueness and homepage-selection integrity;
+- verifies scheduled/public visibility and related-record RLS for anonymous and authenticated requests;
+- verifies non-admin, administrator AAL1, administrator AAL2-before-session, authorized AAL2 and revoked-session behavior;
+- ends with `rollback` and must never be changed to `commit`.
+
+### Exact SQL Editor execution and expected results
+
+1. Confirm **Authentication → Users** still contains the real administrator and that `public.admin_users` has that user's enabled membership. Do not change the account, password, factors or membership for this test.
+2. Open **SQL Editor → New query**. Paste the complete saved contents of `supabase/migrations/20261129030500_homepage_selection_visibility.sql` and run it once. Expected result: no error.
+3. Run the migration-tracking query above. Expected result: exactly five rows, ordered `20261129030100` through `20261129030500`, with no duplicate or missing version.
+4. Open another new query. Paste the complete saved contents of `supabase/tests/phase03.sql` without adding, removing or reordering statements. Run the whole file as one execution. Do not highlight and run only part of it.
+5. Expected result: no SQL error; the result set contains exactly one message, `Phase 03 database integrity and RLS verification passed; transaction will be rolled back.`; the final command is `ROLLBACK`. Any exception means the verification failed and must be investigated rather than bypassed.
+6. Run the test-record cleanup query below as a separate read-only query. Expected result: zero rows. This confirms the transaction left no `phase03-test-` authors, books, topics or excerpts.
+
+The AAL2 scenario inserts and revokes only a random `admin_sessions` row inside the rolled-back transaction. It does not update the real administrator, existing sessions or real content. If execution stops on an assertion, PostgreSQL leaves the transaction aborted and unable to commit; do not issue `COMMIT`. Close the query and investigate the reported assertion.
 
 Also verify manually:
 

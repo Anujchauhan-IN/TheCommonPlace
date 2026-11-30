@@ -6,10 +6,12 @@ const migrations = [
   '20261129030200_core_schema.sql',
   '20261129030300_authorization_and_publication.sql',
   '20261129030400_defaults.sql',
+  '20261129030500_homepage_selection_visibility.sql',
 ];
 const sql = migrations
   .map((name) => readFileSync(new URL(`../supabase/migrations/${name}`, import.meta.url), 'utf8'))
   .join('\n');
+const databaseTest = readFileSync(new URL('../supabase/tests/phase03.sql', import.meta.url), 'utf8');
 
 describe('Phase 03 migrations', () => {
   it('remain ordered and define every required table', () => {
@@ -30,6 +32,10 @@ describe('Phase 03 migrations', () => {
     expect(sql).toContain("interval '30 minutes'");
     expect(sql).toContain("interval '12 hours'");
     expect(sql).toContain('enable row level security');
+    expect(sql).toContain('drop policy homepage_selections_public_read');
+    expect(sql).toContain('author_id is null');
+    expect(sql).toContain('book_id is null');
+    expect(sql).toContain('topic_id is null');
     expect(sql).toContain("extensions.digest(pg_catalog.regexp_replace(pg_catalog.lower(body), '\\s+', ' ', 'g'), 'sha256')");
     expect(sql).not.toContain('convert_to(regexp_replace');
     expect(sql).toContain('create table if not exists private.schema_migrations');
@@ -39,5 +45,16 @@ describe('Phase 03 migrations', () => {
   it('does not grant anonymous writes or use a service role', () => {
     expect(sql).not.toMatch(/grant\s+(insert|update|delete|all)[^;]+\s+to\s+anon/i);
     expect(sql).not.toContain('service_role');
+  });
+
+  it('keeps the shared-project database verification transaction-scoped', () => {
+    expect(databaseTest.trimStart()).toMatch(/^begin;/i);
+    expect(databaseTest.trimEnd()).toMatch(/rollback;$/i);
+    expect(databaseTest).not.toMatch(/\bcommit\s*;/i);
+    expect(databaseTest).toContain('gen_random_uuid()');
+    expect(databaseTest).toContain('set local role anon');
+    expect(databaseTest).toContain('set local role authenticated');
+    expect(databaseTest).toContain("select set_config('request.jwt.claims'");
+    expect(databaseTest).not.toMatch(/(update|delete from)\s+auth\./i);
   });
 });
