@@ -1,6 +1,57 @@
 ---
-import BaseLayout from '../../layouts/BaseLayout.astro';
+import Icon from '../../components/Icon.astro';
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import { getEditorialCounts } from '../../server/admin-dashboard';
 import { issueCsrfToken } from '../../server/security';
-Astro.response.headers.set('Cache-Control','private, no-store'); const csrf=issueCsrfToken(Astro);
+import { createRequestSupabaseClient } from '../../server/supabase';
+
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+const csrf = issueCsrfToken(Astro);
+const supabase = createRequestSupabaseClient(Astro);
+const overview = supabase ? await getEditorialCounts(supabase) : { available: false as const };
+const counts = overview.available ? [
+  { label: 'Live now', value: overview.counts.live, detail: 'Published or due' },
+  { label: 'Drafts', value: overview.counts.drafts, detail: 'Not public' },
+  { label: 'Scheduled', value: overview.counts.scheduled, detail: 'Awaiting publication' },
+  { label: 'Unpublished', value: overview.counts.unpublished, detail: 'Withdrawn' },
+  { label: 'In bin', value: overview.counts.recycled, detail: 'Recycled' },
+] : [];
 ---
-<BaseLayout title="Administration — The Commonplace" noindex={true}><section class="admin-auth"><p class="eyebrow">Private administration</p><h1>Administration</h1><p>Database access, administrator membership, MFA and protected routing are active. Editorial administration arrives in Phase 04.</p><form method="post" action="/admin/logout"><input type="hidden" name="csrf" value={csrf}/><button type="submit">Sign out</button></form></section></BaseLayout>
+
+<AdminLayout
+  title="Administration — The Commonplace"
+  heading="Editorial desk"
+  description="A focused workspace for preparing and publishing The Commonplace."
+  csrf={csrf}
+>
+  <section class="admin-overview" aria-labelledby="publishing-overview-heading">
+    <div class="admin-section-heading">
+      <div>
+        <h2 id="publishing-overview-heading">Publishing overview</h2>
+        <p>Effective states as of now. Due scheduled excerpts are counted as live.</p>
+      </div>
+      <Icon name="activity" size={22} />
+    </div>
+    {overview.available ? (
+      <dl class="admin-counts">
+        {counts.map((item) => (
+          <div>
+            <dt>{item.label}</dt>
+            <dd>{item.value}</dd>
+            <span>{item.detail}</span>
+          </div>
+        ))}
+      </dl>
+    ) : (
+      <p class="admin-inline-notice" role="status">Publishing counts are temporarily unavailable. Editorial content has not been changed.</p>
+    )}
+  </section>
+
+  <section class="admin-workspace-note" aria-labelledby="workspace-heading">
+    <div>
+      <h2 id="workspace-heading">Workspace ready</h2>
+      <p>Content tools will enter this navigation only as each workflow becomes available. Authentication, MFA and protected database access are active.</p>
+    </div>
+    <a href="/" class="admin-text-action">View public archive <Icon name="external" size={18} /></a>
+  </section>
+</AdminLayout>

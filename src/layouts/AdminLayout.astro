@@ -1,0 +1,103 @@
+---
+import Icon from '../components/Icon.astro';
+import ThemeToggle from '../components/ThemeToggle.astro';
+import '../styles/global.css';
+
+interface Props {
+  title: string;
+  heading: string;
+  description?: string;
+  csrf: string;
+}
+
+const { title, heading, description, csrf } = Astro.props;
+const path = Astro.url.pathname;
+const navigation = [
+  { label: 'Dashboard', href: '/admin', icon: 'dashboard' as const },
+];
+const isCurrent = (href: string) => path === href;
+
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="theme-color" content="#17382D" />
+    <title>{title}</title>
+    <script is:inline src="/scripts/theme.js"></script>
+  </head>
+  <body class="admin-body">
+    <a class="skip-link" href="#admin-main">Skip to content</a>
+    <div class="admin-frame">
+      <header class="admin-topbar">
+        <a class="admin-brand" href="/admin" aria-label="The Commonplace administration dashboard">
+          <span>The Commonplace</span>
+          <small>Administration</small>
+        </a>
+        <div class="admin-topbar__actions">
+          <a class="admin-icon-action" href="/" aria-label="View public site">
+            <Icon name="external" size={21} />
+          </a>
+          <ThemeToggle />
+          <details class="admin-mobile-menu">
+            <summary class="admin-icon-action" aria-label="Open administration menu">
+              <Icon name="menu" size={25} />
+            </summary>
+            <div class="admin-mobile-menu__panel">
+              <nav aria-label="Administration navigation">
+                {navigation.map((item) => (
+                  <a href={item.href} aria-current={isCurrent(item.href) ? 'page' : undefined}>
+                    <Icon name={item.icon} size={20} />
+                    <span>{item.label}</span>
+                  </a>
+                ))}
+                <a href="/">
+                  <Icon name="external" size={20} />
+                  <span>View public site</span>
+                </a>
+              </nav>
+              <form method="post" action="/admin/logout">
+                <input type="hidden" name="csrf" value={csrf} />
+                <button type="submit"><Icon name="logout" size={20} />Sign out</button>
+              </form>
+            </div>
+          </details>
+        </div>
+      </header>
+
+      <aside class="admin-sidebar" aria-label="Administration sidebar">
+        <nav class="admin-nav" aria-label="Administration navigation">
+          {navigation.map((item) => (
+            <a href={item.href} aria-current={isCurrent(item.href) ? 'page' : undefined}>
+              <Icon name={item.icon} size={20} />
+              <span>{item.label}</span>
+            </a>
+          ))}
+        </nav>
+        <div class="admin-sidebar__footer">
+          <a href="/"><Icon name="external" size={19} /><span>View public site</span></a>
+          <form method="post" action="/admin/logout">
+            <input type="hidden" name="csrf" value={csrf} />
+            <button type="submit"><Icon name="logout" size={19} /><span>Sign out</span></button>
+          </form>
+        </div>
+      </aside>
+
+      <main class="admin-main" id="admin-main">
+        <header class="admin-page-header">
+          <div>
+            <p class="admin-context">Editorial workspace</p>
+            <h1>{heading}</h1>
+            {description && <p>{description}</p>}
+          </div>
+          <span class="admin-private-label"><Icon name="lock" size={16} />Private</span>
+        </header>
+        <slot />
+      </main>
+    </div>
+  </body>
+</html>

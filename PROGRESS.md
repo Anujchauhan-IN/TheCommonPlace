@@ -1,9 +1,9 @@
 # The Commonplace — Progress
 
-Last updated: 29 November 2026
+Last updated: 30 November 2026
 
 ## Current status
-- Current phase: Phase 03 final acceptance verification; database integrity/RLS passed and authoritative database types are integrated, with token-dependent PostgREST checks remaining manual
+- Current phase: Phase 04.1 administration shell complete and awaiting visual/functional review; Phase 04.2 has not started
 - Authoritative plan: `project-plan.md` (version 1.2; explicitly revised for the single-project Supabase decision and administrator-only recovery)
 - Approved references inspected: `design/homepage-reference.png`, `design/excerpts-reference.png`, `design/authors-reference.png`, `design/books-reference.png`, `design/topic-reference.png`
 - Remote database state: migrations 01–06 are applied and confirmed; the corrected Phase 03 database integrity/RLS transaction passed and the cleanup query returned no test records; the agent performed only non-destructive anonymous PostgREST requests
@@ -174,7 +174,33 @@ Last updated: 29 November 2026
 - The remaining trigger could not be reproduced while Acode Terminal was foregrounded. The observed difference between successful foreground terminal checks and browser-triggered real login is consistent with Android background/battery/network treatment of Acode's long-running proot process, but that trigger requires operator confirmation in Android UI.
 - No source correction was applied because the failure was not reproducible and changing DNS behavior, hardcoding addresses or adding authentication retries without evidence would mask the environment fault. Phase 04 was not started.
 
+## Phase 04 approved implementation refinements
+- Add administration navigation links only when the corresponding workflow is available.
+- Include a distraction-free excerpt writing mode.
+- Prevent overlapping autosave requests and ignore out-of-order responses.
+- Provide an explicit Publish changes action for edits to existing published excerpts.
+- Explain how source-record edits affect already published content.
+- Support explicit add, remove and replace operations for bulk topic assignment.
+- Support complete editorial export and selected-excerpt export.
+- Display effective publication state accurately after scheduled publication times pass.
+
+## Phase 04.1 completed work
+- Replaced the protected `/admin` placeholder with a compact mobile-first editorial shell using the approved masthead, typography, colour tokens, square controls and thin rules.
+- Added a dedicated private/no-store, noindex `AdminLayout` with skip navigation, responsive mobile menu, desktop sidebar, theme control, public-site access and CSRF-protected sign-out.
+- Exposed only the available Dashboard navigation item; later Phase 04 routes are not linked before their workflows exist.
+- Added a focused publishing overview using authenticated, typed Supabase count queries with no mutation. Draft, unpublished and recycled records are distinct; future publication is scheduled; due scheduled records are counted as live.
+- Added a safe unavailable state instead of displaying false zero counts when a count query fails.
+- Added functional administration icons and responsive styles with 44px or larger controls, 320px-safe layouts and no cards, gradients or shadows.
+- No migration, authentication-flow change, remote mutation, dependency or Phase 04.2 functionality was introduced.
+
 ## Verification results
+- Phase 04.1 focused tests passed: 4 tests covering effective publication counts, query-failure handling, available-only navigation, CSRF sign-out, noindex and responsive control contracts.
+- Phase 04.1 `npm run check` passed with 0 errors, warnings or hints.
+- Phase 04.1 `npm run lint` passed.
+- Phase 04.1 `npm test` passed, 38 tests across 11 files.
+- Phase 04.1 `npm run build` passed using the `@astrojs/cloudflare` production adapter.
+- Phase 04.1 Android Node-adapter smoke check started successfully; `/` returned HTTP 200 and unauthenticated `/admin` returned HTTP 303 to `/admin/login`.
+- Authenticated visual browser verification remains for review because the Android host has no supported Playwright browser executable and no administrator session was automated.
 - Phase 03 final acceptance: operator reported migration 06 applied, the complete database integrity/RLS test passed against the authoritative project, and the cleanup query completed successfully.
 - Phase 03 final acceptance: authoritative Dashboard-generated database types passed strict integration checks for all 21 public tables, three administrator-session RPCs and both Supabase clients.
 - Phase 03 final acceptance: `npm run check` passed with 0 errors, warnings or hints.
@@ -272,6 +298,8 @@ Last updated: 29 November 2026
 - No remote SQL was executed by the agent, and migrations 01 and 02 were not modified.
 
 ## Decisions
+- The approved Phase 04 plan includes available-only administration navigation, distraction-free writing, serialized autosave with stale-response protection, explicit Publish changes, published-impact notices for source edits, add/remove/replace bulk topic operations, complete and selected-excerpt exports, and effective due-schedule state display.
+- Token-dependent non-admin, administrator AAL1 and administrator AAL2 PostgREST checks are explicitly deferred to Phase 09 as mandatory pre-launch verification. The existing transaction-scoped SQL role/JWT checks do not replace this required HTTP-path evidence, and no Auth user will be created solely for the check without explicit authorization.
 - `project-plan.md` revisions were limited to the explicitly approved single-project Supabase decision and administrator-only native recovery. Schema, RLS, enabled-membership and MFA/AAL2 requirements remain unchanged.
 - Phase 01 and Phase 02 representative fixtures remain available only as an unconfigured local visual-development fallback; configured environments use the anonymous Supabase repository and RLS. Phase 03 adds authentication infrastructure only, not Phase 04 editorial CRUD.
 - Search, bookmarks and suggestions have honest page structures only; their functional controls remain assigned to Phases 06 and 07.
@@ -281,7 +309,7 @@ Last updated: 29 November 2026
 - Adapter selection uses Astro's supported `--config` CLI option: Node config for `npm run dev`, default Cloudflare config for `dev:cloudflare`, checks, preview and production builds. No runtime monkey-patching or `node_modules` changes are used.
 
 ## Genuine blockers and limitations
-- Direct anonymous PostgREST verification passed. Non-admin, administrator AAL1 and administrator AAL2 PostgREST checks remain manual because no existing non-admin account or short-lived administrator tokens were provided; do not create a user solely for this check without explicit authorization.
+- Direct anonymous PostgREST verification passed. Non-admin, administrator AAL1 and administrator AAL2 PostgREST checks remain manual because no existing non-admin account or short-lived administrator tokens were provided; they are mandatory Phase 09 pre-launch checks and are not a blocker to preparing or implementing Phase 04. Do not create a user solely for this check without explicit authorization.
 - The transaction-scoped SQL verification already passed the equivalent non-admin/AAL1/AAL2 database roles and JWT claims, but it does not replace the remaining HTTP-path evidence.
 - Administrator login, interrupted TOTP enrollment recovery, TOTP verification, subsequent login, Zoho SMTP recovery-email delivery and the full existing-TOTP password-reset flow were manually verified successfully by the operator.
 - Supabase global sign-out revokes refresh sessions, while already issued access-token JWTs remain valid until their configured expiry; keep JWT lifetime short as documented.
@@ -289,4 +317,4 @@ Last updated: 29 November 2026
 - Playwright Chromium remains unavailable on the Android host; browser authentication UI checks remain a supported-host/CI task.
 
 ## Next phase
-Stop after the Phase 03 final acceptance verification. Do not begin Phase 04 until the token-dependent PostgREST checks are completed or explicitly accepted as deferred and the final Phase 03 gate is reviewed.
+Stop after Phase 04.1 for visual and functional review. Do not begin Phase 04.2 source-record management until explicitly approved.
