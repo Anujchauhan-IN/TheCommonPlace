@@ -6,8 +6,24 @@ import {
   logDevelopmentAuthFailure,
   type AuthFailureStage,
 } from '../../server/auth-diagnostics';
+import {
+  inspectTotpFactors,
+  restartTotpEnrollment,
+  startTotpEnrollment,
+  type TotpEnrollmentResult,
+  type TotpFactorSnapshot,
+} from '../../server/mfa-enrollment';
 import { createRequestSupabaseClient } from '../../server/supabase';
 import { issueCsrfToken, verifyCsrfToken, verifySameOrigin } from '../../server/security';
+
+const MFA_ACTION_COOKIE = 'commonplace_mfa_action';
+const ACTION_COOKIE_OPTIONS = {
+  httpOnly: true,
+  sameSite: 'lax' as const,
+  secure: Astro.url.protocol === 'https:',
+  path: '/admin/mfa',
+  maxAge: 60 * 30,
+};
 
 Astro.response.headers.set('Cache-Control', 'private, no-store');
 const csrf = issueCsrfToken(Astro);
@@ -17,6 +33,9 @@ let diagnostic = '';
 let qr = '';
 let secret = '';
 let factorId = '';
+let snapshot: TotpFactorSnapshot | null = null;
+let actionToken = Astro.cookies.get(MFA_ACTION_COOKIE)?.value ?? crypto.randomUUID();
+Astro.cookies.set(MFA_ACTION_COOKIE, actionToken, ACTION_COOKIE_OPTIONS);
 
 function reportFailure(stage: AuthFailureStage, failure: unknown) {
   const details = describeAuthFailure(stage, failure);
@@ -24,50 +43,135 @@ function reportFailure(stage: AuthFailureStage, failure: unknown) {
   if (import.meta.env.DEV) diagnostic = developmentAuthMessage(details);
 }
 
+function isExpiredSession(failure: unknown): boolean {
+  if (typeof failure !== 'object' || failure === null) return false;
+  const name = Reflect.get(failure, 'name');
+  const code = Reflect.get(failure, 'code');
+  return name === 'AuthSessionMissingError' || code === 'refresh_token_not_found' || code === 'refresh_token_already_used';
+}
+
+function rotateActionToken() {
+  actionToken = crypto.randomUUID();
+  Astro.cookies.set(MFA_ACTION_COOKIE, actionToken, ACTION_COOKIE_OPTIONS);
+}
+
+function applyEnrollmentResult(result: TotpEnrollmentResult) {
+  if (result.status === 'enrolled') {
+    qr = result.enrollment.qrCode;
+    secret = result.enrollment.secret;
+    factorId = result.enrollment.id;
+    return;
+  }
+
+  if (result.status === 'verified-factor-exists') {
+    snapshot = result.snapshot;
+    Astro.response.status = 409;
+    error = 'A verified authenticator already protects this account. Enrollment was not restarted.';
+    return;
+  }
+
+  if (result.status === 'enrollment-in-progress') {
+    snapshot = result.snapshot;
+    Astro.response.status = 409;
+    error = 'TOTP enrollment is already in progress. Continue with the authenticator you scanned, or explicitly restart enrollment.';
+    return;
+  }
+
+  if (result.status === 'restart-requires-aal1') {
+    snapshot = result.snapshot;
+    Astro.response.status = 409;
+    error = 'Enrollment cannot be restarted from an AAL2 session. Sign out, sign in again, and return to this page so no verified factor can be removed.';
+    return;
+  }
+
+  if (isExpiredSession(result.error)) return Astro.redirect('/admin/login', 303);
+  Astro.response.status = 503;
+  error = result.stage === 'unenroll'
+    ? 'The incomplete enrollment could not be removed. No verified factor was changed.'
+    : 'TOTP enrollment could not be completed because the authentication service did not return a usable response.';
+  reportFailure(result.stage === 'list' ? 'mfa-factor-list' : result.stage === 'unenroll' ? 'mfa-restart' : 'mfa-enrollment', result.error);
+}
+
 if (!supabase) return Astro.redirect('/admin/login', 303);
-const { data: { user } } = await supabase.auth.getUser();
-if (!user) return Astro.redirect('/admin/login', 303);
-const factors = await supabase.auth.mfa.listFactors();
-const verified = factors.data?.totp.find((factor) => factor.status === 'verified');
+const userResult = await supabase.auth.getUser();
+if (userResult.error) {
+  if (isExpiredSession(userResult.error)) return Astro.redirect('/admin/login', 303);
+  Astro.response.status = 503;
+  error = 'The administrator session could not be checked. Sign in again if the problem continues.';
+  reportFailure('mfa-factor-list', userResult.error);
+}
+if (!userResult.data.user) return Astro.redirect('/admin/login', 303);
+
+const initialInspection = await inspectTotpFactors(supabase.auth.mfa);
+if (initialInspection.status === 'error') {
+  if (isExpiredSession(initialInspection.error)) return Astro.redirect('/admin/login', 303);
+  Astro.response.status = 503;
+  error = 'Authenticator status could not be loaded. No enrollment changes were made.';
+  reportFailure('mfa-factor-list', initialInspection.error);
+} else {
+  snapshot = initialInspection.snapshot;
+}
 
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
-  if (!verifySameOrigin(Astro) || !verifyCsrfToken(Astro, form.get('csrf'))) {
+  const validActionToken = typeof form.get('action_token') === 'string'
+    && form.get('action_token') === Astro.cookies.get(MFA_ACTION_COOKIE)?.value;
+  if (!verifySameOrigin(Astro) || !verifyCsrfToken(Astro, form.get('csrf')) || !validActionToken) {
     Astro.response.status = 403;
-    error = 'The request could not be verified.';
-  } else if (form.get('action') === 'enroll') {
-    const enrolled = await supabase.auth.mfa.enroll({
-      factorType: 'totp',
-      friendlyName: 'The Commonplace administrator',
-    });
-    if (enrolled.error) {
-      error = 'TOTP enrollment could not be started.';
-      reportFailure('mfa-enrollment', enrolled.error);
-    } else {
-      qr = enrolled.data.totp.qr_code;
-      secret = enrolled.data.totp.secret;
-      factorId = enrolled.data.id;
-    }
+    error = 'The request could not be verified. Reload the page and try again.';
+  } else if (!snapshot) {
+    Astro.response.status = 503;
+    error = 'Authenticator status is unavailable. Reload the page before trying again.';
   } else {
-    const code = String(form.get('code') ?? '').replace(/\s/g, '');
-    const selected = String(form.get('factor_id') ?? verified?.id ?? '');
-    const verifiedResult = await supabase.auth.mfa.challengeAndVerify({ factorId: selected, code });
-    if (verifiedResult.error) {
-      Astro.response.status = 401;
-      error = 'The authenticator code was not accepted.';
-      reportFailure('mfa-verification', verifiedResult.error);
-    } else {
-      const established = await supabase.rpc('establish_admin_session');
-      if (established.error) {
-        Astro.response.status = 403;
-        error = 'This account is not an enabled administrator.';
-        reportFailure('admin-session', established.error);
+    rotateActionToken();
+    const action = String(form.get('action') ?? '');
+    if (action === 'enroll') {
+      const response = applyEnrollmentResult(await startTotpEnrollment(supabase.auth.mfa));
+      if (response) return response;
+    } else if (action === 'restart') {
+      const response = applyEnrollmentResult(await restartTotpEnrollment(supabase.auth.mfa));
+      if (response) return response;
+    } else if (action === 'verify') {
+      const code = String(form.get('code') ?? '').replace(/\s/g, '');
+      const requestedFactorId = String(form.get('factor_id') ?? '');
+      const selected = [...snapshot.verified, ...snapshot.unverified]
+        .find((factor) => factor.id === requestedFactorId);
+      if (!selected) {
+        Astro.response.status = 409;
+        error = 'Authenticator enrollment changed in another request. Reload the page before trying again.';
       } else {
-        return Astro.redirect('/admin', 303);
+        try {
+          const verifiedResult = await supabase.auth.mfa.challengeAndVerify({ factorId: selected.id, code });
+          if (verifiedResult.error) {
+            if (isExpiredSession(verifiedResult.error)) return Astro.redirect('/admin/login', 303);
+            Astro.response.status = 401;
+            error = 'The authenticator code was not accepted. You can try again without creating another factor.';
+            reportFailure('mfa-verification', verifiedResult.error);
+          } else {
+            const established = await supabase.rpc('establish_admin_session');
+            if (established.error) {
+              Astro.response.status = 403;
+              error = 'This account is not an enabled administrator.';
+              reportFailure('admin-session', established.error);
+            } else {
+              return Astro.redirect('/admin', 303);
+            }
+          }
+        } catch (caught) {
+          Astro.response.status = 503;
+          error = 'Authenticator verification could not reach the authentication service. You can retry without creating another factor.';
+          reportFailure('mfa-verification', caught);
+        }
       }
+    } else {
+      Astro.response.status = 400;
+      error = 'Choose a valid authenticator action.';
     }
   }
 }
+
+const verified = snapshot?.verified[0];
+const unverified = snapshot?.unverified[0];
 ---
 <BaseLayout title="Administrator verification — The Commonplace" noindex={true}>
   <section class="admin-auth">
@@ -77,7 +181,7 @@ if (Astro.request.method === 'POST') {
     {diagnostic && <p class="form-diagnostic">{diagnostic}</p>}
     {qr ? (
       <>
-        <p>Scan this code in your authenticator app, then enter the six-digit code.</p>
+        <p>Scan this code in your authenticator app, then enter the six-digit code. The setup key is shown only for this enrollment response.</p>
         <img class="mfa-qr" src={qr} alt="TOTP enrollment QR code" />
         <details class="mfa-secret">
           <summary>Manual setup key</summary>
@@ -85,6 +189,8 @@ if (Astro.request.method === 'POST') {
         </details>
         <form method="post">
           <input type="hidden" name="csrf" value={csrf} />
+          <input type="hidden" name="action_token" value={actionToken} />
+          <input type="hidden" name="action" value="verify" />
           <input type="hidden" name="factor_id" value={factorId} />
           <label>Authenticator code<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required /></label>
           <button type="submit">Verify and enter</button>
@@ -93,17 +199,42 @@ if (Astro.request.method === 'POST') {
     ) : verified ? (
       <form method="post">
         <input type="hidden" name="csrf" value={csrf} />
+        <input type="hidden" name="action_token" value={actionToken} />
+        <input type="hidden" name="action" value="verify" />
         <input type="hidden" name="factor_id" value={verified.id} />
         <label>Authenticator code<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required autofocus /></label>
         <button type="submit">Verify and enter</button>
       </form>
-    ) : (
+    ) : unverified ? (
+      <div class="mfa-resume">
+        <p>An incomplete TOTP enrollment exists. No new factor will be created automatically.</p>
+        <p>If you already scanned its setup key, enter a current code. Otherwise restart enrollment to remove only the abandoned unverified factor and generate a fresh key.</p>
+        <form method="post">
+          <input type="hidden" name="csrf" value={csrf} />
+          <input type="hidden" name="action_token" value={actionToken} />
+          <input type="hidden" name="action" value="verify" />
+          <input type="hidden" name="factor_id" value={unverified.id} />
+          <label>Authenticator code<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required autofocus /></label>
+          <button type="submit">Verify and enter</button>
+        </form>
+        <form method="post">
+          <input type="hidden" name="csrf" value={csrf} />
+          <input type="hidden" name="action_token" value={actionToken} />
+          <input type="hidden" name="action" value="restart" />
+          <p>Restarting invalidates the incomplete setup. It never removes a verified factor.</p>
+          <button class="button-secondary" type="submit">Restart enrollment</button>
+        </form>
+      </div>
+    ) : snapshot ? (
       <form method="post">
         <input type="hidden" name="csrf" value={csrf} />
+        <input type="hidden" name="action_token" value={actionToken} />
         <input type="hidden" name="action" value="enroll" />
         <p>This administrator must enroll a TOTP authenticator before access is granted.</p>
         <button type="submit">Begin TOTP enrollment</button>
       </form>
+    ) : (
+      <p>Reload this page to check authenticator status.</p>
     )}
   </section>
 </BaseLayout>

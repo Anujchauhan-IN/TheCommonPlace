@@ -6,7 +6,9 @@ export type AuthFailureStage =
   | 'password-recovery-token'
   | 'password-recovery-mfa'
   | 'password-update'
+  | 'mfa-factor-list'
   | 'mfa-enrollment'
+  | 'mfa-restart'
   | 'mfa-verification'
   | 'admin-session';
 

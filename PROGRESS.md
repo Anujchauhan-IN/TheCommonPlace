@@ -3,7 +3,7 @@
 Last updated: 29 November 2026
 
 ## Current status
-- Current phase: Phase 03 Auth transport correction and administrator-only password recovery implemented; real administrator login/recovery remain for manual verification
+- Current phase: Phase 03 administrator TOTP enrollment lifecycle correction implemented; real administrator enrollment/login/recovery remain for manual verification
 - Authoritative plan: `project-plan.md` (version 1.2; explicitly revised for the single-project Supabase decision and administrator-only recovery)
 - Approved references inspected: `design/homepage-reference.png`, `design/excerpts-reference.png`, `design/authors-reference.png`, `design/books-reference.png`, `design/topic-reference.png`
 - Remote database state: all four Phase 03 migrations were reported successfully applied by the operator; no remote database mutation was performed during this correction
@@ -116,6 +116,17 @@ Last updated: 29 November 2026
 - Revised `project-plan.md` to version 1.2 under explicit user approval, updated local redirect configuration and documented exact Dashboard URL, email-template, SMTP, password-policy, rate-limit and manual recovery requirements.
 - No migration, RLS policy, remote database data or production infrastructure was changed, and Phase 04 was not started.
 
+## Phase 03 administrator TOTP enrollment lifecycle correction
+- Corrected factor inspection to use `mfa.listFactors().data.all`, because Supabase's type-specific `totp` collection contains only verified factors and omits interrupted unverified enrollment.
+- Added a focused server-side enrollment lifecycle that refuses duplicate factor creation, resumes an existing unverified factor, and recovers safely from `mfa_factor_name_conflict` by re-inspecting current factors.
+- Added an explicit CSRF- and same-origin-protected Restart enrollment action that removes only factors observed as unverified through the supported `mfa.unenroll()` API, then requests a fresh TOTP enrollment secret.
+- Restart is refused whenever a verified factor exists and is restricted to an AAL1 request, so Supabase's AAL2 requirement for verified-factor removal prevents a concurrent verification from becoming a verified-factor deletion.
+- Added a short-lived HttpOnly per-page action token to reject sequential form replays after refresh while retaining the friendly-name conflict as the safe concurrency boundary for simultaneous requests.
+- Preserved mandatory TOTP verification, AAL2 promotion, enabled administrator membership, database-backed administrator sessions, CSRF/origin checks, private no-store responses and recovery's existing-factor-only restriction.
+- Added recoverable states for refresh/browser closure, incorrect codes, changed factors, expired sessions and list/enroll/unenroll/verification transport failures. Enrollment QR codes and secrets remain response-local and are never included in diagnostics or logs.
+- Added focused regression coverage for interrupted enrollment, duplicate submissions, enrollment-name conflicts, verified-factor protection, stale-AAL2 restart protection and fresh-secret restart behavior.
+- No dependency, migration, Auth-table, remote data or infrastructure change was made, and Phase 04 was not started.
+
 ## Android Astro DNS investigation
 - Investigated the reported real-login trace `auth-token (transport, EAI_AGAIN, TypeError)` without changing application networking, DNS settings, TLS or migrations.
 - Started six fresh Astro Node development processes and submitted one synthetic invalid-credentials Auth request through each. All six resolved the configured Supabase hostname and returned structured HTTP 400 `invalid_credentials`; the status-0 failure did not reproduce.
@@ -167,6 +178,11 @@ Last updated: 29 November 2026
 - Synthetic Astro password POST returned HTTP 401 with structured `invalid_credentials` and safe fetch trace `auth-token (response, HTTP 400)`; submitted credentials were absent from server logs.
 - Recovery route smoke checks confirmed the request page, HTTP 200 generic response for invalid email syntax without an outbound Auth request, and the shared invalid/expired/used callback state.
 - Focused login/recovery Playwright coverage was attempted; all three tests were unrun because Chromium could not launch on Android (`ENOENT`).
+- TOTP enrollment lifecycle correction: `npm run check` passed with 0 errors, warnings or hints.
+- TOTP enrollment lifecycle correction: `npm run lint` passed.
+- TOTP enrollment lifecycle correction: `npm test` passed, 24 tests across 8 files, including 6 focused enrollment lifecycle regressions.
+- TOTP enrollment lifecycle correction: `npm run build` passed using the `@astrojs/cloudflare` production adapter.
+- Real Supabase enrollment/restart was not automated because Auth-user lifecycle and MFA-reset tests are prohibited against the shared project; the administrator must manually confirm the corrected flow.
 
 ## Single Supabase project infrastructure revision
 - Adopted one authoritative Supabase project named `TheCommonplace` for both development and production; separate development, staging and production database projects are explicitly prohibited.
@@ -205,11 +221,11 @@ Last updated: 29 November 2026
 
 ## Genuine blockers and limitations
 - `supabase/tests/phase03.sql` remains pending execution as one rolled-back SQL Editor transaction unless the operator has completed it separately; direct anonymous/AAL1/AAL2 database behavior and generated types must be verified against the authoritative schema.
-- The real administrator password and TOTP factor are intentionally unavailable to the agent. The operator must repeat login after this fetch-boundary correction; if it still fails, the displayed safe fetch phase/network code now identifies whether the platform rejected transport or the Auth response body failed.
+- The real administrator password and TOTP factor are intentionally unavailable to the agent. The operator must manually confirm initial enrollment, interrupted-enrollment resume/restart, login and recovery; safe diagnostics identify only failure stage, error class/code/status and network code.
 - The operator must configure the exact recovery callback allowlist and token-hash email template before real recovery can complete. Real recovery changes the authoritative administrator password and remains a manual test.
 - Supabase global sign-out revokes refresh sessions, while already issued access-token JWTs remain valid until their configured expiry; keep JWT lifetime short as documented.
 - Automated non-admin Auth-user lifecycle, MFA-reset, destructive restore, retention cleanup and committed concurrency/load tests are intentionally prohibited against the shared project; any required non-admin check must use a clearly named temporary Dashboard user that is deleted immediately.
 - Playwright Chromium remains unavailable on the Android host; browser authentication UI checks remain a supported-host/CI task.
 
 ## Next phase
-Stop after the Phase 03 Auth transport and administrator-recovery correction. Do not begin Phase 04 until explicitly requested after manual administrator login, TOTP, recovery configuration and any pending rolled-back database checks are reviewed.
+Stop after the Phase 03 administrator TOTP enrollment lifecycle correction. Do not begin Phase 04 until explicitly requested after manual administrator enrollment/login, TOTP restart, recovery configuration and any pending rolled-back database checks are reviewed.
