@@ -22,8 +22,9 @@ In **SQL Editor**, create a new query for each file, paste the complete file con
 3. `supabase/migrations/20261129030300_authorization_and_publication.sql`
 4. `supabase/migrations/20261129030400_defaults.sql`
 5. `supabase/migrations/20261129030500_homepage_selection_visibility.sql`
+6. `supabase/migrations/20261129030600_authenticated_validation_helpers.sql`
 
-Migration 05 closes a public RLS gap in which an enabled homepage selection could reveal the UUID of an author, book or topic that had no visible excerpt. If migrations 01–04 are already recorded, run only migration 05; do not rerun or edit recorded migrations.
+Migration 05 closes a public RLS gap in which an enabled homepage selection could reveal the UUID of an author, book or topic that had no visible excerpt. Migration 06 restores only the authenticated `EXECUTE` privileges required by editorial CHECK constraints after migration 03's private-function revocation. If migrations 01–05 are already recorded, run only migration 06; do not rerun or edit recorded migrations.
 
 Do not combine, reorder or partially run the files. Stop on any error; do not continue to the next migration until the failure has been reviewed. Repository commands do not apply these migrations remotely.
 
@@ -103,7 +104,7 @@ order by 1, 2;
 
 A zero-row result confirms that migration 03 did not retain its functions, policies, RLS state, private-schema grants or tracking row. Do not rerun migrations 01 or 02.
 
-After all five succeed, run this read-only verification in SQL Editor:
+After all six succeed, run this read-only verification in SQL Editor:
 
 ```sql
 select version, description, applied_at
@@ -111,7 +112,36 @@ from private.schema_migrations
 order by version;
 ```
 
-It must return exactly these versions in order: `20261129030100`, `20261129030200`, `20261129030300`, `20261129030400`, `20261129030500`.
+It must return exactly these versions in order: `20261129030100`, `20261129030200`, `20261129030300`, `20261129030400`, `20261129030500`, `20261129030600`.
+
+### Verify the migration 06 helper grants
+
+Run this read-only catalog query after migration 06:
+
+```sql
+with helpers(signature) as (
+  values
+    ('private.valid_year(integer)'),
+    ('private.http_url(text)'),
+    ('private.set_updated_revision()')
+)
+select
+  p.oid::regprocedure::text as signature,
+  p.prosecdef as security_definer,
+  pg_catalog.has_function_privilege('authenticated', p.oid, 'EXECUTE') as authenticated_execute,
+  pg_catalog.has_function_privilege('anon', p.oid, 'EXECUTE') as anonymous_execute
+from helpers h
+join pg_catalog.pg_proc p on p.oid = pg_catalog.to_regprocedure(h.signature)
+order by signature;
+```
+
+Expected results:
+
+- `private.valid_year(integer)`: `security_definer = false`, authenticated execute `true`, anonymous execute `false`;
+- `private.http_url(text)`: `security_definer = false`, authenticated execute `true`, anonymous execute `false`;
+- `private.set_updated_revision()`: `security_definer = false`, authenticated execute `false`, anonymous execute `false`.
+
+`valid_year(integer)` is required by author, book and edition year CHECK constraints. `http_url(text)` is required by edition, excerpt and submission URL CHECK constraints. The existing trigger function does not need an application-role grant after its triggers have been created. The excerpt body hash uses PostgreSQL/extension functions rather than a revoked private helper and is exercised by the rolled-back test.
 
 ## Configure administrator authentication
 
@@ -174,7 +204,7 @@ Official references:
 
 ## Verify database security
 
-Run `supabase/tests/phase03.sql` as one SQL Editor execution only after all five migrations are present. The test:
+Run `supabase/tests/phase03.sql` as one SQL Editor execution only after all six migrations are present. The test:
 
 - requires the existing enabled administrator membership but never changes it or the Auth user;
 - creates randomly named content and a randomly identified administrator session only inside one transaction;
@@ -186,13 +216,13 @@ Run `supabase/tests/phase03.sql` as one SQL Editor execution only after all five
 ### Exact SQL Editor execution and expected results
 
 1. Confirm **Authentication → Users** still contains the real administrator and that `public.admin_users` has that user's enabled membership. Do not change the account, password, factors or membership for this test.
-2. Open **SQL Editor → New query**. Paste the complete saved contents of `supabase/migrations/20261129030500_homepage_selection_visibility.sql` and run it once. Expected result: no error.
-3. Run the migration-tracking query above. Expected result: exactly five rows, ordered `20261129030100` through `20261129030500`, with no duplicate or missing version.
+2. Open **SQL Editor → New query**. Paste the complete saved contents of `supabase/migrations/20261129030600_authenticated_validation_helpers.sql` and run it once. Expected result: no error. Do not rerun migrations 01–05.
+3. Run the migration-tracking and helper-grant queries above. Expected result: exactly six migration rows, ordered `20261129030100` through `20261129030600`, and the three helper rows with the exact privilege booleans documented above.
 4. Open another new query. Paste the complete saved contents of `supabase/tests/phase03.sql` without adding, removing or reordering statements. Run the whole file as one execution. Do not highlight and run only part of it.
 5. Expected result: no SQL error; the result set contains exactly one message, `Phase 03 database integrity and RLS verification passed; transaction will be rolled back.`; the final command is `ROLLBACK`. Any exception means the verification failed and must be investigated rather than bypassed.
-6. Run the test-record cleanup query below as a separate read-only query. Expected result: zero rows. This confirms the transaction left no `phase03-test-` authors, books, topics or excerpts.
+6. Run the failed-test rollback verification query below as a separate read-only query. Expected result: zero rows.
 
-The AAL2 scenario inserts and revokes only a random `admin_sessions` row inside the rolled-back transaction. It does not update the real administrator, existing sessions or real content. If execution stops on an assertion, PostgreSQL leaves the transaction aborted and unable to commit; do not issue `COMMIT`. Close the query and investigate the reported assertion.
+The AAL2 scenario inserts and revokes only a test-namespaced `admin_sessions` row inside the rolled-back transaction. It does not update the real administrator, existing sessions or real content. If execution stops on an assertion, PostgreSQL leaves the transaction aborted and unable to commit; do not issue `COMMIT`. Close the query and investigate the reported assertion.
 
 Also verify manually:
 
@@ -216,15 +246,20 @@ These operations cannot be safely enclosed in the database rollback used by the 
 
 Use the real administrator account for safe AAL1/AAL2 route checks. If a non-admin authorization check is required before launch, create one clearly named temporary Dashboard user, do not grant `admin_users` membership, perform only read/deny checks, and delete the Auth user immediately afterward.
 
-## Test-record cleanup before launch
+## Failed-test rollback and test-record cleanup verification
 
-The Phase 03 SQL test should leave no rows because it rolls back. Before launch, run this read-only check:
+A SQL assertion error aborts the transaction, so none of its fixture rows or temporary administrator-session changes can commit. Run this read-only query after a failed or successful Phase 03 database test:
 
 ```sql
-select 'authors' as source, slug::text from public.authors where slug::text like 'phase03-test-%'
+select 'authors' as source, slug::text as identifier from public.authors where slug::text like 'phase03-test-%'
 union all select 'books', slug::text from public.books where slug::text like 'phase03-test-%'
 union all select 'topics', slug::text from public.topics where slug::text like 'phase03-test-%'
-union all select 'excerpts', slug::text from public.excerpts where slug::text like 'phase03-test-%';
+union all select 'excerpts', slug::text from public.excerpts where slug::text like 'phase03-test-%'
+union all select 'editions', coalesce(title, id::text) from public.editions where title like 'phase03-test-%'
+union all select 'homepage_sections', section_key from public.homepage_sections where section_key like 'phase03-test-%'
+union all select 'submissions', id::text from public.submissions where body like 'phase03-test-%'
+union all select 'admin_sessions', session_id::text from public.admin_sessions where session_id::text like '00000000-0000-4000-8000-%'
+order by source, identifier;
 ```
 
 The result must be empty. If rows exist, investigate first. Remove only confirmed test records in a reviewed transaction, deleting excerpts before editions/books/topics/authors. Never use a broad cleanup pattern or delete real content.

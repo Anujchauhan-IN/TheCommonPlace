@@ -7,6 +7,7 @@ const migrations = [
   '20261129030300_authorization_and_publication.sql',
   '20261129030400_defaults.sql',
   '20261129030500_homepage_selection_visibility.sql',
+  '20261129030600_authenticated_validation_helpers.sql',
 ];
 const sql = migrations
   .map((name) => readFileSync(new URL(`../supabase/migrations/${name}`, import.meta.url), 'utf8'))
@@ -29,6 +30,14 @@ describe('Phase 03 migrations', () => {
     expect(sql).not.toContain('private.excerpt_is_visible(row public.excerpts)');
     expect(sql).toContain('grant usage on schema private to anon, authenticated');
     expect(sql).toContain('grant execute on function private.excerpt_is_visible(public.excerpts) to anon, authenticated');
+    expect(sql).toContain('grant execute on function private.valid_year(integer) to authenticated');
+    expect(sql).toContain('grant execute on function private.http_url(text) to authenticated');
+    expect(sql).toContain('revoke execute on function private.valid_year(integer) from public, anon');
+    expect(sql).toContain('revoke execute on function private.http_url(text) from public, anon');
+    expect(sql).not.toContain('grant execute on function private.set_updated_revision() to authenticated');
+    expect(sql).not.toContain('grant execute on all functions in schema private');
+    expect(sql).not.toContain('grant execute on function private.valid_year(integer) to anon');
+    expect(sql).not.toContain('grant execute on function private.http_url(text) to anon');
     expect(sql).toContain("interval '30 minutes'");
     expect(sql).toContain("interval '12 hours'");
     expect(sql).toContain('enable row level security');
@@ -55,6 +64,12 @@ describe('Phase 03 migrations', () => {
     expect(databaseTest).toContain('set local role anon');
     expect(databaseTest).toContain('set local role authenticated');
     expect(databaseTest).toContain("select set_config('request.jwt.claims'");
+    expect(databaseTest).toContain("has_function_privilege('authenticated', 'private.valid_year(integer)', 'EXECUTE')");
+    expect(databaseTest).toContain("has_function_privilege('authenticated', 'private.http_url(text)', 'EXECUTE')");
+    expect(databaseTest).toContain("has_function_privilege('authenticated', 'private.set_updated_revision()', 'EXECUTE')");
+    expect(databaseTest).toContain('birth_year = -400');
+    expect(databaseTest).toContain("source_url = 'https://example.com/phase03-edition'");
+    expect(databaseTest).toContain('updated_hash = original_hash');
     expect(databaseTest).not.toMatch(/(update|delete from)\s+auth\./i);
   });
 });

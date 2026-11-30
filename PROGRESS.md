@@ -3,10 +3,10 @@
 Last updated: 29 November 2026
 
 ## Current status
-- Current phase: Phase 03 remaining database verification prepared; administrator login, interrupted TOTP enrollment recovery, TOTP verification, subsequent login, Zoho SMTP delivery and full password reset were manually verified successfully
+- Current phase: Phase 03 authenticated editorial helper permission correction prepared after the rolled-back database verification exposed a denied CHECK-function call
 - Authoritative plan: `project-plan.md` (version 1.2; explicitly revised for the single-project Supabase decision and administrator-only recovery)
 - Approved references inspected: `design/homepage-reference.png`, `design/excerpts-reference.png`, `design/authors-reference.png`, `design/books-reference.png`, `design/topic-reference.png`
-- Remote database state: migrations 01–04 were reported successfully applied by the operator; migration 05 and the rolled-back Phase 03 database verification remain pending operator execution; no remote database mutation was performed by the agent
+- Remote database state: migrations 01–05 were successfully applied and confirmed by the operator; the Phase 03 database test failed safely with `permission denied for function valid_year`; migration 06 and the corrected rolled-back test remain pending operator execution; no remote database mutation was performed by the agent
 
 ## Phase checklist
 - [x] Phase 00 — Foundation
@@ -147,6 +147,15 @@ Last updated: 29 November 2026
 - Added exact SQL Editor execution steps, success output and post-rollback cleanup expectations to `docs/supabase-phase03.md`.
 - No remote SQL was executed, working authentication code was not modified and Phase 04 was not started.
 
+## Phase 03 authenticated editorial helper permission correction
+- Recorded that migrations 01–05 were successfully applied and confirmed in `private.schema_migrations`, then the transaction-scoped database test failed during an authorized author update with PostgreSQL `42501: permission denied for function valid_year`.
+- Traced the defect to migration 03's blanket revocation of private-function execution. The exact affected SECURITY INVOKER helpers are `private.valid_year(integer)`, used by author/book/edition year CHECK constraints, and `private.http_url(text)`, used by edition/excerpt/submission URL CHECK constraints.
+- Reviewed the remaining write-time helpers. `private.set_updated_revision()` is an existing trigger function and does not require an application-role runtime grant; the excerpt generated hash uses PostgreSQL/extension functions rather than a revoked private helper.
+- Added append-only migration `20261129030600_authenticated_validation_helpers.sql`, granting only `authenticated` EXECUTE on the two CHECK helpers while explicitly retaining no anonymous or PUBLIC execution. No SECURITY DEFINER function or broad schema-wide grant was introduced.
+- Extended the rolled-back database verification to exercise authorized inserts and updates with years and URLs, revision-trigger execution, generated body-hash recalculation, anonymous helper denial and exact authenticated helper privileges.
+- Added a test-namespaced administrator session identifier and a read-only zero-row rollback/cleanup verification query.
+- Updated the SQL Editor instructions and expected migration/helper-grant results. Migrations 01–05 were not modified, no remote SQL was executed, authentication code was untouched and Phase 04 was not started.
+
 ## Android Astro DNS investigation
 - Investigated the reported real-login trace `auth-token (transport, EAI_AGAIN, TypeError)` without changing application networking, DNS settings, TLS or migrations.
 - Started six fresh Astro Node development processes and submitted one synthetic invalid-credentials Auth request through each. All six resolved the configured Supabase hostname and returned structured HTTP 400 `invalid_credentials`; the status-0 failure did not reproduce.
@@ -157,6 +166,10 @@ Last updated: 29 November 2026
 - No source correction was applied because the failure was not reproducible and changing DNS behavior, hardcoding addresses or adding authentication retries without evidence would mask the environment fault. Phase 04 was not started.
 
 ## Verification results
+- Phase 03 validation-helper correction: isolated gate using the current open `supabase/tests/phase03.sql` buffer passed `npm run check` with 0 errors/warnings/hints, `npm run lint`, `npm test` with 28 tests across 8 files, and `npm run build` with the Cloudflare adapter.
+- Phase 03 validation-helper correction: focused migration coverage passed 4 tests, including exact narrow grants and authorized year/URL/revision/generated-column write assertions.
+- The first focused test attempt in the main workspace read the editor's previously saved SQL rather than its current unsaved buffer and failed the new buffer-content assertion; no application or migration test failed in the isolated current-buffer gate.
+- Migration 06 and the corrected SQL verification were not executed remotely by the agent.
 - Phase 03 remaining verification preparation: focused migration/test safety coverage passed, 4 tests.
 - Phase 03 remaining verification preparation: `npm run check` passed with 0 errors, warnings or hints.
 - Phase 03 remaining verification preparation: `npm run lint` passed.
@@ -252,8 +265,8 @@ Last updated: 29 November 2026
 - Adapter selection uses Astro's supported `--config` CLI option: Node config for `npm run dev`, default Cloudflare config for `dev:cloudflare`, checks, preview and production builds. No runtime monkey-patching or `node_modules` changes are used.
 
 ## Genuine blockers and limitations
-- Migration `20261129030500_homepage_selection_visibility.sql` remains pending operator review and application to the authoritative project.
-- `supabase/tests/phase03.sql` remains pending execution as one rolled-back SQL Editor transaction; its success message and the separate zero-row cleanup query must be recorded.
+- Migration `20261129030600_authenticated_validation_helpers.sql` remains pending operator review and application to the authoritative project; migrations 01–05 are already applied and must not be changed or rerun.
+- The corrected `supabase/tests/phase03.sql` remains pending execution as one rolled-back SQL Editor transaction; its success message and the separate zero-row rollback/cleanup query must be recorded.
 - Database types have not yet been generated from the authoritative schema and committed, as required by the physical database contract.
 - Direct PostgREST permission checks with anonymous, non-admin, AAL1 and AAL2 tokens have not been separately recorded; the saved SQL test simulates those database roles and JWT claims but does not traverse the HTTP API.
 - Administrator login, interrupted TOTP enrollment recovery, TOTP verification, subsequent login, Zoho SMTP recovery-email delivery and the full existing-TOTP password-reset flow were manually verified successfully by the operator.
@@ -262,4 +275,4 @@ Last updated: 29 November 2026
 - Playwright Chromium remains unavailable on the Android host; browser authentication UI checks remain a supported-host/CI task.
 
 ## Next phase
-Stop after the Phase 03 remaining verification preparation. Do not begin Phase 04 until migration 05 is reviewed/applied, the rolled-back database test and cleanup query pass, generated database types and any required direct PostgREST checks are completed or explicitly deferred, and the Phase 03 gate is reviewed.
+Stop after the Phase 03 authenticated editorial helper permission correction. Do not begin Phase 04 until migration 06 is reviewed/applied, the corrected rolled-back database test and cleanup query pass, generated database types and any required direct PostgREST checks are completed or explicitly deferred, and the Phase 03 gate is reviewed.
