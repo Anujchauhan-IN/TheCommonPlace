@@ -81,14 +81,14 @@ describe('Phase 04.3 Android verification corrections',()=>{
     for(const icon of ['drafts','quote','people','library','tags'])expect(iconSource).toContain(`  ${icon}: '`);
   });
 
-  it('distinguishes empty administration directories from unsuccessful searches with creation actions',()=>{
+  it('distinguishes empty administration directories from unsuccessful searches without duplicating creation actions',()=>{
     const sources=read('src/pages/admin/[collection]/index.astro');
     expect(sources).toContain('No matching {config.plural.toLowerCase()}');
     expect(sources).toContain('No {config.plural.toLowerCase()} yet');
     expect(sources).toContain('No recycled {config.plural.toLowerCase()}');
     expect(sources).toContain('Clear search');
-    expect(sources.match(/href=\{`\/admin\/\$\{collection\}\/new`\}><Icon name="plus"/g)?.length).toBeGreaterThanOrEqual(3);
+    expect(sources.match(/\/new`\}/g)).toHaveLength(1); // heading action only
     const excerpts=read('src/pages/admin/excerpts/index.astro');
-    for(const text of ['No excerpts yet','No drafts','No matching {draftsDirectory','Clear search','View all excerpts','href="/admin/excerpts/new"'])expect(excerpts).toContain(text);
+    for(const text of ['No excerpts yet','No drafts','No matching {draftsDirectory','Clear search','View all excerpts'])expect(excerpts).toContain(text);
   });
 });

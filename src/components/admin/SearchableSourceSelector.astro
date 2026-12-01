@@ -16,56 +16,190 @@ const { kind, label, name, options, selected, multiple=false, emptyLabel=`No ${l
 const selectedIds=Array.isArray(selected)?selected:selected?[selected]:[];
 const selectedOptions=options.filter((option)=>selectedIds.includes(option.id));
 const summary=multiple?(selectedOptions.length?`${selectedOptions.length} selected`:`Choose ${label.toLowerCase()}`):(selectedOptions[0]?.label??emptyLabel);
+const panelId=`source-panel-${name}`;
 ---
-<div class="source-picker" data-source-picker={kind} data-multiple={multiple?'true':'false'}>
+<div class="source-picker" data-source-picker={kind} data-multiple={multiple?'true':'false'} data-empty-label={emptyLabel}>
   <span class="source-picker__label">{label}</span>
-  <details class="source-selector" data-source-selector={kind}>
-    <summary><span data-selector-summary>{summary}</span><Icon name="search" size={17}/></summary>
-    <div class="source-selector__panel">
-      <label class="source-selector__search"><span class="sr-only">Search {label.toLowerCase()}</span><Icon name="search" size={16}/><input type="search" placeholder={`Search ${label.toLowerCase()}`} autocomplete="off" data-selector-search /></label>
-      <div class="source-selector__options" role={multiple?'group':'radiogroup'} aria-label={label}>
-        {!multiple&&<label data-selector-option><input type="radio" name={name} value="" checked={selectedIds.length===0}/><span>{emptyLabel}</span></label>}
-        {options.map((option)=><label data-selector-option data-book-id={option.bookId} data-author-ids={option.authorIds?.join(',')} data-taken={takenIds.includes(option.id)?'':undefined}><input type={multiple?'checkbox':'radio'} name={name} value={option.id} checked={selectedIds.includes(option.id)} disabled={takenIds.includes(option.id)}/><span>{option.label}</span></label>)}
+  <div class="source-control">
+    <span class="source-control__field"><input type="search" role="combobox" aria-label={`Search ${label.toLowerCase()}`} aria-expanded="false" aria-controls={panelId} autocomplete="off" data-selector-search hidden /><button type="button" class="source-control__chevron" aria-label={`Show ${label.toLowerCase()} options`} aria-expanded="false" aria-controls={panelId} data-selector-toggle><Icon name="chevron" size={17}/></button></span>
+    {!multiple&&<button type="button" class="source-control__clear" aria-label={`Clear ${label.toLowerCase()} selection`} data-selector-clear hidden><Icon name="close" size={17}/></button>}
+    <details class="source-selector" data-source-selector={kind}>
+      <summary><span data-selector-summary>{summary}</span><Icon name="chevron" size={17}/></summary>
+      <div class="source-selector__panel" id={panelId}>
+        <div class="source-selector__options" role={multiple?'group':'radiogroup'} aria-label={label}>
+          {!multiple&&<label data-selector-clear-option><input type="radio" name={name} value="" checked={selectedIds.length===0}/><span>Clear selection</span></label>}
+          {options.map((option)=><label data-selector-option data-book-id={option.bookId} data-author-ids={option.authorIds?.join(',')} data-taken={takenIds.includes(option.id)?'':undefined}><input type={multiple?'checkbox':'radio'} name={name} value={option.id} checked={selectedIds.includes(option.id)} disabled={takenIds.includes(option.id)}/><span>{option.label}</span></label>)}
+        </div>
+        <p class="source-selector__none" role="status" data-selector-none hidden>No matches</p>
+        <button type="button" class="source-selector__create" data-selector-create hidden>Add new {label.toLowerCase()}</button>
       </div>
-    </div>
-  </details>
+    </details>
+  </div>
   {multiple&&<div class="selected-source-chips" data-selected-chips aria-live="polite">{selectedOptions.map((option)=><button type="button" data-remove-source={option.id} aria-label={`Remove ${option.label}`}><span>{option.label}</span><b aria-hidden="true">×</b></button>)}</div>}
 </div>
 
 <script>
+  // Without JavaScript the native disclosure and inputs work as rendered. Enhancement turns them into one combobox control.
+  const closers = new Map<Element, () => void>();
+  const placers = new Set<() => void>();
   for (const picker of document.querySelectorAll('[data-source-picker]')) {
     const details = picker.querySelector('[data-source-selector]');
-    const summary = picker.querySelector('[data-selector-summary]');
     const search = picker.querySelector('[data-selector-search]');
+    if (!(details instanceof HTMLDetailsElement) || !(search instanceof HTMLInputElement)) continue;
+    const summary = picker.querySelector('[data-selector-summary]');
+    const clear = picker.querySelector('[data-selector-clear]');
+    const none = picker.querySelector('[data-selector-none]');
     const multiple = picker.getAttribute('data-multiple') === 'true';
+    const control = picker.querySelector('.source-control');
+    const panel = picker.querySelector('.source-selector__panel');
+    const list = picker.querySelector('.source-selector__options');
+    const create = picker.querySelector('[data-selector-create]');
+    const createTarget = document.querySelector(`[data-inline-create="${picker.getAttribute('data-source-picker')}"]`);
+    const toggle = picker.querySelector('[data-selector-toggle]');
+    const kind = picker.getAttribute('data-source-picker');
+    const prompt = `Search ${kind === 'topic' ? 'topics' : kind}`;
+    let touch = false;
+    let keyboard = false;
+    const refocus = () => { if (keyboard) search.focus({ preventScroll: true }); };
+    /** Anchors the overlay below the control, or above it when the visible viewport (minus keyboard and header) is too small. */
+    const place = () => {
+      if (!details.open || !(control instanceof HTMLElement) || !(panel instanceof HTMLElement)) return;
+      panel.style.maxHeight = '';
+      const rect = control.getBoundingClientRect();
+      const view = window.visualViewport;
+      const top = Math.max(view?.offsetTop ?? 0, document.querySelector('.admin-topbar')?.getBoundingClientRect().bottom ?? 0);
+      const bottom = view ? view.offsetTop + view.height : window.innerHeight;
+      const below = bottom - rect.bottom - 8;
+      const above = rect.top - top - 8;
+      const up = below < Math.min(240, panel.scrollHeight) && above > below;
+      picker.classList.toggle('is-above', up);
+      panel.style.maxHeight = `${Math.min(240, Math.max(96, up ? above : below))}px`;
+    };
+    placers.add(place);
+    /** Scrolls only the result list, never the page. */
+    const reveal = (input: HTMLInputElement | undefined) => {
+      const row = input?.closest('label');
+      if (!(list instanceof HTMLElement) || !row) return;
+      if (row.offsetTop < list.scrollTop) list.scrollTop = row.offsetTop;
+      else if (row.offsetTop + row.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = row.offsetTop + row.offsetHeight - list.clientHeight;
+    };
+    const focusOption = (input: HTMLInputElement | undefined) => { input?.focus({ preventScroll: true }); reveal(input); };
     const inputs = () => [...picker.querySelectorAll('input')].filter((input): input is HTMLInputElement => input instanceof HTMLInputElement && (input.type === 'radio' || input.type === 'checkbox'));
     const labelOf = (input: HTMLInputElement | undefined) => input?.closest('label')?.querySelector('span')?.textContent;
+    const visible = () => inputs().filter((input) => input.value && !input.disabled && !input.closest('label')?.hidden);
     const sync = () => {
       const chosen = inputs().filter((input) => input.checked && input.value);
-      if (summary) summary.textContent = multiple
-        ? (chosen.length ? `${chosen.length} selected` : `Choose ${picker.querySelector('.source-picker__label')?.textContent?.toLowerCase() ?? 'sources'}`)
-        : (labelOf(chosen[0]) ?? labelOf(inputs().find((input) => input.checked)) ?? 'None selected');
+      const empty = multiple ? `Choose ${picker.querySelector('.source-picker__label')?.textContent?.toLowerCase() ?? 'sources'}` : (picker.getAttribute('data-empty-label') ?? 'None selected');
+      const text = multiple ? (chosen.length ? `${chosen.length} selected` : empty) : (labelOf(chosen[0]) ?? empty);
+      if (summary) summary.textContent = text;
+      if (clear instanceof HTMLButtonElement) clear.hidden = chosen.length === 0;
+      search.placeholder = prompt;
+      if (!details.open) search.value = multiple ? '' : (labelOf(chosen[0]) ?? '');
       picker.querySelector('[data-selected-chips]')?.replaceChildren(...chosen.map((input) => {
         const button = document.createElement('button'); button.type = 'button'; button.dataset.removeSource = input.value;
         const label = labelOf(input) ?? 'Selected topic'; button.setAttribute('aria-label', `Remove ${label}`);
-        const text = document.createElement('span'); text.textContent = label;
+        const name = document.createElement('span'); name.textContent = label;
         const mark = document.createElement('b'); mark.setAttribute('aria-hidden', 'true'); mark.textContent = '×';
-        button.appendChild(text); button.appendChild(mark); return button;
+        button.appendChild(name); button.appendChild(mark); return button;
       }));
     };
-    // Enter in the search box must not submit the surrounding record form.
-    search?.addEventListener('keydown', (event) => { if (event instanceof KeyboardEvent && event.key === 'Enter') event.preventDefault(); });
-    search?.addEventListener('input', () => {
-      if (!(search instanceof HTMLInputElement)) return;
-      const query = search.value.trim().toLowerCase();
-      for (const option of picker.querySelectorAll('[data-selector-option]')) if (option instanceof HTMLElement) option.hidden = Boolean(query) && !(option.textContent?.toLowerCase() ?? '').includes(query);
+    const filter = (query: string) => {
+      const needle = query.trim().toLowerCase();
+      for (const option of picker.querySelectorAll('[data-selector-option]')) if (option instanceof HTMLElement) option.hidden = Boolean(needle) && !(option.textContent?.toLowerCase() ?? '').includes(needle);
+      if (none instanceof HTMLElement) none.hidden = visible().length > 0;
+      if (create instanceof HTMLElement) create.hidden = !createTarget || !needle;
+      place();
+    };
+    const expanded = (value: boolean) => { search.setAttribute('aria-expanded', String(value)); toggle?.setAttribute('aria-expanded', String(value)); };
+    const close = () => {
+      if (!details.open) return;
+      // Dismiss the on-screen keyboard after a touch interaction.
+      if (touch && !keyboard && document.activeElement === search) search.blur();
+      details.open = false; expanded(false); filter(''); sync();
+    };
+    const open = (keepQuery = false) => {
+      for (const [other, closeOther] of closers) if (other !== picker) closeOther();
+      if (!keepQuery) search.value = '';
+      details.open = true; expanded(true); sync(); filter(search.value);
+      reveal(inputs().find((input) => input.checked && input.value));
+    };
+    closers.set(picker, close);
+    picker.classList.add('is-enhanced');
+    search.hidden = false;
+    picker.addEventListener('pointerdown', (event) => {
+      if (!(event instanceof PointerEvent)) return;
+      keyboard = false; touch = event.pointerType !== 'mouse';
     });
-    picker.addEventListener('change', (event) => { if (event.target !== search) { sync(); if (!multiple && details instanceof HTMLDetailsElement) details.open = false; } });
+    // Tapping rows, chips or the clear button must not move focus, which would scroll the page or toggle the keyboard.
+    picker.addEventListener('mousedown', (event) => { if (event.target instanceof Element && event.target.closest('.source-selector__options label,[data-selector-toggle],[data-selector-clear],[data-remove-source],[data-selector-create]')) event.preventDefault(); });
+    picker.addEventListener('keydown', () => { keyboard = true; }, true);
+    // The chevron browses without focusing the text input, so the on-screen keyboard stays closed.
+    toggle?.addEventListener('click', (event) => {
+      event.stopPropagation();
+      if (touch && !keyboard && document.activeElement instanceof HTMLElement && document.activeElement.matches('input,textarea')) document.activeElement.blur();
+      if (details.open) close(); else open();
+    });
+    toggle?.addEventListener('keydown', (event) => {
+      if (!(event instanceof KeyboardEvent) || event.key !== 'ArrowDown') return;
+      event.preventDefault();
+      if (!details.open) open();
+      focusOption(visible()[0]);
+    });
+    create?.addEventListener('click', () => {
+      close();
+      if (!(createTarget instanceof HTMLDetailsElement)) return;
+      createTarget.open = true;
+      createTarget.querySelector<HTMLElement>('input:not([type="hidden"]),select')?.focus();
+    });
+    search.addEventListener('click', (event) => { event.stopPropagation(); if (!details.open) open(); });
+    search.addEventListener('input', () => { if (details.open) filter(search.value); else open(true); });
+    search.addEventListener('keydown', (event) => {
+      if (!(event instanceof KeyboardEvent) || (event.key !== 'Enter' && event.key !== 'ArrowDown')) return;
+      // Enter in the search box must not submit the surrounding record form.
+      event.preventDefault();
+      if (!details.open) open();
+      else focusOption(visible()[0]);
+    });
+    clear?.addEventListener('click', (event) => {
+      event.stopPropagation();
+      const empty = inputs().find((input) => input.value === '');
+      if (empty) { empty.checked = true; empty.dispatchEvent(new Event('change', { bubbles: true })); }
+      close(); refocus();
+    });
+    picker.addEventListener('change', (event) => { if (event.target !== search) sync(); });
+    picker.addEventListener('keydown', (event) => {
+      if (!(event instanceof KeyboardEvent)) return;
+      if (event.key === 'Escape' && details.open) { event.preventDefault(); event.stopPropagation(); close(); refocus(); return; }
+      const option = event.target;
+      if (!(option instanceof HTMLInputElement) || option === search) return;
+      // Arrow keys move focus without selecting; Enter or Space selects.
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        const rows = visible(); const next = rows.indexOf(option) + (event.key === 'ArrowDown' ? 1 : -1);
+        if (next < 0) search.focus({ preventScroll: true }); else focusOption(rows[next]);
+      } else if (event.key === 'Enter') { event.preventDefault(); option.click(); }
+    });
     picker.addEventListener('click', (event) => {
-      const remove = event.target instanceof Element ? event.target.closest('[data-remove-source]') : null;
+      if (!(event.target instanceof Element)) return;
+      // Native label activation would focus the hidden input; activate it without moving focus.
+      const row = event.target.closest('.source-selector__options label');
+      if (row && !(event.target instanceof HTMLInputElement)) { event.preventDefault(); row.querySelector('input')?.click(); return; }
+      if (!multiple && event.target instanceof HTMLInputElement && event.target.type === 'radio') { close(); refocus(); return; }
+      const remove = event.target.closest('[data-remove-source]');
       if (!(remove instanceof HTMLButtonElement)) return;
       const input = inputs().find((item) => item.value === remove.dataset.removeSource);
-      if (input) { input.checked = false; input.dispatchEvent(new Event('change', { bubbles: true })); }
+      if (input) { input.checked = false; input.dispatchEvent(new Event('change', { bubbles: true })); refocus(); }
     });
+    // Tabbing away closes the panel once focus has moved.
+    picker.addEventListener('keydown', (event) => { if (event instanceof KeyboardEvent && event.key === 'Tab') setTimeout(() => { if (!picker.contains(document.activeElement)) close(); }, 0); });
+    sync();
   }
+  // Close on click, not pointerdown: collapsing an in-flow panel earlier would move the tapped control away.
+  document.addEventListener('click', (event) => { for (const [picker, close] of closers) if (event.target instanceof Node && !picker.contains(event.target)) close(); }, true);
+  document.addEventListener('keydown', (event) => { if (event.key === 'Escape') for (const close of closers.values()) close(); });
+  const reposition = () => { for (const place of placers) place(); };
+  window.addEventListener('scroll', reposition, { passive: true });
+  window.addEventListener('resize', reposition);
+  window.visualViewport?.addEventListener('resize', reposition);
+  window.visualViewport?.addEventListener('scroll', reposition);
 </script>

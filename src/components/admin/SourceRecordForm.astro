@@ -81,7 +81,7 @@ const previewBody=collection==='authors' ? value('biography') : collection==='bo
       )}
       {collection==='editions' && (
         <>
-          <label>Work <span>Required</span><select name="book_id" required aria-describedby={errorId('book_id')}><option value="">Select a work</option>{options.books.map((book)=><option value={book.id} selected={value('book_id')===book.id}>{book.label}</option>)}</select></label>
+          <label>Book <span>Required</span><select name="book_id" required aria-describedby={errorId('book_id')}><option value="">Select a book</option>{options.books.map((book)=><option value={book.id} selected={value('book_id')===book.id}>{book.label}</option>)}</select></label>
           <label>Edition title <span>Optional</span><input name="title" maxlength="200" value={value('title')} /></label>
           <label>Translator <span>Optional</span><input name="translator" maxlength="200" value={value('translator')} /></label>
           <label>Publisher <span>Optional</span><input name="publisher" maxlength="200" value={value('publisher')} /></label>

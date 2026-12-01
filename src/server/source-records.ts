@@ -12,8 +12,8 @@ type RpcResult = { data: unknown; error: { code?: string; message: string } | nu
 type Rpc = (name: string, args: Record<string, unknown>) => PromiseLike<RpcResult>;
 
 export const sourceConfig = {
-  authors: { kind: 'author', label: 'Author', plural: 'Authors', description: 'People credited directly or through a work.', publicBase: '/authors' },
-  books: { kind: 'book', label: 'Book', plural: 'Books', description: 'Works and ordered author relationships.', publicBase: '/books' },
+  authors: { kind: 'author', label: 'Author', plural: 'Authors', description: 'People credited directly or through a book.', publicBase: '/authors' },
+  books: { kind: 'book', label: 'Book', plural: 'Books', description: 'Books and ordered author relationships.', publicBase: '/books' },
   editions: { kind: 'edition', label: 'Edition', plural: 'Editions', description: 'Optional publication-specific source details.', publicBase: null },
   topics: { kind: 'topic', label: 'Topic', plural: 'Topics', description: 'Editorial themes used to organise excerpts.', publicBase: '/topics' },
 } as const satisfies Record<SourceCollection, { kind: SourceKind; label: string; plural: string; description: string; publicBase: string | null }>;
@@ -151,7 +151,7 @@ export async function getSourceDependencies(client:AdminClient, collection:Sourc
     const bookExcerpts=bookIds.length ? await countRows(client.from('excerpts').select('*',{count:'exact',head:true}).in('book_id',bookIds)) : 0;
     const visible=new Set([...(await visibleExcerptIds(client,'author_id',[id])),...(await visibleExcerptIds(client,'book_id',bookIds))]);
     const relationshipCount=bookIds.length;
-    return {total:direct+bookExcerpts+relationshipCount,publicImpact:visible.size,labels:[`${direct} direct excerpt${direct===1?'':'s'}`,`${relationshipCount} work relationship${relationshipCount===1?'':'s'}`,`${bookExcerpts} excerpt${bookExcerpts===1?'':'s'} through works`],blocksRecycle:direct+relationshipCount>0};
+    return {total:direct+bookExcerpts+relationshipCount,publicImpact:visible.size,labels:[`${direct} direct excerpt${direct===1?'':'s'}`,`${relationshipCount} book relationship${relationshipCount===1?'':'s'}`,`${bookExcerpts} excerpt${bookExcerpts===1?'':'s'} through books`],blocksRecycle:direct+relationshipCount>0};
   }
   if(collection==='books'){
     const [excerpts,editions,visible]=await Promise.all([

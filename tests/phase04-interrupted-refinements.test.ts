@@ -34,7 +34,7 @@ describe('Phase 04.3 interrupted refinement completion',()=>{
   it('keeps one Compose action per viewport and hides the floating action on every creation and editing form',()=>{
     expect(publicHeader.match(/href="\/admin\/excerpts\/new"/g)).toHaveLength(1);
     expect(excerptIndex).not.toContain('slot="header-action"');
-    expect(excerptIndex.match(/href="\/admin\/excerpts\/new"/g)?.length).toBe(2); // empty-archive and empty-drafts states only
+    expect(excerptIndex).not.toContain('/admin/excerpts/new');
     expect(adminLayout.match(/href="\/admin\/excerpts\/new"/g)).toHaveLength(1);
     const isFormRoute=(path:string)=>/\/(new|edit)\/?$/.test(path);
     for(const path of ['/admin/excerpts/new','/admin/excerpts/new/','/admin/excerpts/abc/edit','/admin/authors/new','/admin/books/abc/edit/'])expect(isFormRoute(path)).toBe(true);

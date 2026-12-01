@@ -1,14 +1,17 @@
 import { experimental_AstroContainer as AstroContainer } from 'astro/container';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import ExcerptEditor from '../src/components/admin/ExcerptEditor.astro';
+import DirectorySearch from '../src/components/DirectorySearch.astro';
 import SourceRecordForm from '../src/components/admin/SourceRecordForm.astro';
 import AdminLayout from '../src/layouts/AdminLayout.astro';
 import { emptyExcerptValues } from '../src/server/excerpt-records';
-import { openPage, startHarness, type Harness } from './support';
+import { mobile, openPage, startHarness, type Harness } from './support';
 
 const ADA = '1a1a1a1a-2b2b-4c3c-8d4d-5e5e5e5e5e5e';
 const BRONTE = '7b9e2c10-4d3f-4a6b-8c1e-2f5a6b7c8d9e';
 const CICERO = 'c3d4e5f6-a7b8-4c9d-8e0f-1a2b3c4d5e6f';
+const TIME = 'aaaaaaaa-1111-4222-8333-444444444444';
+const NATURE = 'bbbbbbbb-1111-4222-8333-444444444444';
 const authors = [{ id: ADA, label: 'Ada' }, { id: BRONTE, label: 'Brontë' }, { id: CICERO, label: 'Cicero' }];
 let harness: Harness;
 
@@ -19,8 +22,9 @@ beforeAll(async () => {
     request: new Request(`http://harness${path}`),
   });
   const book = await container.renderToString(SourceRecordForm, { props: { collection: 'books', csrf: 'x', values: { title: 'A book', author_ids: [ADA] }, options: { authors, books: [] } } });
-  const excerpt = await container.renderToString(ExcerptEditor, { props: { csrf: 'x', values: { ...emptyExcerptValues(), body: 'Body' }, options: { authors, books: [], editions: [], topics: [] } } });
-  harness = await startHarness({ '/admin/books/new': await inLayout('/admin/books/new', book), '/admin/excerpts/new': await inLayout('/admin/excerpts/new', excerpt) });
+  const excerpt = await container.renderToString(ExcerptEditor, { props: { csrf: 'x', values: { ...emptyExcerptValues(), body: 'Body' }, options: { authors, books: [], editions: [], topics: [{ id: TIME, label: 'Time' }, { id: NATURE, label: 'Nature' }] } } });
+  const search = await container.renderToString(DirectorySearch, { props: { label: 'Filter authors', value: '', placeholder: 'Author name' } });
+  harness = await startHarness({ '/search': await inLayout('/admin/authors', search), '/admin/books/new': await inLayout('/admin/books/new', book), '/admin/excerpts/new': await inLayout('/admin/excerpts/new', excerpt) });
 });
 afterAll(async () => { await harness?.close(); });
 
@@ -41,22 +45,19 @@ describe('book form', () => {
     const { page, errors, posts, submit, close } = await openPage(harness, '/admin/books/new');
     const names = () => page.locator('[data-author-list] [data-author-label]').allTextContents();
     const picker = page.locator('#book-authors [data-source-selector]');
+    const search = page.locator('#book-authors [data-selector-search]');
     const choose = async (query: string, name: string) => {
-      await picker.locator('summary').tap();
-      await picker.locator('[data-selector-search]').fill(query);
-      await picker.locator('[data-selector-search]').press('Enter');
+      await search.tap();
+      await search.fill(query);
       await picker.locator('[data-selector-option]', { hasText: name }).tap();
+      expect(await picker.getAttribute('open')).toBeNull();
       await page.locator('[data-author-add]').tap();
-      await picker.locator('summary').tap();
-      await picker.locator('[data-selector-search]').fill('');
-      await picker.locator('summary').tap();
     };
-    await picker.locator('summary').tap();
+    await search.tap();
     expect(await picker.locator('[data-selector-option]', { hasText: 'Ada' }).isVisible()).toBe(false);
-    await picker.locator('[data-selector-search]').fill('cic');
+    await search.fill('cic');
     expect(await picker.locator('[data-selector-option]', { hasText: 'Brontë' }).isVisible()).toBe(false);
-    await picker.locator('[data-selector-search]').fill('');
-    await picker.locator('summary').tap();
+    await search.press('Escape');
     await page.locator('[data-author-add]').tap();
     expect(await page.locator('[data-author-feedback]').textContent()).toContain('Select an author');
     await choose('cic', 'Cicero');
@@ -88,6 +89,36 @@ describe('book form', () => {
   }
 });
 
+describe('shared focus styling', () => {
+  for (const colorScheme of ['light', 'dark'] as const) {
+    it(`gives form controls one inset border without resizing them in ${colorScheme}`, async () => {
+      for (const [path, selectors] of [['/admin/excerpts/new', ['input[name="title"]', 'textarea[name="body"]', 'select[name="classification"]', '[data-source-picker="author"] [data-selector-search]']], ['/search', ['#directory-query']]] as const) {
+        const { page, close } = await openPage(harness, path, { ...mobile, colorScheme });
+        for (const selector of selectors) {
+          const control = page.locator(selector);
+          // Document-relative geometry, unaffected by focus scrolling an off-screen control into view.
+          const geometry = () => control.evaluate((element) => { const box = element.getBoundingClientRect(); return [box.x, box.y + window.scrollY, box.width, box.height]; });
+          const before = await geometry();
+          await page.keyboard.press('Shift');
+          await control.focus();
+          expect(await control.evaluate((element) => { const style = getComputedStyle(element); return [style.outlineStyle, style.outlineWidth, style.outlineOffset]; }), selector).toEqual(['solid', '2px', '-2px']);
+          expect(await geometry()).toEqual(before);
+        }
+        await close();
+      }
+    });
+  }
+
+  it('keeps the offset ring on buttons and links', async () => {
+    const { page, close } = await openPage(harness, '/admin/excerpts/new', { viewport: { width: 1280, height: 900 } });
+    for (let index = 0; index < 2; index += 1) {
+      await page.keyboard.press('Tab');
+      expect(await page.evaluate('[getComputedStyle(document.activeElement).outlineWidth, getComputedStyle(document.activeElement).outlineOffset]')).toEqual(['3px', '3px']);
+    }
+    await close();
+  });
+});
+
 describe('excerpt editor', () => {
   it('defaults classification to Not specified and sends the chosen value', async () => {
     const { page, errors, posts, submit, close } = await openPage(harness, '/admin/excerpts/new');
@@ -105,9 +136,8 @@ describe('excerpt editor', () => {
     const { page, errors, posts, submit, close } = await openPage(harness, '/admin/excerpts/new');
     const create = page.locator('[data-inline-create="author"]');
     const picker = page.locator('[data-source-picker="author"]');
-    await picker.locator('summary').tap();
     await picker.locator('[data-selector-search]').fill('Zed');
-    await create.locator(':scope > summary').tap();
+    await picker.locator('[data-selector-create]').tap();
     await create.locator('input[name="inline_author_name"]').fill('Zed');
     await submit(() => create.locator('button[value="add_author"]').tap());
     expect(posts[0]?.get('action')).toBe('add_author');
@@ -115,12 +145,181 @@ describe('excerpt editor', () => {
     await close();
   });
 
-  it('updates the selector summary from the shared component script', async () => {
-    const { page, close } = await openPage(harness, '/admin/excerpts/new');
+  it('is one collapsed control per source and keeps only one panel open', async () => {
+    const { page, errors, close } = await openPage(harness, '/admin/excerpts/new');
+    const picker = (kind: string) => page.locator(`[data-source-picker="${kind}"]`);
+    const isOpen = async (kind: string) => (await picker(kind).locator('details').getAttribute('open')) !== null;
+    const search = (kind: string) => picker(kind).locator('[data-selector-search]');
+    for (const kind of ['author', 'book', 'edition', 'topic']) {
+      expect(await isOpen(kind)).toBe(false);
+      expect(await picker(kind).locator('summary').isVisible()).toBe(false);
+      expect(await picker(kind).locator('input[type="search"]:visible').count()).toBe(1);
+    }
+    expect(await search('book').getAttribute('aria-label')).toBe('Search book');
+    await search('author').tap();
+    expect(await picker('author').getByText('Clear selection').isVisible()).toBe(false);
+    await search('topic').tap();
+    expect([await isOpen('author'), await isOpen('topic')]).toEqual([false, true]);
+    await page.locator('.excerpt-body-field').tap();
+    expect(await isOpen('topic')).toBe(false);
+    await search('author').tap();
+    await search('author').press('Escape');
+    expect(await isOpen('author')).toBe(false);
+    expect(errors).toEqual([]);
+    await close();
+  });
+
+  it('selects, shows and clears a single record by touch', async () => {
+    const { page, errors, posts, submit, close } = await openPage(harness, '/admin/excerpts/new');
     const picker = page.locator('[data-source-picker="author"]');
+    const search = picker.locator('[data-selector-search]');
+    const clear = picker.locator('[data-selector-clear]');
+    expect(await clear.isVisible()).toBe(false);
+    await search.tap();
+    expect((await picker.locator('input[type="radio"]').nth(1).boundingBox())?.width).toBeLessThanOrEqual(1);
+    await picker.locator('[data-selector-option]', { hasText: 'Cicero' }).tap();
+    expect(await search.inputValue()).toBe('Cicero');
+    expect(await picker.locator('details').getAttribute('open')).toBeNull();
+    await clear.tap();
+    expect(await search.inputValue()).toBe('');
+    expect(await clear.isVisible()).toBe(false);
+    await submit(() => page.locator('.excerpt-editor__toolbar button[value="save"]').tap());
+    expect(posts[0]?.get('author_id')).toBe('');
+    expect(errors).toEqual([]);
+    await close();
+  });
+
+  it('supports keyboard selection without selecting while arrowing, and multi-selects topics', async () => {
+    const { page, errors, posts, submit, close } = await openPage(harness, '/admin/excerpts/new', { viewport: { width: 1280, height: 900 } });
+    const author = page.locator('[data-source-picker="author"]');
+    const search = author.locator('[data-selector-search]');
+    await search.focus();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    expect(await author.locator('input:checked').getAttribute('value')).toBe('');
+    await page.keyboard.press('Enter');
+    expect(await search.inputValue()).toBe('Brontë');
+    expect(await author.locator('details').getAttribute('open')).toBeNull();
+    const topics = page.locator('[data-source-picker="topic"]');
+    await topics.locator('[data-selector-search]').click();
+    await topics.locator('[data-selector-option]', { hasText: 'Time' }).click();
+    await topics.locator('[data-selector-option]', { hasText: 'Nature' }).click();
+    expect(await topics.locator('details').getAttribute('open')).not.toBeNull();
+    await page.keyboard.press('Escape');
+    await topics.locator('[data-remove-source]').first().click();
+    expect(posts).toEqual([]);
+    await submit(() => page.locator('.excerpt-editor__toolbar button[value="save"]').click());
+    expect(posts[0]?.get('author_id')).toBe(BRONTE);
+    expect(posts[0]?.getAll('topic_ids')).toEqual([NATURE]);
+    expect(errors).toEqual([]);
+    await close();
+  });
+
+  it('opens as an overlay without moving fields, the page or focus', async () => {
+    const { page, errors, close } = await openPage(harness, '/admin/excerpts/new');
+    const picker = page.locator('[data-source-picker="author"]');
+    const search = picker.locator('[data-selector-search]');
+    const state = async () => ({ next: (await page.locator('[data-source-picker="book"]').boundingBox())?.y, scroll: await page.evaluate('scrollY') });
+    await search.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+    expect(await picker.locator('.source-control__chevron').isVisible()).toBe(true);
+    const before = await state();
+    await search.tap();
+    expect(await state()).toEqual(before);
+    await picker.locator('[data-selector-option]', { hasText: 'Cicero' }).tap();
+    expect(await page.evaluate('document.activeElement.tagName')).toBe('BODY');
+    expect(await state()).toEqual(before);
+    await picker.locator('[data-selector-clear]').tap();
+    expect(await state()).toEqual(before);
+    expect(errors).toEqual([]);
+    await close();
+  });
+
+  for (const kind of ['author', 'book', 'edition', 'topic']) {
+    it(`separates typing from browsing on the ${kind} selector`, async () => {
+      const { page, errors, posts, close } = await openPage(harness, '/admin/excerpts/new');
+      const picker = page.locator(`[data-source-picker="${kind}"]`);
+      const search = picker.locator('[data-selector-search]');
+      const toggle = picker.locator('[data-selector-toggle]');
+      const isOpen = async () => (await picker.locator('details').getAttribute('open')) !== null;
+      const focused = () => search.evaluate((element) => element === document.activeElement);
+      expect(await search.getAttribute('placeholder')).toBe(`Search ${kind === 'topic' ? 'topics' : kind}`);
+      const target = await toggle.boundingBox();
+      expect([target?.width, (target?.height ?? 0) >= 44]).toEqual([44, true]);
+      await toggle.tap();
+      expect([await isOpen(), await focused(), await toggle.getAttribute('aria-expanded')]).toEqual([true, false, 'true']);
+      await toggle.tap();
+      expect([await isOpen(), await focused()]).toEqual([false, false]);
+      await search.tap();
+      expect([await isOpen(), await focused(), await search.getAttribute('inputmode')]).toEqual([true, true, null]);
+      expect(await search.getAttribute('placeholder')).not.toContain('Tap again');
+      await search.tap();
+      expect([await isOpen(), await focused()]).toEqual([true, true]);
+      await toggle.tap();
+      expect([await isOpen(), await focused()]).toEqual([false, false]);
+      await toggle.tap();
+      await page.locator('.excerpt-body-meta').evaluate((element) => (element as HTMLElement).click());
+      expect(await isOpen()).toBe(false);
+      await toggle.focus();
+      await page.keyboard.press('Enter');
+      expect(await isOpen()).toBe(true);
+      await page.keyboard.press('Escape');
+      expect(await isOpen()).toBe(false);
+      expect(posts).toEqual([]);
+      expect(errors).toEqual([]);
+      await close();
+    });
+  }
+
+  it('clears a selection without opening the panel or focusing the input', async () => {
+    const { page, errors, close } = await openPage(harness, '/admin/excerpts/new');
+    const picker = page.locator('[data-source-picker="author"]');
+    await picker.locator('[data-selector-toggle]').tap();
+    await picker.locator('[data-selector-option]', { hasText: 'Cicero' }).tap();
+    await picker.locator('[data-selector-clear]').tap();
+    expect(await picker.locator('details').getAttribute('open')).toBeNull();
+    expect(await picker.locator('input[type="search"]').evaluate((element) => element === document.activeElement)).toBe(false);
+    expect(await picker.locator('[data-selector-search]').inputValue()).toBe('');
+    expect(errors).toEqual([]);
+    await close();
+  });
+
+  for (const [edge, block, height] of [['bottom', 'end', 740], ['top', 'start', 740], ['keyboard-sized viewport', 'end', 340]] as const) {
+    it(`keeps the results inside the viewport at the ${edge}`, async () => {
+      const { page, close } = await openPage(harness, '/admin/excerpts/new', { ...mobile, viewport: { width: 360, height } });
+      const picker = page.locator('[data-source-picker="author"]');
+      const search = picker.locator('[data-selector-search]');
+      await search.evaluate((element, position) => { element.scrollIntoView({ block: position }); if (position === 'start') window.scrollBy(0, -80); }, block);
+      await search.tap();
+      const panel = await picker.locator('.source-selector__panel').boundingBox();
+      const control = await search.boundingBox();
+      if (!panel || !control) throw new Error('missing geometry');
+      expect(panel.y).toBeGreaterThanOrEqual(0);
+      expect(panel.y + panel.height).toBeLessThanOrEqual(height);
+      expect(panel.height).toBeLessThanOrEqual(240);
+      expect(panel.y < control.y).toBe(block === 'end');
+      await close();
+    });
+  }
+
+  it('fades only when motion is allowed', async () => {
+    for (const [reducedMotion, expected] of [['no-preference', '0.14s'], ['reduce', '0s']] as const) {
+      const { page, close } = await openPage(harness, '/admin/excerpts/new', { ...mobile, reducedMotion });
+      const picker = page.locator('[data-source-picker="author"]');
+      await picker.locator('[data-selector-search]').tap();
+      expect(await picker.locator('.source-selector__panel').evaluate((element) => getComputedStyle(element).animationDuration)).toBe(expected);
+      await close();
+    }
+  });
+
+  it('keeps native selection usable without JavaScript', async () => {
+    const { page, posts, submit, close } = await openPage(harness, '/admin/excerpts/new', { ...mobile, javaScriptEnabled: false });
+    const picker = page.locator('[data-source-picker="author"]');
+    expect(await picker.locator('[data-selector-search]').isVisible()).toBe(false);
     await picker.locator('summary').tap();
     await picker.locator('[data-selector-option]', { hasText: 'Cicero' }).tap();
-    expect(await picker.locator('[data-selector-summary]').textContent()).toBe('Cicero');
+    await submit(() => page.locator('.excerpt-editor__toolbar button[value="save"]').tap());
+    expect(posts[0]?.get('author_id')).toBe(CICERO);
     await close();
   });
 });

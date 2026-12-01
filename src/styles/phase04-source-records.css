@@ -17,6 +17,5 @@
 .admin-form-section--compact{gap:12px}.admin-form-section--compact .admin-section-heading{padding-block:10px 0}
 .admin-additional{border-block:1px solid var(--rules)}.admin-additional>summary{display:flex;min-height:44px;align-items:center;color:var(--action);font:600 .72rem/1.3 var(--sans);cursor:pointer}.admin-additional>div{display:grid;gap:12px;padding-bottom:12px}
 .admin-record-form .admin-add-related{grid-template-columns:minmax(0,1fr);align-items:end}
-.admin-record-form .source-selector__options label{display:flex;gap:9px}.admin-record-form .source-selector__options label[data-taken],.admin-record-form .source-selector__options label[hidden]{display:none}.admin-record-form .source-selector__options input{width:18px;min-height:18px;padding:0}.admin-record-form .source-selector__options label span,.admin-record-form .source-selector>summary span{color:var(--ink);font-size:.8rem;font-weight:400}.admin-record-form .source-selector__search input{padding-left:34px}
 .admin-record-form .inline-source-create>summary{color:var(--action)}
 @media(min-width:560px){.admin-record-form .admin-add-related{grid-template-columns:minmax(0,1fr) auto}}

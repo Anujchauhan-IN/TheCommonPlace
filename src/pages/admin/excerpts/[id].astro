@@ -27,7 +27,7 @@ const visibility=record?.deleted_at?'Recycled excerpts are excluded from public 
 const fields=record?[
   {label:'Title',value:record.title},{label:'Excerpt',value:record.body,multiline:true},{label:'Classification',value:classificationLabel(record.classification)},{label:'Source title',value:record.source_title},{label:'Source date',value:record.source_date_label},{label:'Chapter or section',value:record.chapter},{label:'Page reference',value:record.page_reference},{label:'Source URL',value:record.source_url},{label:'Editorial context',value:record.context,multiline:true},{label:'Slug',value:record.slug},{label:'SEO title',value:record.seo_title},{label:'SEO description',value:record.seo_description},
 ]:[];
-const associations=[author&&`Author: ${author}`,book&&`Work: ${book}`,edition&&`Edition: ${edition}`,...topics.map((topic)=>`Topic: ${topic}`)].filter((item):item is string=>Boolean(item));
+const associations=[author&&`Author: ${author}`,book&&`Book: ${book}`,edition&&`Edition: ${edition}`,...topics.map((topic)=>`Topic: ${topic}`)].filter((item):item is string=>Boolean(item));
 const canEdit=Boolean(record&&!record.deleted_at&&!['published','scheduled'].includes(record.status));
 ---
 

@@ -147,6 +147,12 @@ button {
   outline-offset: 3px;
 }
 
+/* Form controls: one inset focus border drawn over the existing border, so dimensions never change. */
+:where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="button"], [type="submit"], [type="reset"]), textarea, select, .source-selector > summary):focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
 ::selection {
   background: var(--action);
   color: var(--canvas);

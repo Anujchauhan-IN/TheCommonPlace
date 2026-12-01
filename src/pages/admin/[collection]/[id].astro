@@ -48,7 +48,7 @@ const fields=collection==='authors' ? [
 ] : collection==='books' ? [
   {label:'Title',value:value('title')},{label:'Authors',value:authorNames.join(', ')},{label:'Original title',value:value('original_title')},{label:'Legacy record type',value:record&&'work_type' in record&&record.work_type!=='book'?record.work_type:null},{label:'Publication year',value:value('publication_year')},{label:'Date',value:value('date_label')},{label:'Description',value:value('description'),multiline:true},{label:'Slug',value:value('slug')},
 ] : collection==='editions' ? [
-  {label:'Work',value:workName},{label:'Edition title',value:value('title')},{label:'Translator',value:value('translator')},{label:'Publisher',value:value('publisher')},{label:'Publication year',value:value('publication_year')},{label:'Date',value:value('date_label')},{label:'Source URL',value:value('source_url')},
+  {label:'Book',value:workName},{label:'Edition title',value:value('title')},{label:'Translator',value:value('translator')},{label:'Publisher',value:value('publisher')},{label:'Publication year',value:value('publication_year')},{label:'Date',value:value('date_label')},{label:'Source URL',value:value('source_url')},
 ] : [
   {label:'Name',value:value('name')},{label:'Description',value:value('description'),multiline:true},{label:'Slug',value:value('slug')},
 ];

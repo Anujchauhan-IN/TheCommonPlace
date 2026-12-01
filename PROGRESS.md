@@ -306,6 +306,30 @@ Operator Android browser verification found five remaining defects. All are corr
 - Remote verification: migration `20261201040310` is applied and `.verification/phase04_3b-ready.sql` executed successfully (operator-confirmed, 1 December 2026).
 - Pending: verify the forms on the Android device.
 
+## Phase 04.3 Android selector and empty-state corrections (1 December 2026)
+- Administration directory empty states no longer repeat a creation action: source directories rely on the heading action, and the excerpt directory on the header or floating Compose action. Clear search and view-all links remain.
+- The shared source selector is now one collapsed combobox control: one panel open at a time; closes on outside tap, Escape, Tab away and single selection; compact result rows with hidden native inputs; a clear button replaces the listed empty record; arrow keys move without selecting and Enter or Space selects. Without JavaScript the native disclosure, inputs and a Clear selection row remain usable.
+- Administration "work" labels and messages, including "Book or work", now say "Book". Public page wording and database or internal names are unchanged.
+- No migration, remote change, CSP change or Phase 04.4 work.
+- Verification: `check` (0 diagnostics), `lint`, `npm test` (95 tests), 10 browser-harness tests (including the build) and `git diff --check` passed. Android device re-verification is pending.
+
+## Phase 04.3 source selector polish (1 December 2026)
+- Single 2px focus ring using the existing focus colour; chevron on selectors.
+- Results are an anchored overlay (240px maximum, internal scrolling) that flips above the control when the visible viewport, including keyboard and header, is too small.
+- Selecting, clearing and removing no longer move focus, scroll the page or shift fields (topic chips still add their own height). The second-tap keyboard behaviour recorded here was later replaced by the chevron button correction.
+- Because the overlay covers the inline-create link, an "Add new" action appears in the panel while searching in the excerpt editor.
+- 140ms opening fade, disabled for reduced motion. Without JavaScript the native in-flow fallback remains.
+- Verification: `check` (0 diagnostics), `lint`, `npm test` (95 tests) and 15 browser-harness tests passed. Keyboard behaviour was emulated; on-device Android verification is pending.
+
+## Phase 04.3 shared form focus styling (1 December 2026)
+- One shared rule in `global.css` gives inputs, textareas, native selects, search fields and the selector disclosure a 2px inset border in the theme focus colour, with no layout change. Buttons, links, checkboxes and radios keep the offset ring.
+- Verification: `check` (0 diagnostics), `lint`, 18 browser-harness tests (including both themes) and `git diff --check` passed. Android verification is pending.
+
+## Phase 04.3 selector chevron correction (1 December 2026)
+- The chevron is a separate 44px button that opens or closes the results without focusing the text input. Tapping the text input opens results and enables typing immediately; the second-tap behaviour and its placeholder were removed.
+- Placeholders are "Search author", "Search book", "Search edition" and "Search topics". Clearing neither opens the panel nor focuses the input.
+- Verification: `check` (0 diagnostics), `lint`, `npm test` (95 tests), 23 browser-harness tests and `git diff --check` passed. The on-screen keyboard is inferred from focus in emulation; Android verification is pending.
+
 ## Phase 04.3 pending manual database and UI verification
 1. Migration `20261130040300` is operator-confirmed as applied; do not reapply it.
 2. Completed: the Phase 04.2, 04.3 and 04.3b rollback scripts executed successfully on the authoritative project (operator-confirmed, 1 December 2026).
