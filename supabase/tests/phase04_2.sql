@@ -4,7 +4,7 @@
 -- Every fixture is uniquely named and the final ROLLBACK is mandatory.
 begin;
 
-select set_config('phase04.admin_id','0260ad49-e7a5-423a-98dc-1fb55418a9c1',true);
+select set_config('phase04.admin_id','REPLACE_WITH_EXISTING_ADMIN_USER_UUID',true);
 select set_config('phase04.session_id',gen_random_uuid()::text,true);
 select set_config('phase04.non_admin_id',gen_random_uuid()::text,true);
 select set_config('phase04.suffix',replace(gen_random_uuid()::text,'-',''),true);

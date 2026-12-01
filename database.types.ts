@@ -46,6 +46,7 @@ export type Database = {
           hashed_key: string
           window_start: string
         }
+        ComputedFields: never
         Insert: {
           action: string
           count: number
@@ -68,8 +69,9 @@ export type Database = {
           entity_id: string | null
           entity_type: string | null
           id: string
-          metadata: Json
+          metadata: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           action: string
           actor_id: string
@@ -77,7 +79,7 @@ export type Database = {
           entity_id?: string | null
           entity_type?: string | null
           id?: string
-          metadata?: Json
+          metadata?: NonNullable<Json>
         }
         Update: {
           action?: string
@@ -86,7 +88,7 @@ export type Database = {
           entity_id?: string | null
           entity_type?: string | null
           id?: string
-          metadata?: Json
+          metadata?: NonNullable<Json>
         }
         Relationships: []
       }
@@ -99,6 +101,7 @@ export type Database = {
           started_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           expires_at: string
           last_seen_at?: string
@@ -124,6 +127,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           enabled?: boolean
@@ -152,6 +156,7 @@ export type Database = {
           slug: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           biography?: string | null
           birth_year?: number | null
@@ -186,6 +191,7 @@ export type Database = {
           book_id: string
           position: number
         }
+        ComputedFields: never
         Insert: {
           author_id: string
           book_id: string
@@ -228,6 +234,7 @@ export type Database = {
           updated_at: string
           work_type: Database["public"]["Enums"]["work_type"]
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           date_label?: string | null
@@ -270,6 +277,7 @@ export type Database = {
           state: Database["public"]["Enums"]["report_state"]
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           excerpt_id?: string | null
@@ -310,8 +318,9 @@ export type Database = {
           entity_type: string
           id: string
           revision: number
-          snapshot: Json
+          snapshot: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           actor_id: string
           created_at?: string
@@ -319,7 +328,7 @@ export type Database = {
           entity_type: string
           id?: string
           revision: number
-          snapshot: Json
+          snapshot: NonNullable<Json>
         }
         Update: {
           actor_id?: string
@@ -328,7 +337,7 @@ export type Database = {
           entity_type?: string
           id?: string
           revision?: number
-          snapshot?: Json
+          snapshot?: NonNullable<Json>
         }
         Relationships: []
       }
@@ -347,6 +356,7 @@ export type Database = {
           translator: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           book_id: string
           created_at?: string
@@ -390,6 +400,7 @@ export type Database = {
           excerpt_id: string
           topic_id: string
         }
+        ComputedFields: never
         Insert: {
           excerpt_id: string
           topic_id: string
@@ -420,21 +431,22 @@ export type Database = {
           base_revision: number
           draft_revision: number
           excerpt_id: string
-          snapshot: Json
+          snapshot: NonNullable<Json>
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           base_revision: number
           draft_revision?: number
           excerpt_id: string
-          snapshot: Json
+          snapshot: NonNullable<Json>
           updated_at?: string
         }
         Update: {
           base_revision?: number
           draft_revision?: number
           excerpt_id?: string
-          snapshot?: Json
+          snapshot?: NonNullable<Json>
           updated_at?: string
         }
         Relationships: [
@@ -454,6 +466,9 @@ export type Database = {
           body_hash: string | null
           book_id: string | null
           chapter: string | null
+          classification:
+            | Database["public"]["Enums"]["excerpt_classification"]
+            | null
           context: string | null
           created_at: string
           deleted_at: string | null
@@ -466,17 +481,23 @@ export type Database = {
           seo_description: string | null
           seo_title: string | null
           slug: string
+          source_date_label: string | null
+          source_title: string | null
           source_url: string | null
           status: Database["public"]["Enums"]["publication_status"]
           title: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           author_id?: string | null
           body: string
-          body_hash?: string | null
+          body_hash?: never
           book_id?: string | null
           chapter?: string | null
+          classification?:
+            | Database["public"]["Enums"]["excerpt_classification"]
+            | null
           context?: string | null
           created_at?: string
           deleted_at?: string | null
@@ -489,6 +510,8 @@ export type Database = {
           seo_description?: string | null
           seo_title?: string | null
           slug: string
+          source_date_label?: string | null
+          source_title?: string | null
           source_url?: string | null
           status?: Database["public"]["Enums"]["publication_status"]
           title?: string | null
@@ -497,9 +520,12 @@ export type Database = {
         Update: {
           author_id?: string | null
           body?: string
-          body_hash?: string | null
+          body_hash?: never
           book_id?: string | null
           chapter?: string | null
+          classification?:
+            | Database["public"]["Enums"]["excerpt_classification"]
+            | null
           context?: string | null
           created_at?: string
           deleted_at?: string | null
@@ -512,6 +538,8 @@ export type Database = {
           seo_description?: string | null
           seo_title?: string | null
           slug?: string
+          source_date_label?: string | null
+          source_title?: string | null
           source_url?: string | null
           status?: Database["public"]["Enums"]["publication_status"]
           title?: string | null
@@ -556,6 +584,7 @@ export type Database = {
           section_key: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           enabled?: boolean
@@ -595,6 +624,7 @@ export type Database = {
           section_id: string
           topic_id: string | null
         }
+        ComputedFields: never
         Insert: {
           author_id?: string | null
           book_id?: string | null
@@ -660,6 +690,7 @@ export type Database = {
           revision: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           enabled?: boolean
@@ -694,6 +725,7 @@ export type Database = {
           title: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           body: string
           created_at?: string
@@ -725,6 +757,7 @@ export type Database = {
           new_path: string
           old_path: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -741,7 +774,7 @@ export type Database = {
       }
       site_settings: {
         Row: {
-          appearance: Json
+          appearance: NonNullable<Json>
           brand: string
           contact_email: string | null
           created_at: string
@@ -756,8 +789,9 @@ export type Database = {
           suggestions_enabled: boolean
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
-          appearance?: Json
+          appearance?: NonNullable<Json>
           brand: string
           contact_email?: string | null
           created_at?: string
@@ -773,7 +807,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
-          appearance?: Json
+          appearance?: NonNullable<Json>
           brand?: string
           contact_email?: string | null
           created_at?: string
@@ -804,6 +838,7 @@ export type Database = {
           updated_at: string
           work_title: string | null
         }
+        ComputedFields: never
         Insert: {
           author_name?: string | null
           body: string
@@ -851,6 +886,7 @@ export type Database = {
           slug: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           deleted_at?: string | null
@@ -878,6 +914,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      admin_count_excerpt_duplicates: {
+        Args: { p_body: string; p_exclude_id?: string }
+        Returns: number
+      }
       admin_save_author: {
         Args: {
           p_biography: string
@@ -976,6 +1016,115 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      admin_save_excerpt: {
+        Args: {
+          p_author_id: string
+          p_body: string
+          p_book_id: string
+          p_chapter: string
+          p_context: string
+          p_edition_id: string
+          p_expected_revision: number
+          p_id: string
+          p_page_reference: string
+          p_seo_description: string
+          p_seo_title: string
+          p_slug: string
+          p_source_url: string
+          p_title: string
+          p_topic_ids: string[]
+        }
+        Returns: {
+          author_id: string | null
+          body: string
+          body_hash: string | null
+          book_id: string | null
+          chapter: string | null
+          classification:
+            | Database["public"]["Enums"]["excerpt_classification"]
+            | null
+          context: string | null
+          created_at: string
+          deleted_at: string | null
+          edition_id: string | null
+          first_published_at: string | null
+          id: string
+          page_reference: string | null
+          publish_at: string | null
+          revision: number
+          seo_description: string | null
+          seo_title: string | null
+          slug: string
+          source_date_label: string | null
+          source_title: string | null
+          source_url: string | null
+          status: Database["public"]["Enums"]["publication_status"]
+          title: string | null
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "excerpts"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      admin_save_excerpt_v2: {
+        Args: {
+          p_author_id: string
+          p_body: string
+          p_book_id: string
+          p_chapter: string
+          p_classification: Database["public"]["Enums"]["excerpt_classification"]
+          p_context: string
+          p_edition_id: string
+          p_expected_revision: number
+          p_id: string
+          p_page_reference: string
+          p_seo_description: string
+          p_seo_title: string
+          p_slug: string
+          p_source_date_label: string
+          p_source_title: string
+          p_source_url: string
+          p_title: string
+          p_topic_ids: string[]
+        }
+        Returns: {
+          author_id: string | null
+          body: string
+          body_hash: string | null
+          book_id: string | null
+          chapter: string | null
+          classification:
+            | Database["public"]["Enums"]["excerpt_classification"]
+            | null
+          context: string | null
+          created_at: string
+          deleted_at: string | null
+          edition_id: string | null
+          first_published_at: string | null
+          id: string
+          page_reference: string | null
+          publish_at: string | null
+          revision: number
+          seo_description: string | null
+          seo_title: string | null
+          slug: string
+          source_date_label: string | null
+          source_title: string | null
+          source_url: string | null
+          status: Database["public"]["Enums"]["publication_status"]
+          title: string | null
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "excerpts"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       admin_save_topic: {
         Args: {
           p_description: string
@@ -1010,11 +1159,29 @@ export type Database = {
         }
         Returns: Json
       }
-      establish_admin_session: { Args: never; Returns: string }
-      revoke_admin_session: { Args: never; Returns: undefined }
-      touch_admin_session: { Args: never; Returns: boolean }
+      establish_admin_session: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      revoke_admin_session: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      touch_admin_session: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
     }
     Enums: {
+      excerpt_classification:
+        | "quotation"
+        | "passage"
+        | "essay"
+        | "letter"
+        | "speech"
+        | "poem"
+        | "article"
+        | "other"
       homepage_mode: "manual" | "latest" | "automatic"
       layout_variant: "standard" | "stacked"
       moderation_state: "pending" | "accepted" | "rejected"
@@ -1160,6 +1327,16 @@ export const Constants = {
   },
   public: {
     Enums: {
+      excerpt_classification: [
+        "quotation",
+        "passage",
+        "essay",
+        "letter",
+        "speech",
+        "poem",
+        "article",
+        "other",
+      ],
       homepage_mode: ["manual", "latest", "automatic"],
       layout_variant: ["standard", "stacked"],
       moderation_state: ["pending", "accepted", "rejected"],

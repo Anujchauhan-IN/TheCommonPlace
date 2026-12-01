@@ -1,0 +1,115 @@
+---
+import { classificationLabel, excerptClassifications, type ExcerptOptions, type ExcerptValues } from '../../server/excerpt-records';
+import Icon from '../Icon.astro';
+import InlineAuthorFields from './InlineAuthorFields.astro';
+import SearchableSourceSelector from './SearchableSourceSelector.astro';
+
+interface Props {
+  values: ExcerptValues;
+  options: ExcerptOptions;
+  csrf: string;
+  id?: string | null;
+  revision?: number | null;
+  message?: string | null;
+  fieldErrors?: Record<string, string[]>;
+  duplicateCount?: number;
+  inlineMessage?: string | null;
+  inlineKind?: 'author' | 'book' | 'edition' | 'topic' | null;
+}
+const { values, options, csrf, id = null, revision = null, message = null, fieldErrors = {}, duplicateCount = 0, inlineMessage = null, inlineKind = null } = Astro.props;
+const value = (name: string) => typeof values[name] === 'string' ? values[name] : '';
+const selectedTopics = Array.isArray(values.topic_ids) ? values.topic_ids : [];
+const error = (name: string) => fieldErrors[name]?.[0];
+---
+
+<form method="post" class="excerpt-editor" data-excerpt-editor>
+  <input type="hidden" name="csrf" value={csrf} />
+  {id && <input type="hidden" name="revision" value={revision ?? ''} />}
+  <div class="excerpt-editor__toolbar">
+    <a class="excerpt-editor__drafts-link" href="/admin/excerpts?status=draft"><Icon name="bookmark" size={17}/>Drafts</a>
+    <div><button type="button" class="admin-secondary-button" data-writing-mode aria-pressed="false"><Icon name="pen" size={18}/><span>Writing mode</span></button><button type="submit" class="admin-primary-action" name="action" value="save">Save draft</button></div>
+  </div>
+  {message && <p class="admin-inline-notice" role="alert">{message}</p>}
+  {duplicateCount > 0 && <div class="admin-warning" role="status"><strong>Possible duplicate</strong><p>{duplicateCount} normalized excerpt {duplicateCount === 1 ? 'matches' : 'match'} this body. You may still save a legitimate variant.</p></div>}
+
+  <div class="excerpt-editor__layout">
+    <div class="excerpt-editor__writing">
+      <label class="excerpt-title-field"><span>Title <small>Optional</small></span><input name="title" maxlength="200" value={value('title')} autocomplete="off" data-title /></label>
+      {error('title') && <p class="admin-field-error">{error('title')}</p>}
+      <label class="excerpt-body-field"><span>Excerpt body</span><textarea name="body" required maxlength="100000" rows="12" spellcheck="true" data-body>{value('body')}</textarea></label>
+      <div class="excerpt-body-meta"><span data-character-count>{Array.from(value('body')).length.toLocaleString()} / 100,000 characters</span><span>Paragraphs and line breaks are preserved.</span></div>
+      {error('body') && <p class="admin-field-error">{error('body')}</p>}
+    </div>
+
+    <aside class="excerpt-editor__metadata" aria-label="Excerpt metadata">
+      <label><span>Classification <small>Optional</small></span><select name="classification"><option value="">Not specified</option>{excerptClassifications.map((item)=><option value={item} selected={value('classification')===item}>{classificationLabel(item)}</option>)}</select></label>
+      {error('classification') && <p class="admin-field-error">{error('classification')}</p>}
+      <section class="excerpt-source-section">
+        <h2>Sources</h2>
+        <SearchableSourceSelector kind="author" label="Author" name="author_id" options={options.authors} selected={value('author_id')} emptyLabel="No author selected" />
+        <details class="inline-source-create" data-inline-create="author" open={inlineKind==='author'}><summary>Add author</summary><div class="inline-source-create__fields">{inlineKind==='author'&&inlineMessage&&<p class="inline-source-message" role="alert">{inlineMessage}</p>}<InlineAuthorFields /><div class="inline-source-actions"><button type="submit" name="action" value="add_author">Save and select</button><button type="button" data-cancel-inline>Cancel</button></div></div></details>
+        <SearchableSourceSelector kind="book" label="Book or work" name="book_id" options={options.books} selected={value('book_id')} emptyLabel="No work selected" />
+        <details class="inline-source-create" data-inline-create="book" open={inlineKind==='book'}><summary>Add book</summary><div class="inline-source-create__fields">{inlineKind==='book'&&inlineMessage&&<p class="inline-source-message" role="alert">{inlineMessage}</p>}<label>Title<input name="inline_book_title" maxlength="200" /></label><label>Author<select name="inline_book_author_ids"><option value="">No author</option>{options.authors.map((item)=><option value={item.id}>{item.label}</option>)}</select></label><details><summary>Optional details</summary><label>Description<textarea name="inline_book_description" maxlength="20000" rows="3"></textarea></label></details><div class="inline-source-actions"><button type="submit" name="action" value="add_book">Save and select</button><button type="button" data-cancel-inline>Cancel</button></div></div></details>
+        <SearchableSourceSelector kind="edition" label="Edition" name="edition_id" options={options.editions} selected={value('edition_id')} emptyLabel="No edition selected" />
+        <p class="source-compatibility" data-edition-message hidden>The selected edition belongs to another work. Choose a compatible work or edition before saving.</p>
+        <details class="inline-source-create" data-inline-create="edition" open={inlineKind==='edition'}><summary>Add edition</summary><div class="inline-source-create__fields">{inlineKind==='edition'&&inlineMessage&&<p class="inline-source-message" role="alert">{inlineMessage}</p>}<label>Book<select name="inline_edition_book_id" data-inline-edition-book><option value="">Select a work</option>{options.books.map((item)=><option value={item.id}>{item.label}</option>)}</select></label><label>Edition title<input name="inline_edition_title" maxlength="200" /></label><details><summary>Optional details</summary><label>Translator<input name="inline_edition_translator" maxlength="200" /></label><label>Publisher<input name="inline_edition_publisher" maxlength="200" /></label><label>Source URL<input name="inline_edition_source_url" type="url" maxlength="2048" /></label></details><div class="inline-source-actions"><button type="submit" name="action" value="add_edition">Save and select</button><button type="button" data-cancel-inline>Cancel</button></div></div></details>
+        <SearchableSourceSelector kind="topic" label="Topics" name="topic_ids" options={options.topics} selected={selectedTopics} multiple />
+        <details class="inline-source-create" data-inline-create="topic" open={inlineKind==='topic'}><summary>Add topic</summary><div class="inline-source-create__fields">{inlineKind==='topic'&&inlineMessage&&<p class="inline-source-message" role="alert">{inlineMessage}</p>}<label>Name<input name="inline_topic_name" maxlength="200" /></label><details><summary>Optional details</summary><label>Description<textarea name="inline_topic_description" maxlength="2000" rows="3"></textarea></label></details><div class="inline-source-actions"><button type="submit" name="action" value="add_topic">Save and select</button><button type="button" data-cancel-inline>Cancel</button></div></div></details>
+      </section>
+
+      <details class="excerpt-metadata-group" open={Boolean(error('source_title')||error('source_date_label'))}><summary>Reference and context</summary><div>
+        <label><span>Source title <small>For a speech, letter or article without a book</small></span><input name="source_title" maxlength="300" value={value('source_title')} /></label>
+        {error('source_title') && <p class="admin-field-error">{error('source_title')}</p>}
+        <label><span>Source date</span><input name="source_date_label" maxlength="200" value={value('source_date_label')} /></label>
+        {error('source_date_label') && <p class="admin-field-error">{error('source_date_label')}</p>}
+        <label><span>Chapter or section</span><input name="chapter" maxlength="500" value={value('chapter')} /></label>
+        <label><span>Page reference</span><input name="page_reference" maxlength="500" value={value('page_reference')} /></label>
+        <label><span>Source URL</span><input name="source_url" type="url" maxlength="2048" value={value('source_url')} /></label>
+        <label><span>Editorial context</span><textarea name="context" maxlength="20000" rows="5">{value('context')}</textarea></label>
+      </div></details>
+      <details class="excerpt-metadata-group"><summary>SEO metadata</summary><div><label><span>SEO title</span><input name="seo_title" maxlength="200" value={value('seo_title')} /></label><label><span>SEO description</span><textarea name="seo_description" maxlength="500" rows="3">{value('seo_description')}</textarea></label></div></details>
+      <details class="excerpt-metadata-group"><summary>Advanced</summary><div><label><span>Slug</span><input name="slug" maxlength="120" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" value={value('slug')} data-slug /></label><p>Generated automatically. Edit only when the permanent URL needs a deliberate value.</p>{error('slug') && <p class="admin-field-error">{error('slug')}</p>}</div></details>
+    </aside>
+  </div>
+
+  <details class="excerpt-preview"><summary>Private reading preview</summary><article><h2 data-preview-title>{value('title')}</h2><div data-preview-body></div><p data-preview-attribution></p>{value('context') && <aside data-preview-context>{value('context')}</aside>}</article></details>
+  <div class="admin-sticky-actions"><a href="/admin/excerpts?status=draft">Return to drafts</a><button type="submit" name="action" value="save" data-save-excerpt>Save draft</button></div>
+</form>
+
+<script>
+  // @ts-nocheck -- Cloudflare Workers DOM declarations conflict with browser collection types in inline scripts.
+  const form = document.querySelector('[data-excerpt-editor]');
+  if (form instanceof HTMLFormElement) {
+    form.classList.add('has-js');
+    const body = form.querySelector('[data-body]');
+    const title = form.querySelector('[data-title]');
+    const slug = form.querySelector('[data-slug]');
+    const count = form.querySelector('[data-character-count]');
+    const previewBody = form.querySelector('[data-preview-body]');
+    const previewTitle = form.querySelector('[data-preview-title]');
+    let dirty = false;
+    let slugEdited = Boolean(slug instanceof HTMLInputElement && slug.value);
+    const slugify = (input: string) => input.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 110);
+    const renderPreview = () => {
+      if (body instanceof HTMLTextAreaElement) {
+        const length = Array.from(body.value).length;
+        if (count) count.textContent = `${length.toLocaleString()} / 100,000 characters`;
+        if (previewBody) { previewBody.replaceChildren(...body.value.split(/\n\s*\n/).map((paragraph) => { const p=document.createElement('p'); p.textContent=paragraph; return p; })); }
+        if (!slugEdited && slug instanceof HTMLInputElement) slug.value = slugify(title instanceof HTMLInputElement && title.value ? title.value : Array.from(body.value).slice(0,70).join(''));
+      }
+      if (previewTitle && title instanceof HTMLInputElement) previewTitle.textContent = title.value;
+    };
+    form.addEventListener('input', () => { dirty = true; renderPreview(); });
+    form.addEventListener('change', () => { dirty = true; });
+    // Disable after the browser has built the entry list; disabling the submitter synchronously drops its name=action value.
+    form.addEventListener('submit', () => { dirty = false; setTimeout(() => { for(const button of form.querySelectorAll('button[type="submit"]')) if(button instanceof HTMLButtonElement) button.disabled=true; }, 0); });
+    if (slug instanceof HTMLInputElement) slug.addEventListener('input', () => { slugEdited = true; });
+    window.addEventListener('beforeunload', (event) => { if (dirty) event.preventDefault(); });
+    form.querySelector('[data-writing-mode]')?.addEventListener('click', (event) => { const button=event.currentTarget; if(button instanceof HTMLButtonElement){const active=form.classList.toggle('is-writing-mode');button.setAttribute('aria-pressed',String(active));button.querySelector('span')?.replaceChildren(active?'Exit writing mode':'Writing mode');} });
+    for (const cancel of form.querySelectorAll('[data-cancel-inline]')) cancel.addEventListener('click', () => { const details=cancel.closest('details.inline-source-create'); if(details instanceof HTMLDetailsElement){details.open=false; for(const field of details.querySelectorAll('input,textarea')) if(field instanceof HTMLInputElement||field instanceof HTMLTextAreaElement) field.value='';} });
+    for(const picker of form.querySelectorAll('[data-source-picker]')){const create=form.querySelector(`[data-inline-create="${picker.getAttribute('data-source-picker')}"]`);picker.querySelector('[data-selector-search]')?.addEventListener('input',(event)=>{if(event.target instanceof HTMLInputElement&&create instanceof HTMLDetailsElement)create.classList.toggle('is-offered',event.target.value.trim().length>0);});picker.addEventListener('change',()=>checkEdition());}
+    const editionMessage=form.querySelector('[data-edition-message]');const inlineEditionBook=form.querySelector('[data-inline-edition-book]');
+    function checkEdition(){const book=form.querySelector('input[name="book_id"]:checked');const edition=form.querySelector('input[name="edition_id"]:checked');if(!(book instanceof HTMLInputElement)||!(edition instanceof HTMLInputElement))return;const editionOption=edition.closest('[data-selector-option]');const incompatible=Boolean(edition.value&&editionOption?.getAttribute('data-book-id')!==book.value);if(editionMessage instanceof HTMLElement)editionMessage.hidden=!incompatible;if(inlineEditionBook instanceof HTMLSelectElement&&!inlineEditionBook.value)inlineEditionBook.value=book.value;}
+    checkEdition(); renderPreview();
+  }
+</script>

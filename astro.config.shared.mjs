@@ -9,6 +9,9 @@ export function createAstroConfig(adapter) {
     integrations: [react()],
     vite: {
       plugins: [tailwindcss()],
+      // Astro inlines small component scripts below this limit; inline scripts are
+      // blocked by the `script-src 'self'` CSP, so always emit same-origin files.
+      build: { assetsInlineLimit: 0 },
     },
   });
 }

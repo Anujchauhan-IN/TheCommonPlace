@@ -1,21 +1,25 @@
 ---
 import Icon from '../../components/Icon.astro';
 import AdminLayout from '../../layouts/AdminLayout.astro';
-import { getEditorialCounts } from '../../server/admin-dashboard';
+import { getEditorialCounts, getRecentDrafts } from '../../server/admin-dashboard';
 import { issueCsrfToken } from '../../server/security';
 import { createRequestSupabaseClient } from '../../server/supabase';
 
 Astro.response.headers.set('Cache-Control', 'private, no-store');
 const csrf = issueCsrfToken(Astro);
 const supabase = createRequestSupabaseClient(Astro);
-const overview = supabase ? await getEditorialCounts(supabase) : { available: false as const };
+const [overview, recentDrafts] = supabase
+  ? await Promise.all([getEditorialCounts(supabase), getRecentDrafts(supabase)])
+  : [{ available: false as const }, null] as const;
 const counts = overview.available ? [
-  { label: 'Live now', value: overview.counts.live, detail: 'Published or due' },
-  { label: 'Drafts', value: overview.counts.drafts, detail: 'Not public' },
-  { label: 'Scheduled', value: overview.counts.scheduled, detail: 'Awaiting publication' },
-  { label: 'Unpublished', value: overview.counts.unpublished, detail: 'Withdrawn' },
-  { label: 'In bin', value: overview.counts.recycled, detail: 'Recycled' },
+  { label: 'Live now', value: overview.counts.live, detail: 'Published or due', href: '/admin/excerpts?status=live' },
+  { label: 'Drafts', value: overview.counts.drafts, detail: 'Not public', href: '/admin/excerpts?status=draft' },
+  { label: 'Scheduled', value: overview.counts.scheduled, detail: 'Awaiting publication', href: '/admin/excerpts?status=scheduled' },
+  { label: 'Unpublished', value: overview.counts.unpublished, detail: 'Withdrawn', href: '/admin/excerpts?status=unpublished' },
+  { label: 'In bin', value: overview.counts.recycled, detail: 'Recycled', href: '/admin/excerpts?status=recycled' },
 ] : [];
+const summary = (body: string) => Array.from(body.replace(/\s+/g, ' ').trim()).slice(0, 90).join('');
+const date = (value: string) => new Intl.DateTimeFormat('en', { dateStyle: 'medium' }).format(new Date(value));
 ---
 
 <AdminLayout
@@ -35,16 +39,26 @@ const counts = overview.available ? [
     {overview.available ? (
       <dl class="admin-counts">
         {counts.map((item) => (
-          <div>
+          <div><a href={item.href} aria-label={`${item.label}: ${item.value}`}>
             <dt>{item.label}</dt>
             <dd>{item.value}</dd>
             <span>{item.detail}</span>
-          </div>
+          </a></div>
         ))}
       </dl>
     ) : (
       <p class="admin-inline-notice" role="status">Publishing counts are temporarily unavailable. Editorial content has not been changed.</p>
     )}
+  </section>
+
+  <section class="admin-recent-drafts" aria-labelledby="recent-drafts-heading">
+    <div class="admin-section-heading">
+      <div><h2 id="recent-drafts-heading">Recent drafts</h2><p>Continue the drafts edited most recently.</p></div>
+      <a href="/admin/excerpts?status=draft">View all drafts <Icon name="arrow" size={17}/></a>
+    </div>
+    {recentDrafts === null ? <p class="admin-inline-notice" role="status">Recent drafts are temporarily unavailable.</p> : recentDrafts.length ? (
+      <ol class="admin-recent-draft-list">{recentDrafts.map((draft) => <li><a href={`/admin/excerpts/${draft.id}/edit`}><span><strong>{draft.title || summary(draft.body) || 'Untitled draft'}</strong><small>Edited {date(draft.updatedAt)}</small></span><Icon name="arrow" size={18}/></a></li>)}</ol>
+    ) : <p class="admin-inline-notice">No drafts yet. Compose an excerpt to begin.</p>}
   </section>
 
   <section class="admin-workspace-note" aria-labelledby="workspace-heading">

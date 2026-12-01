@@ -1,0 +1,55 @@
+---
+import ExcerptEditor from '../../../../components/admin/ExcerptEditor.astro';
+import AdminLayout from '../../../../layouts/AdminLayout.astro';
+import { createInlineSource, type InlineKind } from '../../../../server/excerpt-editor-actions';
+import { excerptToValues, excerptValuesFromForm, getExcerpt, getExcerptOptions, saveExcerpt, type ExcerptOptions, type ExcerptValues } from '../../../../server/excerpt-records';
+import { issueCsrfToken, readFormDataWithinLimit, verifyCsrfToken, verifySameOrigin } from '../../../../server/security';
+import { createRequestSupabaseClient } from '../../../../server/supabase';
+
+Astro.response.headers.set('Cache-Control','private, no-store');
+const id=Astro.params.id??'';
+const csrf=issueCsrfToken(Astro);
+const supabase=createRequestSupabaseClient(Astro);
+let loaded=supabase?await getExcerpt(supabase,id):null;
+if(!loaded){Astro.response.status=404;}
+let values:ExcerptValues=loaded?excerptToValues(loaded.record,loaded.topicIds):{};
+let revision=loaded?.record.revision??null;
+let options:ExcerptOptions={authors:[],books:[],editions:[],topics:[]};
+let message=Astro.url.searchParams.get('saved')?'Draft saved.':null;
+let inlineMessage:string|null=null;
+let inlineKind:InlineKind|null=null;
+let fieldErrors:Record<string,string[]>={};
+let duplicateCount=Math.max(0,Number(Astro.url.searchParams.get('duplicates'))||0);
+try { if(supabase) options=await getExcerptOptions(supabase); } catch { message='Source choices could not be loaded.'; }
+const locked=loaded ? loaded.record.status==='published'||loaded.record.status==='scheduled' : false;
+if(Astro.request.method==='POST'&&loaded){
+  const form=await readFormDataWithinLimit(Astro);
+  if(!form){Astro.response.status=413;message='The request exceeded the 1 MiB limit.';}
+  else {
+    values=excerptValuesFromForm(form);
+    if(!verifySameOrigin(Astro)||!verifyCsrfToken(Astro,form.get('csrf'))){Astro.response.status=403;message='The form expired or came from another origin. Reload and try again.';}
+    else if(!supabase){Astro.response.status=503;message='The database is unavailable.';}
+    else if(locked){Astro.response.status=409;message='Published and scheduled excerpts cannot be edited directly before Phase 04.4 working drafts.';}
+    else {
+      const action=String(form.get('action')??'save');
+      if(action.startsWith('add_')){
+        const kind=action.slice(4) as InlineKind;
+        if(['author','book','edition','topic'].includes(kind)){
+          const result=await createInlineSource(supabase,kind,form,values);values=result.values;inlineMessage=result.message;inlineKind=result.ok?null:kind;
+          if(!result.ok){Astro.response.status=400;fieldErrors=result.fieldErrors??{};}
+          try{options=await getExcerptOptions(supabase);}catch{inlineMessage='The source was saved, but refreshed choices could not be loaded.';}
+        }
+      } else {
+        const expected=Number(form.get('revision'));
+        const result=await saveExcerpt(supabase,form,id,Number.isSafeInteger(expected)?expected:null);
+        values=result.values;fieldErrors=result.fieldErrors??{};message=result.message??null;duplicateCount=result.duplicateCount??0;
+        if(result.ok){const params=new URLSearchParams({saved:'updated'});if(result.duplicateCount)params.set('duplicates',String(result.duplicateCount));return Astro.redirect(`/admin/excerpts/${id}/edit?${params}`,303);}
+        Astro.response.status=result.message?.includes('changed in another session')?409:400;
+      }
+    }
+  }
+}
+---
+<AdminLayout title="Edit excerpt — Administration" heading={loaded?.record.title||'Edit excerpt'} description={loaded?'Private editorial record.':'Excerpt not found.'} csrf={csrf}>
+  {!loaded ? <div class="admin-empty-state"><h2>Excerpt not found</h2><p>This record is unavailable or has been removed.</p><a href="/admin/excerpts">Return to excerpts</a></div> : locked ? <div class="admin-warning"><strong>Direct editing is protected</strong><p>This {loaded.record.status} excerpt requires the private working-draft infrastructure planned for Phase 04.4. No published content can be changed here.</p><a href="/admin/excerpts">Return to excerpts</a></div> : <ExcerptEditor values={values} options={options} csrf={csrf} id={id} revision={revision} message={message} fieldErrors={fieldErrors} duplicateCount={duplicateCount} inlineMessage={inlineMessage} inlineKind={inlineKind}/>}
+</AdminLayout>

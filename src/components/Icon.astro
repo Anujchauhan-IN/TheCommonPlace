@@ -1,6 +1,6 @@
 ---
 interface Props {
-  name: 'arrow' | 'book' | 'search' | 'sun' | 'moon' | 'menu' | 'close' | 'bookmark' | 'plus' | 'info' | 'dashboard' | 'external' | 'logout' | 'lock' | 'activity' | 'freedom' | 'justice' | 'society' | 'love' | 'self' | 'nature' | 'time' | 'death' | 'knowledge' | 'morality' | 'power' | 'civilisation';
+  name: 'arrow' | 'book' | 'search' | 'sun' | 'moon' | 'menu' | 'close' | 'bookmark' | 'plus' | 'info' | 'dashboard' | 'external' | 'logout' | 'lock' | 'activity' | 'freedom' | 'justice' | 'society' | 'love' | 'self' | 'nature' | 'time' | 'death' | 'knowledge' | 'morality' | 'power' | 'civilisation' | 'pen' | 'filter' | 'drafts' | 'quote' | 'people' | 'library' | 'tags';
   size?: number;
 }
 
@@ -33,6 +33,13 @@ const paths = {
   morality: '<circle cx="12" cy="12" r="9"/><path d="m15 9-2 5-5 2 2-5 5-2Z"/>',
   power: '<path d="M10 13a5 5 0 0 0 7.5.5l2-2a5 5 0 0 0-7-7l-1 1M14 11a5 5 0 0 0-7.5-.5l-2 2a5 5 0 0 0 7 7l1-1"/>',
   civilisation: '<path d="M5 22V3m0 2c5-3 9 3 14 0v9c-5 3-9-3-14 0"/>',
+  pen: '<path d="m4 20 4.5-1 10-10a2.1 2.1 0 0 0-3-3l-10 10L4 20Z"/><path d="m13.5 7.5 3 3M4 20h6"/>',
+  filter: '<path d="M4 6h16M7 12h10M10 18h4"/>',
+  drafts: '<path d="M13 3H6.5A1.5 1.5 0 0 0 5 4.5v15A1.5 1.5 0 0 0 6.5 21H11"/><path d="M13 3v4.5h4.5M13 3l4.5 4.5V10M8 11h5M8 15h3"/><path d="m14 21 .8-3.2 4.7-4.7a1.4 1.4 0 0 1 2 2l-4.7 4.7L14 21Z"/>',
+  quote: '<path d="M10 6H5v6h5V6Zm0 6c0 3.2-1.6 5.2-4.6 6"/><path d="M19 6h-5v6h5V6Zm0 6c0 3.2-1.6 5.2-4.6 6"/>',
+  people: '<circle cx="9" cy="8" r="3"/><path d="M3 20v-1a6 6 0 0 1 12 0v1"/><path d="M16 5.3a3 3 0 0 1 0 5.4M18 14.4a5 5 0 0 1 3 4.6v1"/>',
+  library: '<path d="M5 4h3v16H5zM10 4h3v16h-3z"/><path d="m15.4 5.3 2.9-.8 3.8 14.5-2.9.8z"/><path d="M3 20.5h9"/>',
+  tags: '<path d="M2.5 4.5h7l9 9-6 6-10-10v-5Z"/><circle cx="6.3" cy="8.3" r="1.2"/><path d="m13 4.5 8.5 8.5-5 5"/>',
 };
 ---
 

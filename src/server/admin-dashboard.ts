@@ -13,6 +13,32 @@ export type EditorialCountsResult =
   | { available: true; counts: EditorialCounts }
   | { available: false };
 
+export type RecentDraft = {
+  id: string;
+  title: string | null;
+  body: string;
+  updatedAt: string;
+};
+
+export async function getRecentDrafts(
+  supabase: SupabaseClient<Database>,
+): Promise<RecentDraft[] | null> {
+  const { data, error } = await supabase
+    .from('excerpts')
+    .select('id,title,body,updated_at')
+    .is('deleted_at', null)
+    .eq('status', 'draft')
+    .order('updated_at', { ascending: false })
+    .limit(5);
+  if (error) return null;
+  return (data ?? []).map((draft) => ({
+    id: draft.id,
+    title: draft.title,
+    body: draft.body,
+    updatedAt: draft.updated_at,
+  }));
+}
+
 export async function getEditorialCounts(
   supabase: SupabaseClient<Database>,
   now = new Date(),

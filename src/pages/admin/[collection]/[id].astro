@@ -1,54 +1,72 @@
 ---
-import SourceRecordForm from '../../../components/admin/SourceRecordForm.astro';
+import AdminRecordDetails from '../../../components/admin/AdminRecordDetails.astro';
 import AdminLayout from '../../../layouts/AdminLayout.astro';
-import { getSourceDependencies, getSourceOptions, getSourceRecord, isSourceCollection, recordToFormValues, saveSourceRecord, setSourceRecycled, sourceConfig } from '../../../server/source-records';
+import { getSourceDependencies, getSourceOptions, getSourceRecord, isSourceCollection, recordToFormValues, setSourceRecycled, sourceConfig } from '../../../server/source-records';
 import { issueCsrfToken, readFormDataWithinLimit, verifyCsrfToken, verifySameOrigin } from '../../../server/security';
 import { createRequestSupabaseClient } from '../../../server/supabase';
 
 const collection=Astro.params.collection;
 const id=Astro.params.id;
-if(!collection||!isSourceCollection(collection)||!id) return Astro.redirect('/admin',302);
+if(!collection||!isSourceCollection(collection)||!id)return Astro.redirect('/admin',302);
 Astro.response.headers.set('Cache-Control','private, no-store');
 const config=sourceConfig[collection];
 const csrf=issueCsrfToken(Astro);
 const supabase=createRequestSupabaseClient(Astro);
 let detail=supabase?await getSourceRecord(supabase,collection,id):null;
 if(!detail)Astro.response.status=404;
-let values=detail?recordToFormValues(collection,detail.record,detail.authorIds):{};
-let errors:Record<string,string[]>={};
-let message=Astro.url.searchParams.get('saved')==='created'?'Record created.':Astro.url.searchParams.get('saved')==='updated'?'Changes saved.':Astro.url.searchParams.get('saved')==='recycled'?'Record moved to the recycling bin.':Astro.url.searchParams.get('saved')==='restored'?'Record restored.':null;
-let formRevision=detail?.record.revision;
+let message:string|null=null;
+let options={authors:[],books:[]} as Awaited<ReturnType<typeof getSourceOptions>>;
+let dependencies=null as Awaited<ReturnType<typeof getSourceDependencies>>|null;
+if(supabase&&detail){try{[options,dependencies]=await Promise.all([getSourceOptions(supabase),getSourceDependencies(supabase,collection,id)]);}catch{message='Related source information could not be loaded.';}}
+
 if(Astro.request.method==='POST'&&detail){
   const form=await readFormDataWithinLimit(Astro);
   if(!form){Astro.response.status=413;message='The submitted form was too large or malformed.';}
   else if(!verifySameOrigin(Astro)||!verifyCsrfToken(Astro,form.get('csrf'))){Astro.response.status=403;message='The form expired or came from another origin. Reload and try again.';}
   else if(!supabase){Astro.response.status=503;message='Database access is temporarily unavailable.';}
   else {
+    const action=String(form.get('action')??'');
     const revision=Number(form.get('revision'));
-    formRevision=Number.isSafeInteger(revision)&&revision>0?revision:undefined;
-    const action=form.get('action');
-    if(formRevision===undefined){Astro.response.status=422;message='The revision token is invalid. Reload before saving.';}
-    else if(action==='save'){
-      const result=await saveSourceRecord(supabase,collection,form,id,formRevision);values=result.values;errors=result.fieldErrors??{};message=result.message??null;
-      if(result.ok)return Astro.redirect(`/admin/${collection}/${id}?saved=updated`,303);
-      Astro.response.status=422;
-    }else if(action==='recycle'||action==='restore'){
-      const result=await setSourceRecycled(supabase,collection,id,formRevision,action==='recycle');
-      if(result.ok)return Astro.redirect(`/admin/${collection}/${id}?saved=${action==='recycle'?'recycled':'restored'}`,303);
-      message=result.message??'The state could not be changed.';Astro.response.status=409;
+    if(!Number.isSafeInteger(revision)||revision<1){Astro.response.status=422;message='The revision token is invalid. Reload before continuing.';}
+    else if(action==='recycle'||action==='restore'){
+      const result=await setSourceRecycled(supabase,collection,id,revision,action==='recycle');
+      if(result.ok)return Astro.redirect(`/admin/${collection}?saved=${action==='recycle'?'recycled':'restored'}`,303);
+      Astro.response.status=409;message=result.message??'The state could not be changed.';
     }else{Astro.response.status=400;message='Unknown form action.';}
   }
 }
-let options={authors:[],books:[]} as Awaited<ReturnType<typeof getSourceOptions>>;
-let dependencies=null as Awaited<ReturnType<typeof getSourceDependencies>>|null;
-if(supabase&&detail){try{[options,dependencies]=await Promise.all([getSourceOptions(supabase),getSourceDependencies(supabase,collection,id)]);}catch{message??='Related source information could not be loaded.';}}
+
 const record=detail?.record;
+const values=record?recordToFormValues(collection,record,detail?.authorIds):{};
+const value=(key:string)=>typeof values[key]==='string'?values[key] as string:'';
 const recycled=Boolean(record?.deleted_at);
-const heading=record ? ('name' in record?record.name:'work_type' in record?record.title:record.title??record.publisher??'Untitled edition') : `${config.label} not found`;
+const heading=record?('name' in record?record.name:'work_type' in record?record.title:record.title??record.publisher??'Untitled edition'):`${config.label} not found`;
+const authorNames=detail?.authorIds.map((authorId)=>options.authors.find((author)=>author.id===authorId)?.label).filter((label):label is string=>Boolean(label))??[];
+const workName=collection==='editions'?(options.books.find((book)=>book.id===value('book_id'))?.label??null):null;
+const fields=collection==='authors' ? [
+  {label:'Name',value:value('name')},{label:'Lifespan',value:value('lifespan_label')},{label:'Birth year',value:value('birth_year')},{label:'Death year',value:value('death_year')},{label:'Biography',value:value('biography'),multiline:true},{label:'Slug',value:value('slug')},
+] : collection==='books' ? [
+  {label:'Title',value:value('title')},{label:'Authors',value:authorNames.join(', ')},{label:'Original title',value:value('original_title')},{label:'Legacy record type',value:record&&'work_type' in record&&record.work_type!=='book'?record.work_type:null},{label:'Publication year',value:value('publication_year')},{label:'Date',value:value('date_label')},{label:'Description',value:value('description'),multiline:true},{label:'Slug',value:value('slug')},
+] : collection==='editions' ? [
+  {label:'Work',value:workName},{label:'Edition title',value:value('title')},{label:'Translator',value:value('translator')},{label:'Publisher',value:value('publisher')},{label:'Publication year',value:value('publication_year')},{label:'Date',value:value('date_label')},{label:'Source URL',value:value('source_url')},
+] : [
+  {label:'Name',value:value('name')},{label:'Description',value:value('description'),multiline:true},{label:'Slug',value:value('slug')},
+];
+const visibility=recycled?'Recycled records are excluded from public content.':dependencies?.publicImpact?`Visible through ${dependencies.publicImpact} eligible public excerpt${dependencies.publicImpact===1?'':'s'}.`:'Not publicly visible. Source records appear publicly only through eligible published excerpts.';
 ---
 
-<AdminLayout title={`${heading} — Administration`} heading={heading} description={record?`Revision ${record.revision} · ${recycled?'Recycled':'Active'}`:'The requested source record does not exist.'} csrf={csrf}>
+<AdminLayout title={`${heading} — Administration`} heading={heading} csrf={csrf}>
   <nav class="admin-breadcrumb" aria-label="Breadcrumb"><a href={`/admin/${collection}`}>{config.plural}</a><span>/</span><span>{heading}</span></nav>
-  {message&&<p class="admin-inline-notice" role="status">{message}</p>}
-  {detail&&dependencies&&formRevision!==undefined ? <SourceRecordForm collection={collection} values={values} errors={errors} csrf={csrf} revision={formRevision} recordId={id} options={options} dependencies={dependencies} recycled={recycled}/> : !detail ? <div class="admin-empty-state"><h2>Record not found</h2><p>Return to the {config.plural.toLowerCase()} list to continue.</p></div> : null}
+  {message&&<p class="admin-inline-notice" role="alert">{message}</p>}
+  {!record?<div class="admin-empty-state"><h2>Record not found</h2><p>Return to the {config.plural.toLowerCase()} directory to continue.</p></div>:<AdminRecordDetails
+    status={recycled?'Recycled':'Active'}
+    visibility={visibility}
+    revision={record.revision}
+    fields={fields}
+    associations={dependencies?.labels??[]}
+    editHref={recycled?null:`/admin/${collection}/${id}/edit`}
+    editLabel={`Edit ${config.label.toLowerCase()}`}
+  >
+    {dependencies&&<section class="admin-record-lifecycle" aria-labelledby="record-lifecycle-heading"><h2 id="record-lifecycle-heading">Record lifecycle</h2><form method="post" data-confirm-action={recycled?'Restore this record?':'Move this record to the recycling bin?'}><input type="hidden" name="csrf" value={csrf}/><input type="hidden" name="revision" value={record.revision}/><input type="hidden" name="action" value={recycled?'restore':'recycle'}/><button class={recycled?'admin-secondary-button':'admin-danger-button'} type="submit" disabled={!recycled&&dependencies.blocksRecycle}>{recycled?'Restore record':'Move to recycling bin'}</button>{!recycled&&dependencies.blocksRecycle&&<p>Recycling is blocked until these relationships are reassigned or removed.</p>}</form></section>}
+  </AdminRecordDetails>}
 </AdminLayout>

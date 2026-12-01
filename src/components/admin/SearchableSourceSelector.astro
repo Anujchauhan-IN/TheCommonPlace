@@ -1,0 +1,71 @@
+---
+import Icon from '../Icon.astro';
+
+interface Option { id: string; label: string; bookId?: string; authorIds?: string[] }
+interface Props {
+  kind: 'author'|'book'|'edition'|'topic';
+  label: string;
+  name: string;
+  options: Option[];
+  selected: string|string[];
+  multiple?: boolean;
+  emptyLabel?: string;
+  takenIds?: string[];
+}
+const { kind, label, name, options, selected, multiple=false, emptyLabel=`No ${label.toLowerCase()} selected`, takenIds=[] }=Astro.props;
+const selectedIds=Array.isArray(selected)?selected:selected?[selected]:[];
+const selectedOptions=options.filter((option)=>selectedIds.includes(option.id));
+const summary=multiple?(selectedOptions.length?`${selectedOptions.length} selected`:`Choose ${label.toLowerCase()}`):(selectedOptions[0]?.label??emptyLabel);
+---
+<div class="source-picker" data-source-picker={kind} data-multiple={multiple?'true':'false'}>
+  <span class="source-picker__label">{label}</span>
+  <details class="source-selector" data-source-selector={kind}>
+    <summary><span data-selector-summary>{summary}</span><Icon name="search" size={17}/></summary>
+    <div class="source-selector__panel">
+      <label class="source-selector__search"><span class="sr-only">Search {label.toLowerCase()}</span><Icon name="search" size={16}/><input type="search" placeholder={`Search ${label.toLowerCase()}`} autocomplete="off" data-selector-search /></label>
+      <div class="source-selector__options" role={multiple?'group':'radiogroup'} aria-label={label}>
+        {!multiple&&<label data-selector-option><input type="radio" name={name} value="" checked={selectedIds.length===0}/><span>{emptyLabel}</span></label>}
+        {options.map((option)=><label data-selector-option data-book-id={option.bookId} data-author-ids={option.authorIds?.join(',')} data-taken={takenIds.includes(option.id)?'':undefined}><input type={multiple?'checkbox':'radio'} name={name} value={option.id} checked={selectedIds.includes(option.id)} disabled={takenIds.includes(option.id)}/><span>{option.label}</span></label>)}
+      </div>
+    </div>
+  </details>
+  {multiple&&<div class="selected-source-chips" data-selected-chips aria-live="polite">{selectedOptions.map((option)=><button type="button" data-remove-source={option.id} aria-label={`Remove ${option.label}`}><span>{option.label}</span><b aria-hidden="true">×</b></button>)}</div>}
+</div>
+
+<script>
+  for (const picker of document.querySelectorAll('[data-source-picker]')) {
+    const details = picker.querySelector('[data-source-selector]');
+    const summary = picker.querySelector('[data-selector-summary]');
+    const search = picker.querySelector('[data-selector-search]');
+    const multiple = picker.getAttribute('data-multiple') === 'true';
+    const inputs = () => [...picker.querySelectorAll('input')].filter((input): input is HTMLInputElement => input instanceof HTMLInputElement && (input.type === 'radio' || input.type === 'checkbox'));
+    const labelOf = (input: HTMLInputElement | undefined) => input?.closest('label')?.querySelector('span')?.textContent;
+    const sync = () => {
+      const chosen = inputs().filter((input) => input.checked && input.value);
+      if (summary) summary.textContent = multiple
+        ? (chosen.length ? `${chosen.length} selected` : `Choose ${picker.querySelector('.source-picker__label')?.textContent?.toLowerCase() ?? 'sources'}`)
+        : (labelOf(chosen[0]) ?? labelOf(inputs().find((input) => input.checked)) ?? 'None selected');
+      picker.querySelector('[data-selected-chips]')?.replaceChildren(...chosen.map((input) => {
+        const button = document.createElement('button'); button.type = 'button'; button.dataset.removeSource = input.value;
+        const label = labelOf(input) ?? 'Selected topic'; button.setAttribute('aria-label', `Remove ${label}`);
+        const text = document.createElement('span'); text.textContent = label;
+        const mark = document.createElement('b'); mark.setAttribute('aria-hidden', 'true'); mark.textContent = '×';
+        button.appendChild(text); button.appendChild(mark); return button;
+      }));
+    };
+    // Enter in the search box must not submit the surrounding record form.
+    search?.addEventListener('keydown', (event) => { if (event instanceof KeyboardEvent && event.key === 'Enter') event.preventDefault(); });
+    search?.addEventListener('input', () => {
+      if (!(search instanceof HTMLInputElement)) return;
+      const query = search.value.trim().toLowerCase();
+      for (const option of picker.querySelectorAll('[data-selector-option]')) if (option instanceof HTMLElement) option.hidden = Boolean(query) && !(option.textContent?.toLowerCase() ?? '').includes(query);
+    });
+    picker.addEventListener('change', (event) => { if (event.target !== search) { sync(); if (!multiple && details instanceof HTMLDetailsElement) details.open = false; } });
+    picker.addEventListener('click', (event) => {
+      const remove = event.target instanceof Element ? event.target.closest('[data-remove-source]') : null;
+      if (!(remove instanceof HTMLButtonElement)) return;
+      const input = inputs().find((item) => item.value === remove.dataset.removeSource);
+      if (input) { input.checked = false; input.dispatchEvent(new Event('change', { bubbles: true })); }
+    });
+  }
+</script>

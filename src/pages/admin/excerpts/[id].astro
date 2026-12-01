@@ -1,0 +1,46 @@
+---
+import AdminRecordDetails from '../../../components/admin/AdminRecordDetails.astro';
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+import { classificationLabel, getExcerpt, getExcerptOptions, type ExcerptOptions } from '../../../server/excerpt-records';
+import { issueCsrfToken } from '../../../server/security';
+import { createRequestSupabaseClient } from '../../../server/supabase';
+
+Astro.response.headers.set('Cache-Control','private, no-store');
+const id=Astro.params.id??'';
+const csrf=issueCsrfToken(Astro);
+const supabase=createRequestSupabaseClient(Astro);
+const loaded=supabase?await getExcerpt(supabase,id):null;
+if(!loaded)Astro.response.status=404;
+let options:ExcerptOptions={authors:[],books:[],editions:[],topics:[]};
+let message:string|null=null;
+try{if(supabase&&loaded)options=await getExcerptOptions(supabase);}catch{message='Related source information could not be loaded.';}
+const record=loaded?.record;
+const author=record?.author_id?options.authors.find((item)=>item.id===record.author_id)?.label:null;
+const book=record?.book_id?options.books.find((item)=>item.id===record.book_id)?.label:null;
+const edition=record?.edition_id?options.editions.find((item)=>item.id===record.edition_id)?.label:null;
+const topics=loaded?.topicIds.map((topicId)=>options.topics.find((item)=>item.id===topicId)?.label).filter((label):label is string=>Boolean(label))??[];
+const now=Date.now();
+const publishTime=record?.publish_at?new Date(record.publish_at).getTime():null;
+const live=Boolean(record&&!record.deleted_at&&['published','scheduled'].includes(record.status)&&publishTime!==null&&publishTime<=now);
+const effectiveStatus=record?.deleted_at?'Recycled':live?'Live now':record?.status==='scheduled'?'Scheduled':record?.status==='draft'?'Draft':'Unpublished';
+const visibility=record?.deleted_at?'Recycled excerpts are excluded from public content.':live?'This excerpt is currently eligible for public display.':record?.status==='scheduled'&&record.publish_at?`Scheduled for ${new Intl.DateTimeFormat('en',{dateStyle:'medium',timeStyle:'short'}).format(new Date(record.publish_at))}.`:'This excerpt is private and excluded from public pages, search and source directories.';
+const fields=record?[
+  {label:'Title',value:record.title},{label:'Excerpt',value:record.body,multiline:true},{label:'Classification',value:classificationLabel(record.classification)},{label:'Source title',value:record.source_title},{label:'Source date',value:record.source_date_label},{label:'Chapter or section',value:record.chapter},{label:'Page reference',value:record.page_reference},{label:'Source URL',value:record.source_url},{label:'Editorial context',value:record.context,multiline:true},{label:'Slug',value:record.slug},{label:'SEO title',value:record.seo_title},{label:'SEO description',value:record.seo_description},
+]:[];
+const associations=[author&&`Author: ${author}`,book&&`Work: ${book}`,edition&&`Edition: ${edition}`,...topics.map((topic)=>`Topic: ${topic}`)].filter((item):item is string=>Boolean(item));
+const canEdit=Boolean(record&&!record.deleted_at&&!['published','scheduled'].includes(record.status));
+---
+
+<AdminLayout title={`${record?.title||'Excerpt details'} — Administration`} heading={record?.title||'Untitled excerpt'} csrf={csrf}>
+  <nav class="admin-breadcrumb" aria-label="Breadcrumb"><a href="/admin/excerpts">Excerpts</a><span>/</span><span>{record?.title||'Untitled excerpt'}</span></nav>
+  {message&&<p class="admin-inline-notice" role="alert">{message}</p>}
+  {!record?<div class="admin-empty-state"><h2>Excerpt not found</h2><p>Return to the excerpts directory to continue.</p></div>:<AdminRecordDetails
+    status={effectiveStatus}
+    visibility={visibility}
+    revision={record.revision}
+    fields={fields}
+    associations={associations}
+    editHref={canEdit?`/admin/excerpts/${id}/edit`:null}
+    editLabel={record.status==='draft'?'Continue editing':'Edit excerpt'}
+  />}
+</AdminLayout>

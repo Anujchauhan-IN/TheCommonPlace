@@ -21,6 +21,11 @@ export default [
     ...tseslint.configs.disableTypeChecked,
   },
   {
+    // Typed lint cannot resolve `.astro` component imports; `astro check` type-checks them.
+    files: ['harness/**/*.ts'],
+    rules: { '@typescript-eslint/no-unsafe-argument': 'off' },
+  },
+  {
     files: ['scripts/**/*.{js,mjs,cjs}'],
     languageOptions: {
       globals: {

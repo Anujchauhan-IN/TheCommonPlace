@@ -27,7 +27,6 @@ const optionalText = (maximum: number) => z.string().trim().refine((value) => wi
 const requiredText = (maximum: number) => z.string().trim().min(1).refine((value) => withinCodePointLimit(value, maximum), `Use no more than ${maximum} characters.`);
 const optionalYear = z.union([z.literal(''), z.coerce.number().int().min(-10_000).max(9999).refine((year) => year !== 0)]).transform((value) => value === '' ? null : value);
 const slug = z.string().trim().max(120).refine((value) => value === '' || /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value), 'Use lowercase letters, numbers and single hyphens.');
-const workTypes = ['book','essay','letter','speech','poem','article','collection','other'] as const satisfies readonly Enums<'work_type'>[];
 
 const authorSchema = z.object({
   name: requiredText(200), slug, birth_year: optionalYear, death_year: optionalYear,
@@ -36,7 +35,7 @@ const authorSchema = z.object({
   if (value.birth_year !== null && value.death_year !== null && value.death_year < value.birth_year) context.addIssue({ code: 'custom', path: ['death_year'], message: 'Death year cannot be earlier than birth year.' });
 });
 const bookSchema = z.object({
-  title: requiredText(200), slug, original_title: optionalText(200), work_type: z.enum(workTypes), publication_year: optionalYear,
+  title: requiredText(200), slug, original_title: optionalText(200), publication_year: optionalYear,
   date_label: optionalText(200), description: optionalText(20_000), author_ids: z.array(z.uuid()).max(50),
 }).superRefine((value, context) => {
   if (new Set(value.author_ids).size !== value.author_ids.length) context.addIssue({ code: 'custom', path: ['author_ids'], message: 'Each author may be selected only once.' });
@@ -60,7 +59,7 @@ export interface SaveResult { ok: boolean; id?: string; message?: string; fieldE
 export function recordToFormValues(collection: SourceCollection, record: SourceRecord, authorIds: string[] = []): Record<string, string | string[]> {
   const text = (value: unknown) => typeof value === 'string' ? value : typeof value === 'number' ? String(value) : '';
   if (collection === 'authors' && 'name' in record && 'biography' in record) return { name: record.name, slug: record.slug, birth_year: text(record.birth_year), death_year: text(record.death_year), lifespan_label: text(record.lifespan_label), biography: text(record.biography) };
-  if (collection === 'books' && 'work_type' in record) return { title: record.title, slug: record.slug, original_title: text(record.original_title), work_type: record.work_type, publication_year: text(record.publication_year), date_label: text(record.date_label), description: text(record.description), author_ids: authorIds };
+  if (collection === 'books' && 'work_type' in record) return { title: record.title, slug: record.slug, original_title: text(record.original_title), publication_year: text(record.publication_year), date_label: text(record.date_label), description: text(record.description), author_ids: authorIds };
   if (collection === 'editions' && 'book_id' in record) return { book_id: record.book_id, title: text(record.title), translator: text(record.translator), publisher: text(record.publisher), publication_year: text(record.publication_year), date_label: text(record.date_label), source_url: text(record.source_url) };
   if (collection === 'topics' && 'name' in record && 'description' in record) return { name: record.name, slug: record.slug, description: text(record.description) };
   return {};
@@ -68,7 +67,7 @@ export function recordToFormValues(collection: SourceCollection, record: SourceR
 
 export function emptySourceValues(collection: SourceCollection): Record<string, string | string[]> {
   if (collection === 'authors') return { name: '', slug: '', birth_year: '', death_year: '', lifespan_label: '', biography: '' };
-  if (collection === 'books') return { title: '', slug: '', original_title: '', work_type: 'book', publication_year: '', date_label: '', description: '', author_ids: [] };
+  if (collection === 'books') return { title: '', slug: '', original_title: '', publication_year: '', date_label: '', description: '', author_ids: [] };
   if (collection === 'editions') return { book_id: '', title: '', translator: '', publisher: '', publication_year: '', date_label: '', source_url: '' };
   return { name: '', slug: '', description: '' };
 }
@@ -176,9 +175,57 @@ export async function getSourceDependencies(client:AdminClient, collection:Sourc
 
 function valuesFromForm(form:FormData):Record<string,string|string[]>{
   const values:Record<string,string|string[]>={};
-  for(const [key,value] of form.entries()){if(typeof value!=='string'||key==='csrf'||key==='action')continue;if(key==='author_ids'){const current=values[key];values[key]=Array.isArray(current)?[...current,value]:[value];}else values[key]=value;}
+  for(const [key,value] of form.entries()){if(typeof value!=='string'||key==='csrf'||key==='action'||key==='author_action'||key==='author_to_add'||key.startsWith('inline_'))continue;if(key==='author_ids'){const current=values[key];values[key]=Array.isArray(current)?[...current,value]:[value];}else values[key]=value;}
   if(!values.author_ids) values.author_ids=[];
   return values;
+}
+export function inlineAuthorPayload(form:FormData):FormData{
+  const read=(name:string)=>{const value=form.get(name);return typeof value==='string'?value:'';};
+  const payload=new FormData();
+  for(const [key,value] of Object.entries({name:read('inline_author_name'),slug:'',birth_year:'',death_year:'',lifespan_label:read('inline_author_lifespan_label'),biography:read('inline_author_biography')}))payload.set(key,value);
+  return payload;
+}
+export type InlineAuthorValues = { name: string; lifespan: string; biography: string };
+/** Handles every ordered-author control, including saving a new author and associating it, without saving the book. */
+export async function handleAuthorFormAction(client:AdminClient,form:FormData):Promise<(AuthorFormActionResult&{inline?:InlineAuthorValues})|null>{
+  if(form.get('author_action')!=='create'){
+    let available:string[]=[];
+    try{available=(await getSourceOptions(client)).authors.map((author)=>author.id);}catch{/* additions are rejected; the page reports the load failure */}
+    return applyAuthorFormAction(form,available);
+  }
+  const values=valuesFromForm(form);
+  const ids=Array.isArray(values.author_ids)?values.author_ids:[];
+  const payload=inlineAuthorPayload(form);
+  const read=(name:string)=>{const value=payload.get(name);return typeof value==='string'?value:'';};
+  const inline={name:read('name'),lifespan:read('lifespan_label'),biography:read('biography')};
+  if(ids.length>=50)return {values,changed:false,inline,message:'A book may list at most 50 authors.'};
+  const result=await saveSourceRecord(client,'authors',payload,null,null);
+  if(!result.ok||!result.id){const detail=result.fieldErrors?.name?'Enter the new author’s name (200 characters or fewer).':result.message??'Check the new author fields and try again.';return {values,changed:false,inline,message:detail};}
+  values.author_ids=[...ids,result.id];
+  return {values,changed:true,message:'Author created and added. Save the book to keep the association.'};
+}
+export type AuthorFormActionResult = { values: Record<string,string|string[]>; message: string; changed: boolean };
+/** Applies a no-JavaScript ordered-author control submission without saving the record. Returns null for ordinary saves. */
+export function applyAuthorFormAction(form:FormData, availableAuthorIds:readonly string[]):AuthorFormActionResult|null{
+  const action=form.get('author_action');
+  if(typeof action!=='string'||action==='')return null;
+  const values=valuesFromForm(form);
+  const ids=Array.isArray(values.author_ids)?[...values.author_ids]:[];
+  const [verb,target='']=action.split(':',2);
+  const index=ids.indexOf(target);
+  let message='The author list was not changed.';let changed=false;
+  if(verb==='add'){
+    const id=form.get('author_to_add');
+    if(typeof id!=='string'||id==='')message='Select an author before choosing Add author.';
+    else if(!z.uuid().safeParse(id).success||!availableAuthorIds.includes(id))message='That author is unavailable. Choose another author.';
+    else if(ids.includes(id))message='That author is already associated with this book.';
+    else if(ids.length>=50)message='A book may list at most 50 authors.';
+    else{ids.push(id);message='Author added. Save the book to keep this change.';changed=true;}
+  }else if(index>=0&&verb==='remove'){ids.splice(index,1);message='Author removed. Save the book to keep this change.';changed=true;}
+  else if(index>0&&verb==='up'){[ids[index-1],ids[index]]=[ids[index]!,ids[index-1]!];message='Author moved earlier. Save the book to keep this change.';changed=true;}
+  else if(index>=0&&index<ids.length-1&&verb==='down'){[ids[index],ids[index+1]]=[ids[index+1]!,ids[index]!];message='Author moved later. Save the book to keep this change.';changed=true;}
+  values.author_ids=ids;
+  return {values,message,changed};
 }
 function slugify(value:string):string{return value.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,110)||'record';}
 async function availableSlug(client:AdminClient,collection:'authors'|'books'|'topics',requested:string,label:string,id:string|null):Promise<string>{
@@ -213,7 +260,10 @@ export async function saveSourceRecord(client:AdminClient,collection:SourceColle
       const result=bookSchema.safeParse({...values,publication_year:values.publication_year??'',author_ids:Array.isArray(values.author_ids)?values.author_ids:[]});
       if(!result.success)return {ok:false,fieldErrors:z.flattenError(result.error).fieldErrors,values};
       parsed=result.data; if(id&&parsed.slug==='')return {ok:false,fieldErrors:{slug:['Enter a slug for an existing record.']},values}; const finalSlug=await availableSlug(client,'books',parsed.slug as string,parsed.title as string,id); values.slug=finalSlug;
-      rpcName='admin_save_book'; args={p_id:id,p_expected_revision:currentRevision,p_title:parsed.title,p_slug:finalSlug,p_original_title:parsed.original_title,p_work_type:parsed.work_type,p_publication_year:parsed.publication_year,p_date_label:parsed.date_label,p_description:parsed.description,p_author_ids:parsed.author_ids};
+      // New records are books. Existing records keep their stored type so legacy rows are never rewritten.
+      let workType:Enums<'work_type'>='book';
+      if(id){const stored=await client.from('books').select('work_type').eq('id',id).maybeSingle();if(stored.error||!stored.data)return {ok:false,message:'The record could not be read. No content was modified.',values};workType=stored.data.work_type;}
+      rpcName='admin_save_book'; args={p_id:id,p_expected_revision:currentRevision,p_title:parsed.title,p_slug:finalSlug,p_original_title:parsed.original_title,p_work_type:workType,p_publication_year:parsed.publication_year,p_date_label:parsed.date_label,p_description:parsed.description,p_author_ids:parsed.author_ids};
     }else if(collection==='editions'){
       const result=editionSchema.safeParse({...values,publication_year:values.publication_year??''});
       if(!result.success)return {ok:false,fieldErrors:z.flattenError(result.error).fieldErrors,values};

@@ -1,0 +1,6 @@
+---
+interface Props { name?: string; lifespan?: string; biography?: string }
+const { name = '', lifespan = '', biography = '' } = Astro.props;
+---
+<label>Name<input name="inline_author_name" maxlength="200" value={name} /></label>
+<details open={Boolean(lifespan||biography)}><summary>Optional details</summary><label>Lifespan label<input name="inline_author_lifespan_label" maxlength="200" value={lifespan} /></label><label>Biography<textarea name="inline_author_biography" maxlength="20000" rows="3">{biography}</textarea></label></details>

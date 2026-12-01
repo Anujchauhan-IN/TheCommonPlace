@@ -1,0 +1,49 @@
+---
+import ExcerptEditor from '../../../components/admin/ExcerptEditor.astro';
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+import { createInlineSource, type InlineKind } from '../../../server/excerpt-editor-actions';
+import { emptyExcerptValues, excerptValuesFromForm, getExcerptOptions, saveExcerpt, type ExcerptOptions, type ExcerptValues } from '../../../server/excerpt-records';
+import { issueCsrfToken, readFormDataWithinLimit, verifyCsrfToken, verifySameOrigin } from '../../../server/security';
+import { createRequestSupabaseClient } from '../../../server/supabase';
+
+Astro.response.headers.set('Cache-Control','private, no-store');
+const csrf=issueCsrfToken(Astro);
+const supabase=createRequestSupabaseClient(Astro);
+let values:ExcerptValues=emptyExcerptValues();
+let options:ExcerptOptions={authors:[],books:[],editions:[],topics:[]};
+let message:string|null=null;
+let inlineMessage:string|null=null;
+let inlineKind:InlineKind|null=null;
+let fieldErrors:Record<string,string[]>={};
+let duplicateCount=0;
+try { if(supabase) options=await getExcerptOptions(supabase); else message='The database is not configured.'; } catch { message='Source choices could not be loaded.'; }
+if(Astro.request.method==='POST'){
+  const form=await readFormDataWithinLimit(Astro);
+  if(!form){Astro.response.status=413;message='The request exceeded the 1 MiB limit.';}
+  else {
+    values=excerptValuesFromForm(form);
+    if(!verifySameOrigin(Astro)||!verifyCsrfToken(Astro,form.get('csrf'))){Astro.response.status=403;message='The form expired or came from another origin. Reload and try again.';}
+    else if(!supabase){Astro.response.status=503;message='The database is unavailable.';}
+    else {
+      const action=String(form.get('action')??'save');
+      if(action.startsWith('add_')){
+        const kind=action.slice(4) as InlineKind;
+        if(['author','book','edition','topic'].includes(kind)){
+          const result=await createInlineSource(supabase,kind,form,values);
+          values=result.values;inlineMessage=result.message;inlineKind=result.ok?null:kind;
+          if(!result.ok){Astro.response.status=400;fieldErrors=result.fieldErrors??{};}
+          try{options=await getExcerptOptions(supabase);}catch{inlineMessage='The source was saved, but refreshed choices could not be loaded.';}
+        }
+      } else {
+        const result=await saveExcerpt(supabase,form,null,null);
+        values=result.values;fieldErrors=result.fieldErrors??{};message=result.message??null;duplicateCount=result.duplicateCount??0;
+        if(result.ok&&result.id){const params=new URLSearchParams({saved:'created'});if(result.duplicateCount)params.set('duplicates',String(result.duplicateCount));return Astro.redirect(`/admin/excerpts/${result.id}/edit?${params}`,303);}
+        Astro.response.status=400;
+      }
+    }
+  }
+}
+---
+<AdminLayout title="Compose excerpt — Administration" heading="Compose" description="Create a private excerpt draft." csrf={csrf}>
+  <ExcerptEditor values={values} options={options} csrf={csrf} message={message} fieldErrors={fieldErrors} duplicateCount={duplicateCount} inlineMessage={inlineMessage} inlineKind={inlineKind}/>
+</AdminLayout>

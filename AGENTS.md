@@ -45,3 +45,14 @@
 - Keep server code adapter-neutral where practical. Future request-scoped Supabase clients must use standard Astro request/cookie boundaries and the same validated environment variables in both development modes.
 - Avoid desktop-only scripts, global package assumptions, Docker requirements, and unnecessary native dependencies.
 - Use `npm ci` after the lockfile exists. Database tests against the shared Supabase project must use uniquely named records and transaction rollback; never run destructive, backup-restore, Auth-user lifecycle or MFA-reset tests against it. Run Chromium/Firefox/WebKit where supported and report unrun checks explicitly.
+
+## Agent working rules
+- Inspect only relevant files; avoid broad scans and repeated reads.
+- Reuse existing components, utilities and tests before adding new ones.
+- Do not use subagents unless explicitly requested.
+- Minimize planning narration and progress messages.
+- Run focused tests during development and full verification (`check`, `lint`, `test`, `build`, `git diff --check`) at phase boundaries. Do not repeat a successful check unless affected code changed.
+- Update only relevant documentation.
+- Browser verification: on Android/Alpine use the system Chromium at `/usr/bin/chromium` (the bundled Playwright Chromium is a glibc build and does not run). Maintain one reusable browser-testing harness and verify actual interactions under the real CSP; distinguish component-level harness results from authenticated end-to-end and on-device verification. The harness lives in `harness/`; run it with `npm run test:browser`.
+- Save reports to the single reusable, Git-ignored `REPORT.md`, under 200 words unless significant findings require more. Report only changes, verification, blockers, necessary manual actions and Git commands.
+- Never sacrifice correctness, security or necessary verification to save tokens.

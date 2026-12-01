@@ -1,0 +1,42 @@
+---
+interface DetailField { label: string; value?: string | null; multiline?: boolean }
+interface Props {
+  status: string;
+  visibility: string;
+  revision: number;
+  fields: DetailField[];
+  associations?: string[];
+  editHref?: string | null;
+  editLabel?: string;
+}
+const { status, visibility, revision, fields, associations = [], editHref = null, editLabel = 'Edit' } = Astro.props;
+const visibleFields=fields.filter((field)=>field.value?.trim());
+---
+
+<article class="admin-record-details">
+  <div class="admin-record-details__summary">
+    <span class="admin-record-state">{status}</span>
+    <p>{visibility}</p>
+    <small>Revision {revision}</small>
+  </div>
+
+  {visibleFields.length>0&&<dl class="admin-record-details__fields">
+    {visibleFields.map((field)=><div class:list={{'is-multiline':field.multiline}}><dt>{field.label}</dt><dd>{field.multiline?field.value?.split(/\n{2,}/).map((paragraph)=><p>{paragraph}</p>):field.value}</dd></div>)}
+  </dl>}
+
+  {associations.length>0&&<section class="admin-record-details__associations" aria-labelledby="record-associations-heading"><h2 id="record-associations-heading">Associations</h2><ul>{associations.map((association)=><li>{association}</li>)}</ul></section>}
+
+  {editHref&&<div class="admin-record-details__actions"><a class="admin-primary-action" href={editHref}>{editLabel}</a></div>}
+  <slot />
+</article>
+
+<script>
+  for(const form of document.querySelectorAll('[data-confirm-action]')){
+    form.addEventListener('submit',(event)=>{
+      if(!(form instanceof HTMLFormElement))return;
+      const message=form.dataset.confirmAction||'Continue with this change?';
+      if(!window.confirm(message)){event.preventDefault();return;}
+      for(const button of form.querySelectorAll('button[type="submit"]'))if(button instanceof HTMLButtonElement)button.disabled=true;
+    });
+  }
+</script>

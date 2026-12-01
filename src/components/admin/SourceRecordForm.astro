@@ -1,6 +1,8 @@
 ---
 import type { SourceCollection, SourceDependencies, SourceOptions } from '../../server/source-records';
-import { sourceConfig } from '../../server/source-records';
+import { sourceConfig, type InlineAuthorValues } from '../../server/source-records';
+import InlineAuthorFields from './InlineAuthorFields.astro';
+import SearchableSourceSelector from './SearchableSourceSelector.astro';
 
 interface Props {
   collection: SourceCollection;
@@ -12,13 +14,14 @@ interface Props {
   options: SourceOptions;
   dependencies?: SourceDependencies;
   recycled?: boolean;
+  authorMessage?: string | null;
+  inlineAuthor?: InlineAuthorValues | null;
 }
-const { collection, values, errors = {}, csrf, revision, recordId, options, dependencies, recycled = false } = Astro.props;
+const { collection, values, errors = {}, csrf, revision, recordId, options, dependencies, recycled = false, authorMessage = null, inlineAuthor = null } = Astro.props;
 const config=sourceConfig[collection];
 const value=(key:string)=>typeof values[key]==='string' ? values[key] as string : '';
 const selected=(key:string)=>Array.isArray(values[key]) ? values[key] as string[] : [];
 const errorId=(key:string)=>errors[key]?.length ? `${key}-error` : undefined;
-const workTypes=['book','essay','letter','speech','poem','article','collection','other'];
 const selectedAuthorIds=selected('author_ids');
 const selectedAuthors=selectedAuthorIds.map((id)=>options.authors.find((author)=>author.id===id)).filter(Boolean) as Array<{id:string;label:string}>;
 const previewTitle=collection==='books' ? value('title') : collection==='editions' ? value('title') || options.books.find((book)=>book.id===value('book_id'))?.label || 'Untitled edition' : value('name');
@@ -37,10 +40,11 @@ const previewBody=collection==='authors' ? value('biography') : collection==='bo
   <input type="hidden" name="csrf" value={csrf} />
   <input type="hidden" name="action" value="save" />
   {revision !== undefined && <input type="hidden" name="revision" value={revision} />}
+  {collection==='books' && <button class="sr-only" type="submit" tabindex="-1" aria-hidden="true" disabled={recycled}>Save</button>}
 
   <div class="admin-form-grid">
-    <section class="admin-form-section" aria-labelledby="primary-fields">
-      <div class="admin-section-heading"><div><h2 id="primary-fields">Record details</h2><p>Required fields are marked. Optional source metadata may remain blank.</p></div></div>
+    <section class:list={['admin-form-section',{'admin-form-section--compact':collection==='books'}]} aria-labelledby="primary-fields">
+      <div class="admin-section-heading"><div><h2 id="primary-fields">Record details</h2><p>{collection==='books'?'Only the title is required.':'Required fields are marked. Optional source metadata may remain blank.'}</p></div></div>
       {collection==='authors' && (
         <>
           <label>Name <span>Required</span><input name="name" required maxlength="200" value={value('name')} aria-describedby={errorId('name')} /></label>
@@ -54,24 +58,25 @@ const previewBody=collection==='authors' ? value('biography') : collection==='bo
       )}
       {collection==='books' && (
         <>
-          <label>Title <span>Required</span><input name="title" required maxlength="200" value={value('title')} aria-describedby={errorId('title')} /></label>
-          <label>Original title <span>Optional</span><input name="original_title" maxlength="200" value={value('original_title')} aria-describedby={errorId('original_title')} /></label>
-          <div class="admin-field-pair">
-            <label>Work type <span>Required</span><select name="work_type">{workTypes.map((type)=><option value={type} selected={value('work_type')===type}>{type[0]?.toUpperCase()+type.slice(1)}</option>)}</select></label>
-            <label>Publication year <span>Optional</span><input name="publication_year" inputmode="numeric" value={value('publication_year')} aria-describedby={errorId('publication_year')} /></label>
-          </div>
-          <label>Date label <span>Optional</span><input name="date_label" maxlength="200" value={value('date_label')} /></label>
-          <fieldset class="admin-author-order" data-author-order>
-            <legend>Authors <span>Optional, ordered</span></legend>
-            <p>Attribution follows this order. Add an author, then use the arrow controls to reorder.</p>
+          <label>Title<input name="title" required maxlength="200" value={value('title')} aria-describedby={errorId('title')} /></label>
+          <fieldset class="admin-author-order" id="book-authors" data-author-order>
+            <legend>Authors</legend>
+            <p>Listed in attribution order.</p>
             <ol data-author-list>
-              {selectedAuthors.map((author)=><li data-author-id={author.id}><input type="hidden" name="author_ids" value={author.id}/><span data-author-label>{author.label}</span><span class="admin-row-actions"><button type="button" data-move="up" aria-label={`Move ${author.label} earlier`}>↑</button><button type="button" data-move="down" aria-label={`Move ${author.label} later`}>↓</button><button type="button" data-remove aria-label={`Remove ${author.label}`}>Remove</button></span></li>)}
+              {selectedAuthors.map((author)=><li data-author-id={author.id}><input type="hidden" name="author_ids" value={author.id}/><span data-author-label>{author.label}</span><span class="admin-row-actions"><button type="submit" name="author_action" value={`up:${author.id}`} formnovalidate data-move="up" aria-label={`Move ${author.label} earlier`}>↑</button><button type="submit" name="author_action" value={`down:${author.id}`} formnovalidate data-move="down" aria-label={`Move ${author.label} later`}>↓</button><button type="submit" name="author_action" value={`remove:${author.id}`} formnovalidate data-remove aria-label={`Remove ${author.label}`}>Remove</button></span></li>)}
             </ol>
-            <div class="admin-add-related"><select data-author-select aria-label="Author to add"><option value="">Select an author</option>{options.authors.map((author)=><option value={author.id} data-label={author.label} disabled={selectedAuthorIds.includes(author.id)}>{author.label}</option>)}</select><button type="button" data-author-add>Add author</button></div>
-            <template data-author-template><li data-author-id=""><input type="hidden" name="author_ids" value=""/><span data-author-label></span><span class="admin-row-actions"><button type="button" data-move="up">↑</button><button type="button" data-move="down">↓</button><button type="button" data-remove>Remove</button></span></li></template>
+            <div class="admin-add-related"><SearchableSourceSelector kind="author" label="Author to add" name="author_to_add" options={options.authors} selected="" emptyLabel="Select an author" takenIds={selectedAuthorIds}/><button type="submit" name="author_action" value="add" formnovalidate data-author-add disabled={recycled}>Add author</button></div>
+            <p class="admin-related-feedback" data-author-feedback role="status">{authorMessage??''}</p>
+            <details class="inline-source-create" data-inline-author open={Boolean(inlineAuthor)}><summary>Create new author</summary><div class="inline-source-create__fields"><InlineAuthorFields {...(inlineAuthor ?? {})}/><div class="inline-source-actions"><button type="submit" name="author_action" value="create" formaction="#book-authors" formnovalidate data-author-create disabled={recycled}>Save and add author</button></div></div></details>
+            <template data-author-template><li data-author-id=""><input type="hidden" name="author_ids" value=""/><span data-author-label></span><span class="admin-row-actions"><button type="submit" name="author_action" value="up" formnovalidate data-move="up">↑</button><button type="submit" name="author_action" value="down" formnovalidate data-move="down">↓</button><button type="submit" name="author_action" value="remove" formnovalidate data-remove>Remove</button></span></li></template>
             {errors.author_ids?.map((message)=><p class="admin-field-error" id="author_ids-error">{message}</p>)}
           </fieldset>
-          <label>Description <span>Optional</span><textarea name="description" rows="8" maxlength="20000">{value('description')}</textarea></label>
+          <label>Publication year<input name="publication_year" inputmode="numeric" value={value('publication_year')} aria-describedby={errorId('publication_year')} /></label>
+          <label>Description<textarea name="description" rows="5" maxlength="20000">{value('description')}</textarea></label>
+          <details class="admin-additional" open={Boolean(errors.original_title||errors.date_label)}><summary>Additional information</summary><div>
+            <label>Original title<input name="original_title" maxlength="200" value={value('original_title')} aria-describedby={errorId('original_title')} /></label>
+            <label>Date label<input name="date_label" maxlength="200" value={value('date_label')} /></label>
+          </div></details>
         </>
       )}
       {collection==='editions' && (
@@ -103,20 +108,9 @@ const previewBody=collection==='authors' ? value('biography') : collection==='bo
     </aside>
   </div>
 
-  <div class="admin-sticky-actions"><a href={`/admin/${collection}`}>Cancel</a><button type="submit" disabled={recycled}>{recordId?'Save changes':`Create ${config.label.toLowerCase()}`}</button></div>
+  <div class="admin-sticky-actions"><a href={recordId?`/admin/${collection}/${recordId}`:`/admin/${collection}`}>Cancel</a><button type="submit" disabled={recycled}>{recordId?'Save changes':`Create ${config.label.toLowerCase()}`}</button></div>
 </form>
 
-{recordId && dependencies && (
-  <section class="admin-dependencies" aria-labelledby="dependencies-heading">
-    <div class="admin-section-heading"><div><h2 id="dependencies-heading">Dependencies</h2><p>Source records are never silently detached from excerpts or related records.</p></div></div>
-    <ul>{dependencies.labels.map((label)=><li>{label}</li>)}</ul>
-    <form method="post">
-      <input type="hidden" name="csrf" value={csrf}/><input type="hidden" name="revision" value={revision}/><input type="hidden" name="action" value={recycled?'restore':'recycle'}/>
-      <button class={recycled?'admin-secondary-button':'admin-danger-button'} type="submit" disabled={!recycled&&dependencies.blocksRecycle}>{recycled?'Restore record':'Move to recycling bin'}</button>
-      {!recycled&&dependencies.blocksRecycle&&<p>Recycling is blocked until these relationships are reassigned or removed.</p>}
-    </form>
-  </section>
-)}
 
 <script>
   // @ts-nocheck -- Cloudflare Workers DOM declarations conflict with browser collection types in inline scripts.
@@ -124,14 +118,53 @@ const previewBody=collection==='authors' ? value('biography') : collection==='bo
   const updatePreview=()=>{if(!sourceForm)return;const data=new FormData(sourceForm);const collection=sourceForm.dataset.collection;const text=(name)=>String(data.get(name)??'').trim();const title=collection==='books'?text('title'):collection==='editions'?(text('title')||sourceForm.querySelector('[name="book_id"]')?.selectedOptions?.[0]?.text||'Untitled edition'):text('name');const titleNode=document.querySelector('[data-preview-title]');if(titleNode)titleNode.textContent=title||`New ${collection?.replace(/s$/,'')??'record'}`;const detail=collection==='authors'?text('lifespan_label'):collection==='books'?(text('original_title')||text('date_label')):collection==='editions'?[text('translator'),text('publisher'),text('date_label')].filter(Boolean).join(' · '):'';const detailNode=document.querySelector('[data-preview-detail]');if(detailNode){detailNode.textContent=detail;detailNode.hidden=!detail;}const body=collection==='authors'?text('biography'):(collection==='books'||collection==='topics'?text('description'):'');const bodyNode=document.querySelector('[data-preview-body]');if(bodyNode){bodyNode.replaceChildren();const paragraphs=body?body.split(/\n{2,}/):['Optional descriptive text will preview here.'];for(const content of paragraphs){const paragraph=document.createElement('p');paragraph.textContent=content;if(!body)paragraph.className='admin-preview-empty';bodyNode.append(paragraph);}}const credit=document.querySelector('[data-preview-credit]');if(credit&&collection==='books'){const authors=[...sourceForm.querySelectorAll('[data-author-label]')].map((node)=>node.textContent).filter(Boolean);credit.textContent=authors.length?`By ${authors.join(', ')}`:'';credit.hidden=authors.length===0;}};
   sourceForm?.addEventListener('input',updatePreview);
   sourceForm?.addEventListener('change',updatePreview);
-  const form=document.querySelector('[data-author-order]');
-  if(form){
-    const list=form.querySelector('[data-author-list]');
-    const select=form.querySelector('[data-author-select]');
-    const add=form.querySelector('[data-author-add]');
-    const template=form.querySelector('[data-author-template]');
-    const sync=()=>{if(!list||!select)return;const ids=[...list.querySelectorAll('[data-author-id]')].map((row)=>row.dataset.authorId);for(const option of select.options)option.disabled=Boolean(option.value&&ids.includes(option.value));select.value='';updatePreview();};
-    add?.addEventListener('click',()=>{if(!list||!select||!select.value||!template)return;const option=select.selectedOptions[0];if(!option)return;const row=template.content.firstElementChild.cloneNode(true);row.dataset.authorId=select.value;const input=row.querySelector('input');if(input)input.value=select.value;const label=option.dataset.label??option.text;const text=row.querySelector('[data-author-label]');if(text)text.textContent=label;for(const button of row.querySelectorAll('button'))button.setAttribute('aria-label',`${button.hasAttribute('data-remove')?'Remove':button.dataset.move==='up'?'Move earlier':'Move later'} ${label}`);list.append(row);sync();});
-    list?.addEventListener('click',(event)=>{const button=event.target.closest('button');const row=button?.closest('li');if(!button||!row)return;if(button.hasAttribute('data-remove'))row.remove();else if(button.dataset.move==='up'&&row.previousElementSibling)list.insertBefore(row,row.previousElementSibling);else if(button.dataset.move==='down'&&row.nextElementSibling)list.insertBefore(row.nextElementSibling,row);sync();});
+  // Disable after the entry list is built; a synchronously disabled submitter loses its name/value.
+  for(const formElement of document.querySelectorAll('[data-source-form],[data-single-submit]'))formElement.addEventListener('submit',(event)=>{const submitter=event.submitter;if(submitter instanceof HTMLButtonElement)setTimeout(()=>{submitter.disabled=true;},0);});
+  const authorOrder=document.querySelector('[data-author-order]');
+  if(authorOrder){
+    const list=authorOrder.querySelector('[data-author-list]');
+    const picker=authorOrder.querySelector('[data-source-picker]');
+    const add=authorOrder.querySelector('[data-author-add]');
+    const template=authorOrder.querySelector('[data-author-template]');
+    const feedback=authorOrder.querySelector('[data-author-feedback]');
+    const announce=(message)=>{if(feedback)feedback.textContent=message;};
+    const options=()=>picker?[...picker.querySelectorAll('input[name="author_to_add"]')]:[];
+    const sync=(clearSelection=false)=>{
+      if(!(list instanceof HTMLOListElement))return;
+      const ids=new Set([...list.querySelectorAll('[data-author-id]')].map((row)=>row.getAttribute('data-author-id')??''));
+      for(const input of options()){const taken=Boolean(input.value&&ids.has(input.value));input.disabled=taken;input.closest('label')?.toggleAttribute('data-taken',taken);}
+      if(clearSelection){const none=options().find((input)=>input.value==='');if(none){none.checked=true;none.dispatchEvent(new Event('change',{bubbles:true}));}}
+      updatePreview();
+    };
+    picker?.addEventListener('change',()=>announce(''));
+    add?.addEventListener('click',(event)=>{
+      event.preventDefault();
+      if(!(list instanceof HTMLOListElement)||!(template instanceof HTMLTemplateElement))return;
+      const chosen=options().find((input)=>input.checked);const id=chosen?.value;
+      if(!id){announce('Select an author before choosing Add author.');return;}
+      if(list.querySelector(`[data-author-id="${CSS.escape(id)}"]`)){sync(true);announce('That author is already associated with this book.');return;}
+      const row=template.content.firstElementChild?.cloneNode(true);
+      if(!(row instanceof HTMLLIElement)){announce('The author could not be added. Try reloading this form.');return;}
+      const label=chosen.closest('label')?.querySelector('span')?.textContent??'Author';
+      row.dataset.authorId=id;
+      const input=row.querySelector('input[name="author_ids"]');if(input instanceof HTMLInputElement)input.value=id;
+      const text=row.querySelector('[data-author-label]');if(text)text.textContent=label;
+      for(const button of row.querySelectorAll('button')){const verb=button.hasAttribute('data-remove')?'remove':button.dataset.move??'';button.value=`${verb}:${id}`;}
+      for(const button of row.querySelectorAll('button'))button.setAttribute('aria-label',`${button.hasAttribute('data-remove')?'Remove':button.dataset.move==='up'?'Move earlier':'Move later'} ${label}`);
+      list.append(row);sync(true);announce(`${label} added.`);
+    });
+    // Enter in a new-author field creates the author instead of saving the book.
+    authorOrder.querySelector('[data-inline-author]')?.addEventListener('keydown',(event)=>{if(event.key!=='Enter'||!(event.target instanceof HTMLInputElement))return;event.preventDefault();const create=authorOrder.querySelector('[data-author-create]');if(create instanceof HTMLButtonElement)create.click();});
+    list?.addEventListener('click',(event)=>{
+      if(!(event.target instanceof Element)||!(list instanceof HTMLOListElement))return;
+      const button=event.target.closest('button');const row=button?.closest('li');if(!(button instanceof HTMLButtonElement)||!(row instanceof HTMLLIElement))return;
+      event.preventDefault();
+      const label=row.querySelector('[data-author-label]')?.textContent??'Author';
+      if(button.hasAttribute('data-remove')){row.remove();announce(`${label} removed.`);}
+      else if(button.dataset.move==='up'&&row.previousElementSibling){list.insertBefore(row,row.previousElementSibling);announce(`${label} moved earlier.`);}
+      else if(button.dataset.move==='down'&&row.nextElementSibling){list.insertBefore(row.nextElementSibling,row);announce(`${label} moved later.`);}
+      sync(false);
+    });
+    sync(false);
   }
 </script>

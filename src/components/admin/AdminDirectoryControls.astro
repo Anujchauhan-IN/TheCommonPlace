@@ -1,0 +1,74 @@
+---
+import Icon from '../Icon.astro';
+
+interface Option { value: string; label: string }
+interface Props {
+  query: string;
+  total: number;
+  noun: string;
+  sort: string;
+  sortOptions: Option[];
+  filterName: string;
+  filterLabel: string;
+  filterValue: string;
+  filterOptions: Option[];
+  defaultFilter: string;
+  activeLabels?: string[];
+  placeholder: string;
+}
+const { query, total, noun, sort, sortOptions, filterName, filterLabel, filterValue, filterOptions, activeLabels = [], placeholder } = Astro.props;
+const excluded = new Set(['q','sort',filterName,'page','saved']);
+const preserved = [...Astro.url.searchParams.entries()].filter(([name])=>!excluded.has(name));
+---
+
+<form method="get" class="admin-directory-controls" role="search" data-directory-form>
+  {preserved.map(([name,value])=><input type="hidden" name={name} value={value}/>)}
+  <div class="admin-directory-search">
+    <label>
+      <span class="sr-only">Search</span>
+      <Icon name="search" size={18}/>
+      <input type="search" name="q" value={query} placeholder={placeholder} autocomplete="off" data-directory-search />
+    </label>
+    <details class="admin-directory-filters" data-directory-filters>
+      <summary aria-label="Show sorting and filters"><Icon name="filter" size={19}/><span>Filters</span></summary>
+      <div>
+        <label><span>Sort</span><select name="sort" data-directory-immediate>{sortOptions.map((option)=><option value={option.value} selected={sort===option.value}>{option.label}</option>)}</select></label>
+        <label><span>{filterLabel}</span><select name={filterName} data-directory-immediate>{filterOptions.map((option)=><option value={option.value} selected={filterValue===option.value}>{option.label}</option>)}</select></label>
+      </div>
+    </details>
+    <noscript><button type="submit">Update</button></noscript>
+  </div>
+  <div class="admin-directory-summary">
+    <span>{total} {noun}{total===1?'':'s'}</span>
+    {activeLabels.length>0&&<span>{activeLabels.join(' · ')}</span>}
+  </div>
+</form>
+
+<script>
+  for (const form of document.querySelectorAll('[data-directory-form]')) {
+    if (!(form instanceof HTMLFormElement) || form.dataset.enhanced === 'true') continue;
+    form.dataset.enhanced = 'true';
+    let timer = 0;
+    const search = form.querySelector('[data-directory-search]');
+    const submit = () => { const page=form.querySelector('[name="page"]'); page?.remove(); form.requestSubmit(); };
+    search?.addEventListener('input', () => { window.clearTimeout(timer); timer=window.setTimeout(submit,280); });
+    for (const control of form.querySelectorAll('[data-directory-immediate]')) control.addEventListener('change',submit);
+    const filters = form.querySelector('[data-directory-filters]');
+    if (filters instanceof HTMLDetailsElement) {
+      filters.open = false;
+      const summary = filters.querySelector('summary');
+      const close = (restoreFocus: boolean) => {
+        if (!filters.open) return;
+        filters.open = false;
+        if (restoreFocus) summary?.focus();
+      };
+      // The summary toggles natively; taps on controls inside the panel are inside `filters` and never close it.
+      document.addEventListener('pointerdown', (event) => {
+        if (event.target instanceof Node && !filters.contains(event.target)) close(false);
+      });
+      document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && filters.open) { event.preventDefault(); close(true); }
+      });
+    }
+  }
+</script>

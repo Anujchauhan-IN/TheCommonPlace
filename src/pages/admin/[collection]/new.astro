@@ -1,7 +1,7 @@
 ---
 import SourceRecordForm from '../../../components/admin/SourceRecordForm.astro';
 import AdminLayout from '../../../layouts/AdminLayout.astro';
-import { emptySourceValues, getSourceOptions, isSourceCollection, saveSourceRecord, sourceConfig } from '../../../server/source-records';
+import { handleAuthorFormAction, emptySourceValues, getSourceOptions, isSourceCollection, saveSourceRecord, sourceConfig, type InlineAuthorValues } from '../../../server/source-records';
 import { issueCsrfToken, readFormDataWithinLimit, verifyCsrfToken, verifySameOrigin } from '../../../server/security';
 import { createRequestSupabaseClient } from '../../../server/supabase';
 
@@ -14,12 +14,15 @@ const supabase=createRequestSupabaseClient(Astro);
 let values=emptySourceValues(collection);
 let errors:Record<string,string[]>={};
 let message:string|null=null;
+let authorMessage:string|null=null;
+let inlineAuthor:InlineAuthorValues|null=null;
 if(Astro.request.method==='POST'){
   const form=await readFormDataWithinLimit(Astro);
   if(!form){Astro.response.status=413;message='The submitted form was too large or malformed.';}
   else if(!verifySameOrigin(Astro)||!verifyCsrfToken(Astro,form.get('csrf'))){Astro.response.status=403;message='The form expired or came from another origin. Reload and try again.';}
   else if(!supabase){Astro.response.status=503;message='Database access is temporarily unavailable.';}
-  else {const result=await saveSourceRecord(supabase,collection,form,null,null);values=result.values;errors=result.fieldErrors??{};message=result.message??null;if(result.ok&&result.id)return Astro.redirect(`/admin/${collection}/${result.id}?saved=created`,303);Astro.response.status=422;}
+  else if(collection==='books'&&form.has('author_action')){const result=await handleAuthorFormAction(supabase,form);if(result){values=result.values;authorMessage=result.message;inlineAuthor=result.inline??null;}}
+  else {const result=await saveSourceRecord(supabase,collection,form,null,null);values=result.values;errors=result.fieldErrors??{};message=result.message??null;if(result.ok&&result.id)return Astro.redirect(`/admin/${collection}?saved=created`,303);Astro.response.status=422;}
 }
 let options={authors:[],books:[]} as Awaited<ReturnType<typeof getSourceOptions>>;
 try{if(supabase)options=await getSourceOptions(supabase);}catch{message??='Related source options could not be loaded.';}
@@ -28,5 +31,5 @@ try{if(supabase)options=await getSourceOptions(supabase);}catch{message??='Relat
 <AdminLayout title={`New ${config.label.toLowerCase()} — Administration`} heading={`New ${config.label.toLowerCase()}`} description="Create the source record now; all optional metadata may be completed later." csrf={csrf}>
   <nav class="admin-breadcrumb" aria-label="Breadcrumb"><a href={`/admin/${collection}`}>{config.plural}</a><span>/</span><span>New</span></nav>
   {message&&<p class="admin-inline-notice" role="alert">{message}</p>}
-  <SourceRecordForm collection={collection} values={values} errors={errors} csrf={csrf} options={options}/>
+  <SourceRecordForm collection={collection} values={values} errors={errors} csrf={csrf} options={options} authorMessage={authorMessage} inlineAuthor={inlineAuthor}/>
 </AdminLayout>

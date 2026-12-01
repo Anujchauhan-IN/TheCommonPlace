@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it } from 'vitest';
 import type { Database } from '../database.types';
-import { getEditorialCounts } from '../src/server/admin-dashboard';
+import { getEditorialCounts, getRecentDrafts } from '../src/server/admin-dashboard';
 
 type QueryTrace = { operation: string; arguments: unknown[] }[];
 
@@ -75,6 +75,24 @@ describe('Phase 04.1 administration shell', () => {
     expect(traces[2]).toContainEqual({ operation: 'in', arguments: ['status', ['published', 'scheduled']] });
   });
 
+  it('loads no more than five recently edited active drafts', async () => {
+    const trace: QueryTrace = [];
+    const row={id:'10000000-0000-4000-8000-000000000001',title:'Draft',body:'Body',updated_at:'2026-11-30T00:00:00.000Z'};
+    const rows=[row];
+    const builder={
+      select(...arguments_:unknown[]){trace.push({operation:'select',arguments:arguments_});return builder;},
+      is(...arguments_:unknown[]){trace.push({operation:'is',arguments:arguments_});return builder;},
+      eq(...arguments_:unknown[]){trace.push({operation:'eq',arguments:arguments_});return builder;},
+      order(...arguments_:unknown[]){trace.push({operation:'order',arguments:arguments_});return builder;},
+      limit(...arguments_:unknown[]){trace.push({operation:'limit',arguments:arguments_});return Promise.resolve({data:rows,error:null});},
+    };
+    const client={from:()=>builder} as unknown as SupabaseClient<Database>;
+    await expect(getRecentDrafts(client)).resolves.toEqual([{id:row.id,title:'Draft',body:'Body',updatedAt:row.updated_at}]);
+    expect(trace).toContainEqual({operation:'is',arguments:['deleted_at',null]});
+    expect(trace).toContainEqual({operation:'eq',arguments:['status','draft']});
+    expect(trace).toContainEqual({operation:'limit',arguments:[5]});
+  });
+
   it('shows an unavailable state instead of false zero counts when a query fails', async () => {
     const { client } = createCountClient([0, 0, 0, 0, 0], 2);
     await expect(getEditorialCounts(client)).resolves.toEqual({ available: false });
@@ -83,8 +101,9 @@ describe('Phase 04.1 administration shell', () => {
   it('exposes only available administration navigation', async () => {
     const layout = await readFile('src/layouts/AdminLayout.astro', 'utf8');
     expect(layout).toContain("{ label: 'Dashboard', href: '/admin'");
-    for (const route of ['authors', 'books', 'editions', 'topics']) expect(layout).toContain(`href: '/admin/${route}'`);
-    expect(layout).not.toMatch(/href:\s*'\/admin\/(excerpts|revisions|trash|export)'/);
+    expect(layout).toContain("{ label: 'Drafts', href: '/admin/excerpts?status=draft'");
+    for (const route of ['excerpts', 'authors', 'books', 'editions', 'topics']) expect(layout).toContain(`href: '/admin/${route}'`);
+    expect(layout).not.toMatch(/href:\s*'\/admin\/(revisions|trash|export)'/);
     expect(layout).toContain('method="post" action="/admin/logout"');
     expect(layout).toContain('name="csrf"');
     expect(layout).toContain('noindex, nofollow');

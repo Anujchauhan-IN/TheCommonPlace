@@ -1,43 +1,56 @@
-/* global HTMLDetailsElement, HTMLElement, Node, document */
+/* global CSS, Element, HTMLButtonElement, HTMLDetailsElement, HTMLElement, Node, document */
 
 (() => {
-  document.addEventListener('DOMContentLoaded', () => {
-    const menu = document.querySelector('[data-site-menu]');
-    const toggle = document.querySelector('[data-menu-toggle]');
-    const panel = document.querySelector('[data-menu-panel]');
+  const enhance = () => {
+    for (const menu of document.querySelectorAll('[data-menu]')) {
+      if (!(menu instanceof HTMLDetailsElement) || menu.dataset.enhanced === 'true') continue;
+      menu.dataset.enhanced = 'true';
+      const toggle = menu.querySelector('[data-menu-toggle]');
+      const panel = menu.querySelector('[data-menu-panel]');
+      const menuId = menu.dataset.menu ?? '';
+      const backdrop = document.querySelector(`[data-menu-backdrop="${CSS.escape(menuId)}"]`);
 
-    if (
-      !(menu instanceof HTMLDetailsElement) ||
-      !(toggle instanceof HTMLElement) ||
-      !(panel instanceof HTMLElement)
-    ) return;
+      const sync = () => {
+        const open = menu.open;
+        toggle?.setAttribute('aria-expanded', String(open));
+        toggle?.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
+        if (backdrop instanceof HTMLButtonElement) backdrop.hidden = !open;
+      };
+      const close = (restoreFocus = false) => {
+        if (!menu.open) return;
+        menu.open = false;
+        sync();
+        if (restoreFocus && toggle instanceof HTMLElement) toggle.focus();
+      };
 
-    const updateState = () => {
-      toggle.setAttribute('aria-expanded', String(menu.open));
-      toggle.setAttribute('aria-label', menu.open ? 'Close menu' : 'Open menu');
-    };
+      menu.addEventListener('toggle', sync);
+      panel?.addEventListener('click', (event) => {
+        if (!(event.target instanceof Element)) return;
+        if (event.target.closest('a,[data-menu-close]')) close(false);
+      });
+      backdrop?.addEventListener('pointerdown', (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        close(true);
+      });
+      backdrop?.addEventListener('click', (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        close(true);
+      });
+      document.addEventListener('click', (event) => {
+        if (event.target instanceof Node && !menu.contains(event.target) && event.target !== backdrop) close(false);
+      });
+      document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && menu.open) {
+          event.preventDefault();
+          close(true);
+        }
+      });
+      sync();
+    }
+  };
 
-    const closeMenu = ({ restoreFocus = false } = {}) => {
-      if (!menu.open) return;
-      menu.open = false;
-      if (restoreFocus) toggle.focus();
-    };
-
-    menu.addEventListener('toggle', updateState);
-
-    document.addEventListener('click', (event) => {
-      if (event.target instanceof Node && !menu.contains(event.target)) closeMenu();
-    });
-
-    document.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape') closeMenu({ restoreFocus: true });
-    });
-
-    panel.addEventListener('click', (event) => {
-      const target = event.target;
-      if (target instanceof HTMLElement && target.closest('a')) closeMenu();
-    });
-
-    updateState();
-  });
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', enhance, { once: true });
+  else enhance();
 })();

@@ -1,8 +1,10 @@
 ---
+import FloatingComposeAction from '../components/admin/FloatingComposeAction.astro';
 import Icon from '../components/Icon.astro';
 import ThemeToggle from '../components/ThemeToggle.astro';
 import '../styles/global.css';
 import '../styles/phase04-source-records.css';
+import '../styles/phase04-excerpt-editor.css';
 
 interface Props {
   title: string;
@@ -13,14 +15,23 @@ interface Props {
 
 const { title, heading, description, csrf } = Astro.props;
 const path = Astro.url.pathname;
+const status = Astro.url.searchParams.get('status');
+const isFormRoute = /\/(new|edit)\/?$/.test(path);
+const showFloatingCompose = !isFormRoute;
 const navigation = [
   { label: 'Dashboard', href: '/admin', icon: 'dashboard' as const },
-  { label: 'Authors', href: '/admin/authors', icon: 'society' as const },
+  { label: 'Drafts', href: '/admin/excerpts?status=draft', icon: 'drafts' as const, drafts: true },
+  { label: 'Excerpts', href: '/admin/excerpts', icon: 'quote' as const },
+  { label: 'Authors', href: '/admin/authors', icon: 'people' as const },
   { label: 'Books', href: '/admin/books', icon: 'book' as const },
-  { label: 'Editions', href: '/admin/editions', icon: 'bookmark' as const },
-  { label: 'Topics', href: '/admin/topics', icon: 'knowledge' as const },
+  { label: 'Editions', href: '/admin/editions', icon: 'library' as const },
+  { label: 'Topics', href: '/admin/topics', icon: 'tags' as const },
 ];
-const isCurrent = (href: string) => path === href || (href !== '/admin' && path.startsWith(`${href}/`));
+const isCurrent = (item: typeof navigation[number]) => item.drafts
+  ? path === '/admin/excerpts' && status === 'draft'
+  : item.href === '/admin/excerpts'
+    ? path.startsWith('/admin/excerpts') && !(path === '/admin/excerpts' && status === 'draft')
+    : path === item.href || (item.href !== '/admin' && path.startsWith(`${item.href}/`));
 
 Astro.response.headers.set('Cache-Control', 'private, no-store');
 ---
@@ -34,6 +45,7 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
     <meta name="theme-color" content="#17382D" />
     <title>{title}</title>
     <script is:inline src="/scripts/theme.js"></script>
+    <script is:inline src="/scripts/menu.js"></script>
   </head>
   <body class="admin-body">
     <a class="skip-link" href="#admin-main">Skip to content</a>
@@ -44,19 +56,20 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
           <small>Administration</small>
         </a>
         <div class="admin-topbar__actions">
-          <a class="admin-website-link" href="/">
+          <a class="admin-compose-link" href="/admin/excerpts/new" aria-label="Compose excerpt"><Icon name="pen" size={18}/><span>Compose</span></a>
+          <a class="admin-website-link" href="/" aria-label="View website">
             <Icon name="external" size={18} />
             <span>View website</span>
           </a>
           <span class="admin-desktop-theme"><ThemeToggle /></span>
-          <details class="admin-mobile-menu">
-            <summary class="admin-icon-action" aria-label="Open administration menu">
+          <details class="admin-mobile-menu" data-menu="admin">
+            <summary class="admin-icon-action" aria-label="Open menu" aria-expanded="false" data-menu-toggle>
               <Icon name="menu" size={25} />
             </summary>
-            <div class="admin-mobile-menu__panel">
+            <div class="admin-mobile-menu__panel" data-menu-panel>
               <nav aria-label="Administration navigation">
                 {navigation.map((item) => (
-                  <a href={item.href} aria-current={isCurrent(item.href) ? 'page' : undefined}>
+                  <a href={item.href} aria-current={isCurrent(item) ? 'page' : undefined}>
                     <Icon name={item.icon} size={20} />
                     <span>{item.label}</span>
                   </a>
@@ -65,17 +78,18 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
               <div class="admin-mobile-theme"><span>Appearance</span><ThemeToggle /></div>
               <form method="post" action="/admin/logout">
                 <input type="hidden" name="csrf" value={csrf} />
-                <button type="submit"><Icon name="logout" size={20} />Sign out</button>
+                <button type="submit" data-menu-close><Icon name="logout" size={20} />Sign out</button>
               </form>
             </div>
           </details>
+          <button class="menu-backdrop" type="button" data-menu-backdrop="admin" aria-label="Close menu" hidden></button>
         </div>
       </header>
 
       <aside class="admin-sidebar" aria-label="Administration sidebar">
         <nav class="admin-nav" aria-label="Administration navigation">
           {navigation.map((item) => (
-            <a href={item.href} aria-current={isCurrent(item.href) ? 'page' : undefined}>
+            <a href={item.href} aria-current={isCurrent(item) ? 'page' : undefined}>
               <Icon name={item.icon} size={20} />
               <span>{item.label}</span>
             </a>
@@ -93,14 +107,14 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
       <main class="admin-main" id="admin-main">
         <header class="admin-page-header">
           <div>
-            <p class="admin-context">Editorial workspace</p>
             <h1>{heading}</h1>
             {description && <p>{description}</p>}
           </div>
-          <span class="admin-private-label"><Icon name="lock" size={16} />Private</span>
+          <slot name="header-action" />
         </header>
         <slot />
       </main>
     </div>
+    {showFloatingCompose && <FloatingComposeAction />}
   </body>
 </html>
