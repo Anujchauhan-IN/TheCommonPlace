@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import type { Database, Enums, Tables } from '../../database.types';
 import { plainNewlines, toSnapshot } from '../lib/autosave/snapshot';
+import { effectiveState, type EffectiveState } from '../lib/publication/state';
 
 type AdminClient = SupabaseClient<Database>;
 type RpcResult = { data: unknown; error: { code?: string; message: string } | null };
@@ -26,9 +27,12 @@ const excerptSchema = z.object({
   if (new Set(value.topic_ids).size !== value.topic_ids.length) context.addIssue({ code: 'custom', path: ['topic_ids'], message: 'Each topic may be selected only once.' });
 });
 
+/** Full validation shared by explicit save and publication. */
+export const validateExcerptValues = (values: ExcerptValues) => excerptSchema.safeParse(values);
+
 export type ExcerptRecord = Tables<'excerpts'>;
 export interface ExcerptValues { [key: string]: string | string[] }
-export interface ExcerptListItem { uncommitted: boolean; draftRevision: number | null; id: string; title: string | null; body: string; slug: string; status: string; updatedAt: string; revision: number; author: string | null; book: string | null }
+export interface ExcerptListItem { effective: EffectiveState; publishAt: string | null; uncommitted: boolean; draftRevision: number | null; id: string; title: string | null; body: string; slug: string; status: string; updatedAt: string; revision: number; author: string | null; book: string | null }
 export interface ExcerptListResult { items: ExcerptListItem[]; total: number; page: number; pageCount: number; query: string; sort: string; status: string }
 export interface ExcerptOptions {
   authors: Array<{ id: string; label: string }>;
@@ -76,8 +80,9 @@ export async function listExcerpts(client: AdminClient, url: URL): Promise<Excer
   const requestedStatus = url.searchParams.get('status') ?? 'all';
   const status = ['all', 'draft', 'unpublished', 'published', 'scheduled', 'live', 'recycled'].includes(requestedStatus) ? requestedStatus : 'all';
   const from = (page - 1) * 20;
-  const timestamp = new Date().toISOString();
-  let builder = client.from('excerpts').select('id,title,body,slug,status,updated_at,revision,authors(name),books(title)', { count: 'exact' });
+  const now = Date.now();
+  const timestamp = new Date(now).toISOString();
+  let builder = client.from('excerpts').select('id,title,body,slug,status,publish_at,deleted_at,updated_at,revision,authors(name),books(title)', { count: 'exact' });
   if (status === 'recycled') builder = builder.not('deleted_at', 'is', null);
   else {
     builder = builder.is('deleted_at', null);
@@ -94,7 +99,7 @@ export async function listExcerpts(client: AdminClient, url: URL): Promise<Excer
     const draft = working.get(row.id);
     return {
       id: row.id, title: draft ? draft.title : row.title, body: draft ? draft.body : row.body, uncommitted: Boolean(draft), draftRevision: draft?.revision ?? null,
-      slug: row.slug, status: row.status, updatedAt: row.updated_at, revision: row.revision,
+      slug: row.slug, status: row.status, effective: effectiveState(row, now), publishAt: row.publish_at, updatedAt: row.updated_at, revision: row.revision,
       author: row.authors?.name ?? null, book: row.books?.title ?? null,
     };
   });
@@ -133,7 +138,7 @@ export async function getExcerptOptions(client: AdminClient): Promise<ExcerptOpt
 }
 
 function slugify(value: string): string { return value.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 110) || 'excerpt'; }
-async function availableSlug(client: AdminClient, requested: string, title: string, body: string, id: string | null): Promise<string> {
+export async function availableSlug(client: AdminClient, requested: string, title: string, body: string, id: string | null): Promise<string> {
   const base = requested || slugify(title || Array.from(body).slice(0, 70).join(''));
   // An automatic slug this excerpt already holds is kept, so a retried save submits the identical value.
   if (!requested && id) {

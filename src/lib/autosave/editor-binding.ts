@@ -1,5 +1,6 @@
 import { copyText, deviceRecordItem, saveAsNewDraft } from './device-records';
 import { AutosaveEngine, type EngineState, type SaveStatus } from './engine';
+import { bindPublication } from '../publication/client';
 import { classifyRecovery } from './recovery';
 import { SNAPSHOT_FIELDS, toSnapshot, type DraftSnapshot } from './snapshot';
 import { bufferKey, createIndexedDbStore, type DraftRecord } from './store';
@@ -36,7 +37,7 @@ export async function bindDraftEditor(form: HTMLFormElement, panel: HTMLElement)
   const element = <T extends Element>(selector: string) => form.querySelector<T>(selector);
   const part = (name: string) => form.querySelector<HTMLElement>(`[data-draft-${name}]`);
   const field = (name: string) => form.elements.namedItem(name);
-  const regions = [...form.querySelectorAll<HTMLElement>('.excerpt-editor__layout,.excerpt-editor__toolbar>div,.admin-sticky-actions')];
+  const regions = [...form.querySelectorAll<HTMLElement>('.excerpt-editor__layout,.excerpt-editor__toolbar>div,.admin-sticky-actions,.publication')];
   const setEditable = (editable: boolean) => { for (const region of regions) region.inert = !editable; };
   const slug = element<HTMLInputElement>('[data-slug]');
   let slugEdited = Boolean(slug?.defaultValue);
@@ -198,6 +199,26 @@ export async function bindDraftEditor(form: HTMLFormElement, panel: HTMLElement)
       form.requestSubmit(submitter);
     })();
   }, true);
+
+  // Publication is explicit: this runs only from a confirmed dialog, never from autosave, recovery or reconnection.
+  bindPublication(form, {
+    csrf: () => transport.csrf,
+    lock: (locked) => setEditable(!locked),
+    notify: (text) => { say('message', text); part('message')?.scrollIntoView({ block: 'nearest' }); },
+    async prepare() {
+      engine.change(read());
+      const status = await engine.flush();
+      if (status !== 'saved' && status !== 'empty') return { ok: false, message: `Not published: the latest changes are not saved to the server yet. ${engine.state.message || 'Your text is still here.'}` };
+      const { base, draft } = engine.state;
+      const snapshot = engine.snapshot;
+      return { ok: true, base, draft, title: snapshot.title, body: snapshot.body, hasChanges: draft !== null };
+    },
+    async finished() {
+      engine.stop(); leaving = true;
+      // The published content covers this tab's device copy; kept copies stay.
+      try { for (const record of await store.list(adminId)) if (record.key === bufferKey(adminId, excerptId)) await store.remove(record.key, record.stamp); } catch { /* A leftover copy is offered again, never lost. */ }
+    },
+  });
 
   const removeDraft = async (action: 'discard' | 'delete') => {
     const question = action === 'discard' ? 'Discard working changes and return to the last saved version?' : 'Delete this draft? It moves to the recycle bin with its content; restoring excerpts is not available until the recycling bin phase.';

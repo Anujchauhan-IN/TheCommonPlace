@@ -1,11 +1,12 @@
 ---
 import Icon from '../Icon.astro';
-interface Props { id: string; title: string; csrf: string; revision: number; draftRevision: number | null; edit?: boolean }
-const { id, title, csrf, revision, draftRevision, edit = true } = Astro.props;
+interface Props { id: string; title: string; csrf: string; revision: number; draftRevision: number | null; edit?: boolean; summary?: string; publish?: boolean }
+const { id, title, csrf, revision, draftRevision, edit = true, summary = '', publish = true } = Astro.props;
 const adminId = Astro.locals?.administratorId ?? '';
 ---
-<div class="draft-row-actions">
+<div class="draft-row-actions" data-publication data-excerpt-id={id} data-admin-id={adminId} data-csrf={csrf} data-state="draft" data-base={revision} data-draft={draftRevision ?? ''} data-title={title} data-summary={summary}>
   {edit && <a href={`/admin/excerpts/${id}/edit`} aria-label={`Edit draft: ${title}`} title="Edit draft"><Icon name="pen" size={18}/></a>}
+  {publish && <button type="button" class="draft-row-actions__publish" data-publication-action="publish_now" aria-label={`Publish or schedule: ${title}`} title="Publish or schedule"><Icon name="publish" size={18}/></button>}
   <form method="post" data-recycle-draft>
     <input type="hidden" name="csrf" value={csrf} />
     <input type="hidden" name="admin_id" value={adminId} />
@@ -18,6 +19,9 @@ const adminId = Astro.locals?.administratorId ?? '';
 </div>
 
 <script>
+  import { bindPublication } from '../../lib/publication/client';
+  // Publishes the saved working copy named by this row; text only on this device is not included.
+  bindPublication(document, null);
   for (const form of document.querySelectorAll<HTMLFormElement>('[data-recycle-draft]')) {
     form.addEventListener('submit', (event) => {
       const button = form.querySelector('button');

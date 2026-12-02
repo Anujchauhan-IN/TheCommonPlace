@@ -3,7 +3,7 @@
 Last updated: 2 December 2026
 
 ## Current status
-- Current phase: Phase 04.4 is complete and closed (2 December 2026); Phase 04.5 awaits approval of its proposal. Phase 04.3 and the approved pre-Phase 04.4 changes passed remote database verification; the 04.3 authenticated Android UI check was not separately recorded as passed
+- Current phase: Phase 04.5 (publication and scheduling) is complete and closed (2 December 2026). Phase 04.6 has not begun
 - Pre-Phase 04.4 changes (books only, inline author creation, excerpt classification and standalone attribution) are implemented and their migration `20261201040310` passed remote verification
 - Authoritative plan: `project-plan.md` (version 2.1; records the approved Phase 04.4 architecture, Phase 08.5 and its service-worker exception; adds the Phase 04.4 and offline workspace requirements and moves edition management into book editing in Phase 04.10; records the completed Phase 04.3 interrupted-refinement requirements and the CSP-compatible script rule; includes the final Phase 04.3 mobile floating Compose action, dashboard/drafts/recycling requirements, Phase 04.5 publication requirements, Phase 04.7 centralized-bin requirements, Phase 05 authoritative homepage-placement workflow and the offline architecture gate)
 - Approved references inspected: `design/homepage-reference.png`, `design/excerpts-reference.png`, `design/authors-reference.png`, `design/books-reference.png`, `design/topic-reference.png`
@@ -552,5 +552,26 @@ Operator-confirmed: migration `20261201040410` applied and `database.types.ts` r
 - Sign-out warning: not exercised in Phase 04.4.
 - Second-device concurrent editing of one excerpt (conflict copies, server revision checks, per-excerpt locking against real concurrent connections): not exercised; the local engine used for scripts has a single connection.
 
+## Phase 04.5 publication and scheduling (2 December 2026)
+- Approved plan refinements recorded in `project-plan.md` (version 2.2).
+- Added append-only migration `20261202040610_excerpt_publication.sql`: `private.excerpt_effective_state`, `admin_publish_excerpt` (publish now, schedule, update scheduled content, publish changes) and `admin_set_excerpt_state` (unpublish, return to draft, reschedule). Both are invoker-security and check membership, AAL2 and the active session. Under the per-excerpt lock they recheck effective state, committed revision and working-draft revision, apply the working snapshot read from the database, preserve the first publication time and live address, record one revision and an idempotent audit receipt keyed by the operation identifier, and keep working changes during state-only changes. No table, column or policy changed; due scheduled content stays visible through the existing `now()` predicate (no job; public pages remain `no-store`).
+- Server: `src/server/publication.ts` and `POST /api/admin/excerpts/{id}/publication` (same-origin, CSRF, 4 KiB cap, administrator-bound). Client: one confirmation dialog (`src/lib/publication/client.ts`) flushes pending autosaves first, binds the confirmation to the saved versions, reuses the operation identifier on retry and offers the public link. Editor: primary action plus menu. Drafts directory and draft detail: Publish icon. Directory and detail pages now show effective states and IST times.
+- Publication needs JavaScript, like discard and delete. Re-publishing an unpublished excerpt sets a new live time (first publication time kept). A live excerpt's slug cannot change.
+- Verification: `check` (0 diagnostics), `lint`, `npm test` (162 tests), `npm run test:browser` (56 tests; 11 cover publication) and `git diff --check` passed. All migrations and every rollback script passed on local PGlite (`phase04_5.sql` fails when the reschedule guard is weakened). The Android device and real endpoints against Supabase were not exercised. The first browser run exposed an inverted editor lock; it was fixed and the tests were not changed.
+
+### Verification status (2 December 2026)
+- Operator-confirmed: migration `20261202040610` applied and `.verification/phase04_5-ready.sql` passed (`leftover_excerpts` and `leftover_drafts` both 0).
+- Operator-confirmed: Android publication and scheduling work.
+- Regenerated `database.types.ts` inspected: `admin_publish_excerpt` (8 arguments) and `admin_set_excerpt_state` (6 arguments) match the migration and the calls in `src/server/publication.ts`. `npm run check` reports 0 diagnostics.
+- Android UI corrections: the three-dot menu now closes on an outside tap or focus change, Escape (focus returns to the toggle), choosing an action and a second toggle; the confirmation dialogs were top-left because the global reset removed the dialog's automatic margins, and are now centred horizontally and vertically with a 12px margin, internal scrolling and no horizontal overflow. Transitions are unchanged; an effectively published excerpt still cannot be rescheduled. Applied migrations were not modified.
+- Verification of the corrections: 17 publication browser tests (6 new: menu closing and focus, keyboard, centring at 360px, 320px and 1280px, short-viewport scrolling), `check`, `lint` and `git diff --check` passed. Unrelated tests were not repeated.
+- Not exercised on the device: the corrected menu and dialog positions.
+
+### Phase 05 requirements recorded (operator, 2 December 2026)
+- Publishing, scheduling or a schedule coming due must never assign an excerpt to a featured or longer-reading section automatically.
+- Homepage placement is controlled explicitly by the administrator, with appropriate empty-section behaviour and duplicate prevention.
+- Featured passages remain title-free as currently designed.
+- These are not yet in `project-plan.md` (frozen); add them there only with approval.
+
 ## Next phase
-Phase 04.5 awaits approval of its proposal; do not implement it before then.
+Phase 04.6 (revision history) awaits a request.

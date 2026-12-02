@@ -987,6 +987,52 @@ export type Database = {
         Args: { p_draft_revision: number; p_id: string }
         Returns: undefined
       }
+      admin_publish_excerpt: {
+        Args: {
+          p_action: string
+          p_base_revision: number
+          p_draft_revision: number
+          p_expected_state: string
+          p_id: string
+          p_operation_id: string
+          p_publish_at: string
+          p_slug: string
+        }
+        Returns: {
+          author_id: string | null
+          body: string
+          body_hash: string | null
+          book_id: string | null
+          chapter: string | null
+          classification:
+            | Database["public"]["Enums"]["excerpt_classification"]
+            | null
+          context: string | null
+          created_at: string
+          deleted_at: string | null
+          edition_id: string | null
+          first_published_at: string | null
+          id: string
+          page_reference: string | null
+          publish_at: string | null
+          revision: number
+          seo_description: string | null
+          seo_title: string | null
+          slug: string
+          source_date_label: string | null
+          source_title: string | null
+          source_url: string | null
+          status: Database["public"]["Enums"]["publication_status"]
+          title: string | null
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "excerpts"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       admin_recycle_excerpt_draft: {
         Args: { p_draft_revision: number; p_id: string; p_revision: number }
         Returns: undefined
@@ -1242,6 +1288,50 @@ export type Database = {
         SetofOptions: {
           from: "*"
           to: "excerpt_working_drafts"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      admin_set_excerpt_state: {
+        Args: {
+          p_action: string
+          p_base_revision: number
+          p_expected_state: string
+          p_id: string
+          p_operation_id: string
+          p_publish_at: string
+        }
+        Returns: {
+          author_id: string | null
+          body: string
+          body_hash: string | null
+          book_id: string | null
+          chapter: string | null
+          classification:
+            | Database["public"]["Enums"]["excerpt_classification"]
+            | null
+          context: string | null
+          created_at: string
+          deleted_at: string | null
+          edition_id: string | null
+          first_published_at: string | null
+          id: string
+          page_reference: string | null
+          publish_at: string | null
+          revision: number
+          seo_description: string | null
+          seo_title: string | null
+          slug: string
+          source_date_label: string | null
+          source_title: string | null
+          source_url: string | null
+          status: Database["public"]["Enums"]["publication_status"]
+          title: string | null
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "excerpts"
           isOneToOne: true
           isSetofReturn: false
         }

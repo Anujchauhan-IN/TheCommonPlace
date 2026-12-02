@@ -1,0 +1,25 @@
+---
+import Icon from '../Icon.astro';
+import { actionSet, ACTION_LABELS, describeState, publicPath, type EffectiveState } from '../../lib/publication/state';
+
+export interface PublicationContext {
+  state: EffectiveState;
+  publishAt: string | null;
+  slug: string | null;
+  base: number | null;
+  draft: number | null;
+  /** Working changes exist that the live or scheduled version does not have. */
+  changes: boolean;
+}
+interface Props extends PublicationContext { excerptId: string; adminId: string; csrf: string }
+const { excerptId, adminId, csrf, state, publishAt, slug, base, draft, changes } = Astro.props;
+const set = actionSet(state);
+const status = describeState(state, publishAt) + (changes && state !== 'draft' ? ' · Changes pending' : '');
+---
+<div class="publication" data-publication data-excerpt-id={excerptId} data-admin-id={adminId} data-csrf={csrf} data-state={state} data-publish-at={publishAt ?? ''} data-base={base ?? ''} data-draft={draft ?? ''}>
+  <p class="publication__status" role="status"><span>{status}</span>{state === 'published' && slug && <a href={publicPath(slug)} target="_blank" rel="noopener">View public page</a>}</p>
+  {set && <div class="publication__actions">
+    <button type="button" class="admin-primary-action" data-publication-action={set.primary}>{ACTION_LABELS[set.primary]}</button>
+    {set.menu.length > 0 && <details class="publication-menu"><summary aria-label="More publication actions"><Icon name="more" size={20}/></summary><ul>{set.menu.map((action) => <li><button type="button" data-publication-action={action}>{ACTION_LABELS[action]}</button></li>)}</ul></details>}
+  </div>}
+</div>

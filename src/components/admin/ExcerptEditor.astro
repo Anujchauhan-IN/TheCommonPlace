@@ -3,6 +3,7 @@ import { classificationLabel, excerptClassifications, type ExcerptOptions, type 
 import Icon from '../Icon.astro';
 import DraftControls, { type DraftContext } from './DraftControls.astro';
 import InlineAuthorFields from './InlineAuthorFields.astro';
+import PublicationControls, { type PublicationContext } from './PublicationControls.astro';
 import SearchableSourceSelector from './SearchableSourceSelector.astro';
 
 interface Props {
@@ -12,13 +13,15 @@ interface Props {
   id?: string | null;
   revision?: number | null;
   draft?: DraftContext | null;
+  /** Publication state of the excerpt; omitted where publishing does not apply. */
+  publication?: PublicationContext | null;
   message?: string | null;
   fieldErrors?: Record<string, string[]>;
   duplicateCount?: number;
   inlineMessage?: string | null;
   inlineKind?: 'author' | 'book' | 'edition' | 'topic' | null;
 }
-const { values, options, csrf, id = null, revision = null, draft = null, message = null, fieldErrors = {}, duplicateCount = 0, inlineMessage = null, inlineKind = null } = Astro.props;
+const { values, options, csrf, id = null, revision = null, draft = null, publication = null, message = null, fieldErrors = {}, duplicateCount = 0, inlineMessage = null, inlineKind = null } = Astro.props;
 const value = (name: string) => typeof values[name] === 'string' ? values[name] : '';
 const selectedTopics = Array.isArray(values.topic_ids) ? values.topic_ids : [];
 const error = (name: string) => fieldErrors[name]?.[0];
@@ -39,6 +42,7 @@ const topicOptions = offered(options.topics, selectedTopics, unavailable);
     <div><button type="button" class="admin-secondary-button" data-writing-mode aria-pressed="false"><Icon name="pen" size={18}/><span>Writing mode</span></button><button type="submit" class="admin-primary-action" name="action" value="save">Save draft</button></div>
   </div>
   {draft && <DraftControls {...draft} />}
+  {draft && publication && <PublicationControls {...publication} excerptId={draft.excerptId} adminId={draft.adminId} csrf={csrf} />}
   {message && <p class="admin-inline-notice" role="alert">{message}</p>}
   {duplicateCount > 0 && <div class="admin-warning" role="status"><strong>Possible duplicate</strong><p>{duplicateCount} normalized excerpt {duplicateCount === 1 ? 'matches' : 'match'} this body. You may still save a legitimate variant.</p></div>}
 
