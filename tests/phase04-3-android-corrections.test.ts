@@ -73,7 +73,7 @@ describe('Phase 04.3 Android verification corrections',()=>{
 
   it('assigns distinct administration navigation icons and reserves trash and homepage icons',()=>{
     const layout=read('src/layouts/AdminLayout.astro');
-    const expected={Dashboard:'dashboard',Drafts:'drafts',Excerpts:'quote',Authors:'people',Books:'book',Editions:'library',Topics:'tags'};
+    const expected={Dashboard:'dashboard',Drafts:'drafts',Excerpts:'quote',Authors:'people',Books:'book',Topics:'tags'};
     const icons=Object.entries(expected).map(([label,icon])=>{expect(layout).toMatch(new RegExp(`label: '${label}'[^}]*icon: '${icon}' as const`));return icon;});
     expect(new Set(icons).size).toBe(icons.length);
     // The trash icon was reserved for the Phase 04.7 recycle bin and is used only there.

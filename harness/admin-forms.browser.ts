@@ -34,8 +34,12 @@ describe('book form', () => {
     expect(await page.locator('select[name="work_type"]').count()).toBe(0);
     expect(await page.locator('input[name="original_title"]').isVisible()).toBe(false);
     const top = async (selector: string) => (await page.locator(selector).boundingBox())?.y ?? 0;
-    const order = [await top('input[name="title"]'), await top('#book-authors'), await top('input[name="publication_year"]'), await top('textarea[name="description"]'), await top('.admin-additional')];
+    const order = [await top('input[name="title"]'), await top('#book-authors'), await top('input[name="publication_year"]'), await top('textarea[name="description"]'), await top('.admin-additional >> nth=0')];
     expect(order).toEqual([...order].sort((a, b) => a - b));
+    // The manual slug waits under Advanced, and an address the browser rejects reveals it.
+    expect(await page.locator('input[name="slug"]').isVisible()).toBe(false);
+    await page.locator('input[name="slug"]').evaluate((input: HTMLInputElement) => { input.value = 'Not Valid'; input.checkValidity(); });
+    expect(await page.locator('input[name="slug"]').isVisible()).toBe(true);
     expect(await page.evaluate('document.documentElement.scrollWidth <= innerWidth')).toBe(true);
     expect(errors).toEqual([]);
     await close();
@@ -150,6 +154,9 @@ describe('excerpt editor', () => {
     const picker = (kind: string) => page.locator(`[data-source-picker="${kind}"]`);
     const isOpen = async (kind: string) => (await picker(kind).locator('details').getAttribute('open')) !== null;
     const search = (kind: string) => picker(kind).locator('[data-selector-search]');
+    // Edition selection sits in the collapsed optional section.
+    expect(await picker('edition').isVisible()).toBe(false);
+    await page.locator('[data-reference] > summary').tap();
     for (const kind of ['author', 'book', 'edition', 'topic']) {
       expect(await isOpen(kind)).toBe(false);
       expect(await picker(kind).locator('summary').isVisible()).toBe(false);
@@ -158,6 +165,8 @@ describe('excerpt editor', () => {
     expect(await search('book').getAttribute('aria-label')).toBe('Search book');
     await search('author').tap();
     expect(await picker('author').getByText('Clear selection').isVisible()).toBe(false);
+    // An open list overlays the fields below it, so the first one is closed before the next is used.
+    await page.locator('.excerpt-body-field').tap();
     await search('topic').tap();
     expect([await isOpen('author'), await isOpen('topic')]).toEqual([false, true]);
     await page.locator('.excerpt-body-field').tap();
@@ -242,6 +251,7 @@ describe('excerpt editor', () => {
       const search = picker.locator('[data-selector-search]');
       const toggle = picker.locator('[data-selector-toggle]');
       const isOpen = async () => (await picker.locator('details').getAttribute('open')) !== null;
+      if (kind === 'edition') await page.locator('[data-reference] > summary').tap();
       const focused = () => search.evaluate((element) => element === document.activeElement);
       expect(await search.getAttribute('placeholder')).toBe(`Search ${kind === 'topic' ? 'topics' : kind}`);
       const target = await toggle.boundingBox();

@@ -20,7 +20,7 @@ if(Astro.request.method==='POST'){
   if(!form||!supabase||!verifySameOrigin(Astro)||!verifyCsrfToken(Astro,form.get('csrf'))){Astro.response.status=403;message='The form expired or came from another origin. Reload and try again.';}
   else if(form.get('intent')==='recycle_excerpt'){
     const result=await recycleExcerptFromForm(supabase,form,Astro.locals.administratorId??'',id);
-    if(result.ok)return Astro.redirect(`/admin/recycle?${new URLSearchParams({type:'excerpt',done:result.message})}`,303);
+    if(result.ok)return Astro.redirect('/admin/excerpts?recycled=1',303);
     Astro.response.status=409;message=result.message;
   }
   else {
@@ -61,7 +61,6 @@ const heading=shown?.title||'Untitled excerpt';
   {!loaded||!record?<div class="admin-empty-state"><h2>Excerpt not found</h2><p>Return to the excerpts directory to continue.</p></div>:<AdminRecordDetails
     status={effectiveStatus}
     visibility={visibility}
-    revision={record.revision}
     fields={fields}
     technical={[{label:'Slug',value:slug}]}
     associations={associations}

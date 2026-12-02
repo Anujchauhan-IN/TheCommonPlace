@@ -554,6 +554,7 @@ Operator-confirmed: migration `20261201040410` applied and `database.types.ts` r
 - Phase 04.8, "Select all matching" (within 100, and refusal above it) on each directory and the recycle bin: not exercised end to end.
 - Phase 04.8, bulk recycling of published and scheduled excerpts and restoration without publishing or rescheduling: not exercised end to end.
 - Phase 04.8, Android visual checks of bulk selection and the confirmation modals, including the on-screen keyboard: not performed.
+- Phase 04.10, Android edition management on the Book editing page and edition selection in the excerpt editor: not performed.
 - Phase 04.9, large-dataset export performance: export a large archive (many excerpts, each with up to 50 revisions and working drafts) and verify completion within the database statement timeout, Worker memory and CPU limits, and file size on a mobile device; not measured.
 - Phase 04.9, live export refusal for signed-in non-administrator and AAL1 sessions, and Android download and opening of the file: not performed.
 
@@ -670,5 +671,26 @@ Operator-confirmed: migration `20261201040410` applied and `database.types.ts` r
 
 **Phase 04.9 is closed.**
 
+## Phase 04.10 edition management integration (2 December 2026)
+- Scope was the operator's edition list. No schema, migration or database-function change.
+- Editions left the admin navigation. The Book editing page has an Editions section (`BookEditions.astro`, `src/server/book-editions.ts`): view, create, edit, move to the recycle bin (confirmation, blocked while excerpts use it) and restore, all optional fields, existing validation and functions, revision-checked, refused for another book's edition. Unsaved book changes are named before an edition action reloads the page.
+- `/admin/editions` and its pages still work; saving, recycling or restoring there returns to the book, breadcrumbs lead through Books and Books is highlighted. `EditionFields.astro` is shared.
+- The excerpt editor's edition selector and inline creation are inside "Reference and context", which opens for an edition error or an incompatible selection.
+- Verification: `check`, `lint`, `npm test` (215), `build`, browser tests for book editions, admin forms and autosave, one authenticated read-only E2E check of a real book page and the editor, and `git diff --check`. Not run: mutating E2E, Android.
+
+## Phase 04.10 usability refinement and closure (2 December 2026) — closed
+- Navigation is grouped Workspace / Library / Management (site settings belong in Management). Dashboard links Authors, Books and Topics directly; "In bin" opens the recycle bin.
+- Directory rows show related counts, book authors and year, and the updated date (`src/server/source-listing.ts`). Sort labels name their order, a single-option sort is hidden, and the filter summary no longer truncates.
+- Distinct writing-mode, drafts and history icons. Optional/Required marks, preview privacy text and revision numbers removed. Manual slug sits under Advanced; source preview is collapsible (open on wide screens). Slug generation and collision suffixes are unchanged.
+- Selector overlays stay inside the visible part of a scrolling column and above sticky actions.
+- Recycling an excerpt now returns to the Excerpts directory. Source redirects were already correct. No schema or database-function change.
+- Verification: `check`, `lint`, `npm test` (218), `build`, browser tests, `git diff --check`; authenticated read-only E2E (16, including overlay hit-testing at 360px and 1280px); approved mutating E2E for edition management and redirects (runs `p0410-a1`, `p0410-a2`) with exact-ID cleanup complete; light and dark screenshots.
+- Not run end to end: the new excerpt recycle redirect (its tests publish or schedule test text, outside the edition approval); the E2E helper is updated and a static test covers it.
+- Temporary screenshot files written by mistake to `/` were verified and removed.
+
+### Deferred to Phase 09 (mandatory before launch)
+- Phase 04.10, Android: edition create/edit/recycle/restore, edition selection and inline creation, selector overlays, sort and filter controls, navigation menu, collapsed sections.
+- Phase 04.10, excerpt recycle redirect in the mutating E2E.
+
 ## Next phase
-Phase 04.10 (administration integration and usability refinement) awaits a request.
+Phase 05, on the operator's instruction. Not started.

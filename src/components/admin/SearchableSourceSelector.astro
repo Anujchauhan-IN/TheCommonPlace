@@ -67,8 +67,14 @@ const panelId=`source-panel-${name}`;
       panel.style.maxHeight = '';
       const rect = control.getBoundingClientRect();
       const view = window.visualViewport;
-      const top = Math.max(view?.offsetTop ?? 0, document.querySelector('.admin-topbar')?.getBoundingClientRect().bottom ?? 0);
-      const bottom = view ? view.offsetTop + view.height : window.innerHeight;
+      let top = Math.max(view?.offsetTop ?? 0, document.querySelector('.admin-topbar')?.getBoundingClientRect().bottom ?? 0);
+      let bottom = view ? view.offsetTop + view.height : window.innerHeight;
+      // A scrolling column, such as the desktop metadata sidebar, would clip the overlay at its own edges.
+      for (let node = control.parentElement; node && node !== document.body; node = node.parentElement) {
+        if (getComputedStyle(node).overflowY === 'visible') continue;
+        const box = node.getBoundingClientRect();
+        top = Math.max(top, box.top); bottom = Math.min(bottom, box.bottom);
+      }
       const below = bottom - rect.bottom - 8;
       const above = rect.top - top - 8;
       const up = below < Math.min(240, panel.scrollHeight) && above > below;
@@ -198,7 +204,8 @@ const panelId=`source-panel-${name}`;
   document.addEventListener('click', (event) => { for (const [picker, close] of closers) if (event.target instanceof Node && !picker.contains(event.target)) close(); }, true);
   document.addEventListener('keydown', (event) => { if (event.key === 'Escape') for (const close of closers.values()) close(); });
   const reposition = () => { for (const place of placers) place(); };
-  window.addEventListener('scroll', reposition, { passive: true });
+  // Captured, so that scrolling inside a column repositions the overlay too.
+  document.addEventListener('scroll', reposition, { passive: true, capture: true });
   window.addEventListener('resize', reposition);
   window.visualViewport?.addEventListener('resize', reposition);
   window.visualViewport?.addEventListener('scroll', reposition);

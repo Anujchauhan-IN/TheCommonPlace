@@ -1,6 +1,7 @@
 ---
 import type { SourceCollection, SourceDependencies, SourceOptions } from '../../server/source-records';
 import { sourceConfig, type InlineAuthorValues } from '../../server/source-records';
+import EditionFields from './EditionFields.astro';
 import InlineAuthorFields from './InlineAuthorFields.astro';
 import SearchableSourceSelector from './SearchableSourceSelector.astro';
 
@@ -44,16 +45,16 @@ const previewBody=collection==='authors' ? value('biography') : collection==='bo
 
   <div class="admin-form-grid">
     <section class:list={['admin-form-section',{'admin-form-section--compact':collection==='books'}]} aria-labelledby="primary-fields">
-      <div class="admin-section-heading"><div><h2 id="primary-fields">Record details</h2><p>{collection==='books'?'Only the title is required.':'Required fields are marked. Optional source metadata may remain blank.'}</p></div></div>
+      <div class="admin-section-heading"><div><h2 id="primary-fields">Record details</h2><p>{collection==='books'?'Only the title is required.':collection==='editions'?'Only the book is required.':'Only the name is required.'}</p></div></div>
       {collection==='authors' && (
         <>
-          <label>Name <span>Required</span><input name="name" required maxlength="200" value={value('name')} aria-describedby={errorId('name')} /></label>
+          <label>Name<input name="name" required maxlength="200" value={value('name')} aria-describedby={errorId('name')} /></label>
           <div class="admin-field-pair">
-            <label>Birth year <span>Optional</span><input name="birth_year" inputmode="numeric" value={value('birth_year')} aria-describedby={errorId('birth_year')} /></label>
-            <label>Death year <span>Optional</span><input name="death_year" inputmode="numeric" value={value('death_year')} aria-describedby={errorId('death_year')} /></label>
+            <label>Birth year<input name="birth_year" inputmode="numeric" value={value('birth_year')} aria-describedby={errorId('birth_year')} /></label>
+            <label>Death year<input name="death_year" inputmode="numeric" value={value('death_year')} aria-describedby={errorId('death_year')} /></label>
           </div>
-          <label>Lifespan label <span>Optional</span><input name="lifespan_label" maxlength="200" value={value('lifespan_label')} aria-describedby={errorId('lifespan_label')} /></label>
-          <label>Biography <span>Optional</span><textarea name="biography" rows="8" maxlength="20000" aria-describedby={errorId('biography')}>{value('biography')}</textarea></label>
+          <label>Lifespan label<input name="lifespan_label" maxlength="200" value={value('lifespan_label')} aria-describedby={errorId('lifespan_label')} /></label>
+          <label>Biography<textarea name="biography" rows="8" maxlength="20000" aria-describedby={errorId('biography')}>{value('biography')}</textarea></label>
         </>
       )}
       {collection==='books' && (
@@ -81,41 +82,44 @@ const previewBody=collection==='authors' ? value('biography') : collection==='bo
       )}
       {collection==='editions' && (
         <>
-          <label>Book <span>Required</span><select name="book_id" required aria-describedby={errorId('book_id')}><option value="">Select a book</option>{options.books.map((book)=><option value={book.id} selected={value('book_id')===book.id}>{book.label}</option>)}</select></label>
-          <label>Edition title <span>Optional</span><input name="title" maxlength="200" value={value('title')} /></label>
-          <label>Translator <span>Optional</span><input name="translator" maxlength="200" value={value('translator')} /></label>
-          <label>Publisher <span>Optional</span><input name="publisher" maxlength="200" value={value('publisher')} /></label>
-          <div class="admin-field-pair"><label>Publication year <span>Optional</span><input name="publication_year" inputmode="numeric" value={value('publication_year')} /></label><label>Date label <span>Optional</span><input name="date_label" maxlength="200" value={value('date_label')} /></label></div>
-          <label>Source URL <span>Optional</span><input type="url" name="source_url" maxlength="2048" value={value('source_url')} aria-describedby={errorId('source_url')} /></label>
+          <label>Book<select name="book_id" required aria-describedby={errorId('book_id')}><option value="">Select a book</option>{options.books.map((book)=><option value={book.id} selected={value('book_id')===book.id}>{book.label}</option>)}</select></label>
+          <EditionFields values={values} errors={errors}/>
         </>
       )}
       {collection==='topics' && (
         <>
-          <label>Name <span>Required</span><input name="name" required maxlength="200" value={value('name')} aria-describedby={errorId('name')} /></label>
-          <label>Description <span>Optional</span><textarea name="description" rows="8" maxlength="2000">{value('description')}</textarea></label>
+          <label>Name<input name="name" required maxlength="200" value={value('name')} aria-describedby={errorId('name')} /></label>
+          <label>Description<textarea name="description" rows="8" maxlength="2000">{value('description')}</textarea></label>
         </>
       )}
-      {collection!=='editions' && <label>Slug <span>{recordId?'Required':'Optional — generated when blank'}</span><input name="slug" maxlength="120" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" value={value('slug')} aria-describedby={errorId('slug')} /></label>}
-      {Object.entries(errors).filter(([key])=>key!=='author_ids').map(([key,messages])=>messages.map((message)=><p class="admin-field-error" id={`${key}-error`}>{message}</p>))}
+      {collection!=='editions' && <details class="admin-additional" open={Boolean(errors.slug)}><summary>Advanced</summary><div>
+        <label>Slug<input name="slug" maxlength="120" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" value={value('slug')} aria-describedby={errorId('slug')??'slug-hint'} /></label>
+        <p id="slug-hint">{recordId?'This is the record’s permanent web address. Change it only deliberately; it cannot be left blank.':'Generated automatically. A number is added if the address is already taken.'}</p>
+        {errors.slug?.map((message)=><p class="admin-field-error" id="slug-error">{message}</p>)}
+      </div></details>}
+      {Object.entries(errors).filter(([key])=>key!=='author_ids'&&key!=='slug').map(([key,messages])=>messages.map((message)=><p class="admin-field-error" id={`${key}-error`}>{message}</p>))}
     </section>
 
-    <aside class="admin-record-preview" aria-labelledby="preview-heading">
-      <p class="admin-context">Authenticated preview</p><h2 id="preview-heading" data-preview-title>{previewTitle || `New ${config.label.toLowerCase()}`}</h2>
+    <details class="admin-record-preview" data-record-preview>
+      <summary>Preview</summary>
+      <h2 data-preview-title>{previewTitle || `New ${config.label.toLowerCase()}`}</h2>
       <p class="admin-preview-detail" data-preview-detail hidden={!previewDetail}>{previewDetail}</p>
-      <div data-preview-body>{previewBody ? previewBody.split(/\n{2,}/).map((paragraph)=><p>{paragraph}</p>) : <p class="admin-preview-empty">Optional descriptive text will preview here.</p>}</div>
+      <div data-preview-body>{previewBody ? previewBody.split(/\n{2,}/).map((paragraph)=><p>{paragraph}</p>) : <p class="admin-preview-empty">No description yet.</p>}</div>
       <p class="admin-preview-credit" data-preview-credit hidden={collection!=='books'||selectedAuthors.length===0}>{collection==='books'&&selectedAuthors.length>0?`By ${selectedAuthors.map((author)=>author.label).join(', ')}`:''}</p>
-      <small>This preview is private and does not publish a source record independently.</small>
-    </aside>
+    </details>
   </div>
 
-  <div class="admin-sticky-actions"><a href={recordId?`/admin/${collection}/${recordId}`:`/admin/${collection}`}>Cancel</a><button type="submit" disabled={recycled}>{recordId?'Save changes':`Create ${config.label.toLowerCase()}`}</button></div>
+  <div class="admin-sticky-actions"><a href={recordId?`/admin/${collection}/${recordId}`:`/admin/${collection==='editions'?'books':collection}`}>Cancel</a><button type="submit" disabled={recycled}>{recordId?'Save changes':`Create ${config.label.toLowerCase()}`}</button></div>
 </form>
 
 
 <script>
   // @ts-nocheck -- Cloudflare Workers DOM declarations conflict with browser collection types in inline scripts.
   const sourceForm=document.querySelector('[data-source-form]');
-  const updatePreview=()=>{if(!sourceForm)return;const data=new FormData(sourceForm);const collection=sourceForm.dataset.collection;const text=(name)=>String(data.get(name)??'').trim();const title=collection==='books'?text('title'):collection==='editions'?(text('title')||sourceForm.querySelector('[name="book_id"]')?.selectedOptions?.[0]?.text||'Untitled edition'):text('name');const titleNode=document.querySelector('[data-preview-title]');if(titleNode)titleNode.textContent=title||`New ${collection?.replace(/s$/,'')??'record'}`;const detail=collection==='authors'?text('lifespan_label'):collection==='books'?(text('original_title')||text('date_label')):collection==='editions'?[text('translator'),text('publisher'),text('date_label')].filter(Boolean).join(' · '):'';const detailNode=document.querySelector('[data-preview-detail]');if(detailNode){detailNode.textContent=detail;detailNode.hidden=!detail;}const body=collection==='authors'?text('biography'):(collection==='books'||collection==='topics'?text('description'):'');const bodyNode=document.querySelector('[data-preview-body]');if(bodyNode){bodyNode.replaceChildren();const paragraphs=body?body.split(/\n{2,}/):['Optional descriptive text will preview here.'];for(const content of paragraphs){const paragraph=document.createElement('p');paragraph.textContent=content;if(!body)paragraph.className='admin-preview-empty';bodyNode.append(paragraph);}}const credit=document.querySelector('[data-preview-credit]');if(credit&&collection==='books'){const authors=[...sourceForm.querySelectorAll('[data-author-label]')].map((node)=>node.textContent).filter(Boolean);credit.textContent=authors.length?`By ${authors.join(', ')}`:'';credit.hidden=authors.length===0;}};
+  // Beside the fields on wide screens the preview starts open; on narrow screens it starts closed.
+  if(window.matchMedia('(min-width: 900px)').matches)document.querySelector('[data-record-preview]')?.setAttribute('open','');
+  sourceForm?.addEventListener('invalid',(event)=>{event.target.closest('details')?.setAttribute('open','');},true);
+  const updatePreview=()=>{if(!sourceForm)return;const data=new FormData(sourceForm);const collection=sourceForm.dataset.collection;const text=(name)=>String(data.get(name)??'').trim();const title=collection==='books'?text('title'):collection==='editions'?(text('title')||sourceForm.querySelector('[name="book_id"]')?.selectedOptions?.[0]?.text||'Untitled edition'):text('name');const titleNode=document.querySelector('[data-preview-title]');if(titleNode)titleNode.textContent=title||`New ${collection?.replace(/s$/,'')??'record'}`;const detail=collection==='authors'?text('lifespan_label'):collection==='books'?(text('original_title')||text('date_label')):collection==='editions'?[text('translator'),text('publisher'),text('date_label')].filter(Boolean).join(' · '):'';const detailNode=document.querySelector('[data-preview-detail]');if(detailNode){detailNode.textContent=detail;detailNode.hidden=!detail;}const body=collection==='authors'?text('biography'):(collection==='books'||collection==='topics'?text('description'):'');const bodyNode=document.querySelector('[data-preview-body]');if(bodyNode){bodyNode.replaceChildren();const paragraphs=body?body.split(/\n{2,}/):['No description yet.'];for(const content of paragraphs){const paragraph=document.createElement('p');paragraph.textContent=content;if(!body)paragraph.className='admin-preview-empty';bodyNode.append(paragraph);}}const credit=document.querySelector('[data-preview-credit]');if(credit&&collection==='books'){const authors=[...sourceForm.querySelectorAll('[data-author-label]')].map((node)=>node.textContent).filter(Boolean);credit.textContent=authors.length?`By ${authors.join(', ')}`:'';credit.hidden=authors.length===0;}};
   sourceForm?.addEventListener('input',updatePreview);
   sourceForm?.addEventListener('change',updatePreview);
   // Disable after the entry list is built; a synchronously disabled submitter loses its name/value.

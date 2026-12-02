@@ -1,0 +1,11 @@
+---
+interface Props { values: Record<string, string | string[]>; errors?: Record<string, string[]> }
+const { values, errors = {} } = Astro.props;
+const value = (key: string) => typeof values[key] === 'string' ? values[key] as string : '';
+const invalid = (key: string) => errors[key]?.length ? 'true' : undefined;
+---
+<label>Edition title<input name="title" maxlength="200" value={value('title')} /></label>
+<label>Translator<input name="translator" maxlength="200" value={value('translator')} /></label>
+<label>Publisher<input name="publisher" maxlength="200" value={value('publisher')} /></label>
+<div class="admin-field-pair"><label>Publication year<input name="publication_year" inputmode="numeric" value={value('publication_year')} aria-invalid={invalid('publication_year')} /></label><label>Date label<input name="date_label" maxlength="200" value={value('date_label')} /></label></div>
+<label>Source URL<input type="url" name="source_url" maxlength="2048" value={value('source_url')} aria-invalid={invalid('source_url')} aria-describedby={invalid('source_url') ? 'source_url-error' : undefined} /></label>

@@ -102,7 +102,7 @@ describe('Phase 04.1 administration shell', () => {
     const layout = await readFile('src/layouts/AdminLayout.astro', 'utf8');
     expect(layout).toContain("{ label: 'Dashboard', href: '/admin'");
     expect(layout).toContain("{ label: 'Drafts', href: '/admin/excerpts?status=draft'");
-    for (const route of ['excerpts', 'authors', 'books', 'editions', 'topics']) expect(layout).toContain(`href: '/admin/${route}'`);
+    for (const route of ['excerpts', 'authors', 'books', 'topics']) expect(layout).toContain(`href: '/admin/${route}'`);
     expect(layout).toContain("href: '/admin/export'");
     expect(layout).not.toMatch(/href:\s*'\/admin\/(revisions|trash)'/);
     expect(layout).toContain('method="post" action="/admin/logout"');

@@ -236,10 +236,17 @@ describe.skipIf(!mutation)('editorial workflows (creates and removes records)', 
     const author = await createSource(page, ledger, 'author', 'author');
     const book = await createSource(page, ledger, 'book', 'book');
     const edition = await createSource(page, ledger, 'edition', 'edition', async (form) => { await form.locator('select[name="book_id"]').selectOption(book); });
+    // The related counts in the directories come from the database, so they are read on records known to exist.
+    for (const [section, expected] of [['authors', /0 books · 0 excerpts · Updated \d/], ['books', /0 excerpts · Updated \d/]] as const) {
+      await visit(page, `/admin/${section}?${new URLSearchParams({ q: marker })}`);
+      expect(await page.locator('.admin-record-list li > a').first().innerText(), section).toMatch(expected);
+    }
     await visit(page, `/admin/books/${book}`);
     expect(await page.getByRole('button', { name: 'Move to recycle bin' }).isDisabled(), 'a book with an edition cannot be recycled').toBe(true);
     for (const [type, id] of [['edition', edition], ['book', book], ['author', author]] as const) {
       await recycleSource(page, ledger, type, id);
+      // An edition returns to its book; other sources return to their directory.
+      expect(new URL(page.url()).pathname, type).toBe(type === 'edition' ? `/admin/books/${book}/edit` : `/admin/${type}s`);
       expect(await (await binRow(page, type, id, marker)).count(), type).toBe(1);
       await restoreFromBin(page, type, id, marker);
       await visit(page, `/admin/${type}s/${id}`);
@@ -253,6 +260,44 @@ describe.skipIf(!mutation)('editorial workflows (creates and removes records)', 
         ledger.forget(id);
       }
     }
+  });
+
+  it('manages editions on the book editing page and returns edition pages to the book', async () => {
+    const { page } = session;
+    const book = await createSource(page, ledger, 'book', 'editions-book');
+    const bookPath = `/admin/books/${book}/edit`;
+    const name = `${marker} managed-edition`;
+    const returned = async (saved: string, act: () => Promise<unknown>) => {
+      await Promise.all([page.waitForURL((address) => address.pathname === bookPath && address.searchParams.get('saved') === saved && address.hash === '#editions', { timeout: 60_000 }), act()]);
+      await page.waitForLoadState('networkidle');
+    };
+    await visit(page, bookPath);
+    await page.locator('.book-editions__new > summary').click();
+    await page.locator('.book-editions__new input[name="title"]').fill(name);
+    await returned('created', () => page.getByRole('button', { name: 'Create edition' }).click({ timeout: 60_000 }));
+    const row = page.locator('#editions li[data-edition-id]', { hasText: name });
+    const edition = (await row.getAttribute('data-edition-id')) ?? '';
+    ledger.add('edition', edition);
+
+    await row.locator('details > summary').click();
+    await row.locator('input[name="translator"]').fill('Marked translator');
+    await returned('updated', () => row.getByRole('button', { name: 'Save edition' }).click({ timeout: 60_000 }));
+    expect(await row.locator('.book-editions__summary').innerText()).toContain('Marked translator');
+
+    await row.getByRole('button', { name: /^Move to recycle bin/ }).click({ timeout: 60_000 });
+    await returned('recycled', () => accept(page));
+    await page.locator('#editions summary', { hasText: 'Recycled editions' }).click();
+    await returned('restored', () => page.getByRole('button', { name: `Restore edition: ${name}` }).click({ timeout: 60_000 }));
+
+    // The standalone edition pages stay usable and lead back to the book.
+    await visit(page, `/admin/editions/${edition}/edit`);
+    await returned('updated', () => page.getByRole('button', { name: 'Save changes' }).click({ timeout: 60_000 }));
+    await visit(page, `/admin/editions/${edition}`);
+    await page.getByRole('button', { name: 'Move to recycle bin' }).click({ timeout: 60_000 });
+    await returned('recycled', () => accept(page));
+    await visit(page, `/admin/editions/${edition}`);
+    await page.getByRole('button', { name: 'Restore record' }).click({ timeout: 60_000 });
+    await returned('restored', () => accept(page));
   });
 
   it('recovers text typed offline after the page is closed', async () => {

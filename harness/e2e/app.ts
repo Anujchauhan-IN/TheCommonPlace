@@ -95,7 +95,7 @@ export async function recycleExcerpt(page: Page, ledger: Ledger, id: string): Pr
   if (await offer.count()) {
     await offer.locator('summary').click();
     await offer.locator('input[name="confirmed"]').check();
-    await Promise.all([page.waitForURL((address) => address.pathname === '/admin/recycle', { timeout: 45_000 }), offer.locator('button[type="submit"]').click()]);
+    await Promise.all([page.waitForURL((address) => address.pathname === '/admin/excerpts' && address.searchParams.has('recycled'), { timeout: 45_000 }), offer.locator('button[type="submit"]').click()]);
     return;
   }
   await page.locator('[data-recycle-draft] button').click({ timeout: 60_000 });

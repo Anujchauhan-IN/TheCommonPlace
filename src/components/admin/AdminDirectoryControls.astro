@@ -32,7 +32,7 @@ const preserved = [...Astro.url.searchParams.entries()].filter(([name])=>!exclud
     <details class="admin-directory-filters" data-directory-filters>
       <summary aria-label="Show sorting and filters"><Icon name="filter" size={19}/><span>Filters</span></summary>
       <div>
-        <label><span>Sort</span><select name="sort" data-directory-immediate>{sortOptions.map((option)=><option value={option.value} selected={sort===option.value}>{option.label}</option>)}</select></label>
+        {sortOptions.length>1&&<label><span>Sort by</span><select name="sort" data-directory-immediate>{sortOptions.map((option)=><option value={option.value} selected={sort===option.value}>{option.label}</option>)}</select></label>}
         <label><span>{filterLabel}</span><select name={filterName} data-directory-immediate>{filterOptions.map((option)=><option value={option.value} selected={filterValue===option.value}>{option.label}</option>)}</select></label>
       </div>
     </details>

@@ -56,9 +56,9 @@ describe('Phase 04.3 administration usability refinement',()=>{
   });
 
   it('redirects standalone source saves to directories and blocks duplicate submissions',()=>{
-    expect(sourceNew).toContain('Astro.redirect(`/admin/${collection}?saved=created`,303)');
-    expect(sourceEdit).toContain('Astro.redirect(`/admin/${collection}?saved=updated`,303)');
-    expect(sourceDetails).toContain("Astro.redirect(`/admin/${collection}?saved=${action==='recycle'?'recycled':'restored'}`,303)");
+    expect(sourceNew).toContain(":`/admin/${collection}?saved=created`,303)");
+    expect(sourceEdit).toContain(":`/admin/${collection}?saved=updated`,303)");
+    expect(sourceDetails).toContain(":`/admin/${collection}?saved=${action==='recycle'?'recycled':'restored'}`,303)");
     expect(sourceIndex).toContain("saved==='created'");
     expect(sourceIndex).toContain("saved==='updated'");
     expect(sourceIndex).toContain("saved==='recycled'");
@@ -82,7 +82,8 @@ describe('Phase 04.3 administration usability refinement',()=>{
 
   it('links effective publication counters and provides dedicated recent-draft navigation',()=>{
     expect(layout).toContain("label: 'Drafts', href: '/admin/excerpts?status=draft'");
-    for(const state of ['live','draft','scheduled','unpublished','recycled'])expect(dashboard).toContain(`/admin/excerpts?status=${state}`);
+    for(const state of ['live','draft','scheduled','unpublished'])expect(dashboard).toContain(`/admin/excerpts?status=${state}`);
+    expect(dashboard).toContain('/admin/recycle?type=excerpt');
     expect(dashboard).toContain('Recent drafts');
     expect(dashboard).toContain('View all drafts');
     expect(dashboardServer).toContain(".eq('status', 'draft')");

@@ -72,7 +72,7 @@ if(Astro.request.method==='POST'){
 const publication={state:'draft' as const,publishAt:null,slug:null,base:revision,draft:draftRevision,changes:false};
 const draft={adminId,excerptId,base:revision,draft:draftRevision,committed:false,locked:false,unsaved:Astro.request.method==='POST'};
 ---
-<AdminLayout title="Compose excerpt — Administration" heading="Compose" description="Create a private excerpt draft." csrf={csrf}>
+<AdminLayout title="Compose excerpt — Administration" heading="Compose" csrf={csrf}>
   {unreachable?<><div class="admin-empty-state" role="alert"><h2>Connection problem</h2><p>This draft could not be checked. Try again when the connection returns; text on this device is kept.</p></div><DeviceDrafts /></>:<><DeviceDrafts exclude={excerptId} />
   <ExcerptEditor values={values} options={options} csrf={csrf} draft={draft} publication={publication} message={message} fieldErrors={fieldErrors} duplicateCount={duplicateCount} inlineMessage={inlineMessage} inlineKind={inlineKind}/></>}
 </AdminLayout>

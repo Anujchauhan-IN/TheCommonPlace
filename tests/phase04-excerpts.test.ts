@@ -56,7 +56,7 @@ describe('Phase 04.3 excerpt editor',()=>{
   });
 
   it('implements duplicate warnings, counts, preview, writing mode, unsaved warning and dependent editions',()=>{
-    expect(editor).toContain('Possible duplicate');expect(editor).toContain('100,000 characters');expect(editor).toContain('Private reading preview');expect(editor).toContain('beforeunload');expect(editor).toContain('data-writing-mode');expect(editor).toContain('data-edition-message');expect(editor).toContain('has-js');expect(editor).toContain('Save draft');expect(newRoute).toContain("params.set('duplicates'");expect(editRoute).toContain("Astro.url.searchParams.get('duplicates')");
+    expect(editor).toContain('Possible duplicate');expect(editor).toContain('100,000 characters');expect(editor).toContain('Reading preview');expect(editor).toContain('beforeunload');expect(editor).toContain('data-writing-mode');expect(editor).toContain('data-edition-message');expect(editor).toContain('has-js');expect(editor).toContain('Save draft');expect(newRoute).toContain("params.set('duplicates'");expect(editRoute).toContain("Astro.url.searchParams.get('duplicates')");
   });
 
   it('defines a narrowly granted atomic RPC with revisions, audit, source validation, and published-edit protection',()=>{

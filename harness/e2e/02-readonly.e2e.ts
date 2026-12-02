@@ -46,6 +46,67 @@ describe('administration (read-only)', () => {
     expect(secrets.filter((cookie) => text.includes(cookie.value)).map((cookie) => cookie.name)).toEqual([]);
   });
 
+  it('shows editions on a book editing page and edition selection under Reference and context', async ({ skip }) => {
+    const { page, errors } = session;
+    errors.length = 0;
+    await visit(page, '/admin/excerpts/new');
+    expect(await page.locator('[data-source-picker="edition"]').isVisible()).toBe(false);
+    await page.locator('[data-reference] > summary').click();
+    expect(await page.locator('[data-source-picker="edition"]').isVisible()).toBe(true);
+    expect(await page.locator('a[href="/admin/editions"]').count()).toBe(0);
+    await visit(page, '/admin/books');
+    const hrefs = await page.locator('.admin-record-list li > a').evaluateAll((links) => links.map((link) => link.getAttribute('href') ?? ''));
+    if (!hrefs[0]) skip('There is no book to read.');
+    // Console problems are judged for this page alone; each development page load adds the toolbar refusal.
+    errors.length = 0;
+    expect((await visit(page, `${hrefs[0]}/edit`))?.status()).toBe(200);
+    expect(await page.locator('#editions h2').innerText()).toBe('Editions');
+    expect(await page.locator('.admin-inline-notice[role="alert"]').count()).toBe(0);
+    expect(await page.evaluate('document.documentElement.scrollWidth <= innerWidth')).toBe(true);
+    expect(await policyProblems(page, errors)).toEqual([]);
+  });
+
+  it('shows related counts and dates in the source directories', async ({ skip }) => {
+    const { page } = session;
+    let rows = 0;
+    for (const collection of ['authors', 'books', 'topics']) {
+      await visit(page, `/admin/${collection}`);
+      const first = page.locator('.admin-record-list li > a').first();
+      if (!await first.count()) continue;
+      rows += 1;
+      expect(await first.innerText(), collection).toMatch(/\d+ excerpts? · Updated \d/);
+    }
+    if (!rows) skip('There is no source record to read.');
+  });
+
+  for (const viewport of [{ width: 360, height: 740 }, { width: 1280, height: 720 }]) {
+    it(`opens each searchable selector over the form without moving or exposing fields at ${viewport.width}px`, async () => {
+      const { page } = session;
+      await page.setViewportSize(viewport);
+      try {
+        await visit(page, '/admin/excerpts/new');
+        await page.locator('[data-reference] > summary').click();
+        const layout = () => page.evaluate(`[...document.querySelectorAll('.source-picker__label, .excerpt-metadata-group > summary')].map((node) => { const box = node.getBoundingClientRect(); const column = document.querySelector('.excerpt-editor__metadata').getBoundingClientRect(); return Math.round(box.top - column.top + document.querySelector('.excerpt-editor__metadata').scrollTop); })`);
+        for (const kind of ['author', 'book', 'topic', 'edition']) {
+          const picker = page.locator(`[data-source-picker="${kind}"]`);
+          await picker.evaluate((node) => node.scrollIntoView({ block: 'center' }));
+          const before = await layout();
+          await picker.locator('[data-selector-toggle]').click();
+          expect(await layout(), `${kind}: nothing moves`).toEqual(before);
+          // Every sampled point of the open panel must belong to the panel, so a tap there cannot reach a control beneath.
+          const covered = await picker.locator('.source-selector__panel').evaluate((panel) => {
+            const box = panel.getBoundingClientRect();
+            return [[8, 8], [box.width - 8, 8], [box.width / 2, box.height / 2], [8, box.height - 8], [box.width - 8, box.height - 8]].every(([x, y]) => panel.contains(document.elementFromPoint(box.left + x!, box.top + y!)));
+          });
+          expect(covered, `${kind}: panel fully visible and on top`).toBe(true);
+          await page.keyboard.press('Escape');
+          await picker.locator('.source-selector__panel').waitFor({ state: 'hidden' });
+        }
+        expect(await page.evaluate('document.documentElement.scrollWidth <= innerWidth')).toBe(true);
+      } finally { await page.setViewportSize({ width: 360, height: 740 }); }
+    });
+  }
+
   it('shows a Version history button on an existing excerpt and lists its history', async ({ skip }) => {
     const { page } = session;
     await visit(page, '/admin/excerpts');

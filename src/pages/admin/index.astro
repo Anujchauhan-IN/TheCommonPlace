@@ -17,7 +17,7 @@ const counts = overview.available ? [
   { label: 'Drafts', value: overview.counts.drafts, detail: 'Not public', href: '/admin/excerpts?status=draft' },
   { label: 'Scheduled', value: overview.counts.scheduled, detail: 'Awaiting publication', href: '/admin/excerpts?status=scheduled' },
   { label: 'Unpublished', value: overview.counts.unpublished, detail: 'Withdrawn', href: '/admin/excerpts?status=unpublished' },
-  { label: 'In bin', value: overview.counts.recycled, detail: 'Recycled', href: '/admin/excerpts?status=recycled' },
+  { label: 'In bin', value: overview.counts.recycled, detail: 'Recycled excerpts', href: '/admin/recycle?type=excerpt' },
 ] : [];
 const summary = (body: string) => Array.from(body.replace(/\s+/g, ' ').trim()).slice(0, 90).join('');
 const date = (value: string) => new Intl.DateTimeFormat('en', { dateStyle: 'medium' }).format(new Date(value));
@@ -36,7 +36,6 @@ const date = (value: string) => new Intl.DateTimeFormat('en', { dateStyle: 'medi
         <h2 id="publishing-overview-heading">Publishing overview</h2>
         <p>Effective states as of now. Due scheduled excerpts are counted as live.</p>
       </div>
-      <Icon name="activity" size={22} />
     </div>
     {overview.available ? (
       <dl class="admin-counts">
@@ -63,11 +62,12 @@ const date = (value: string) => new Intl.DateTimeFormat('en', { dateStyle: 'medi
     ) : <p class="admin-inline-notice">No drafts yet. Compose an excerpt to begin.</p>}
   </section>
 
-  <section class="admin-workspace-note" aria-labelledby="workspace-heading">
-    <div>
-      <h2 id="workspace-heading">Source records</h2>
-      <p>Manage authors, books, editions and topics before composing or revising excerpts.</p>
-    </div>
-    <a href="/admin/authors" class="admin-text-action">Open source records <Icon name="arrow" size={18} /></a>
+  <section class="admin-library-links" aria-labelledby="library-heading">
+    <div class="admin-section-heading"><div><h2 id="library-heading">Library</h2><p>Editions are managed inside each book.</p></div></div>
+    <ul>
+      <li><a href="/admin/authors"><Icon name="people" size={20}/><span>Manage authors</span></a></li>
+      <li><a href="/admin/books"><Icon name="book" size={20}/><span>Manage books</span></a></li>
+      <li><a href="/admin/topics"><Icon name="tags" size={20}/><span>Manage topics</span></a></li>
+    </ul>
   </section>
 </AdminLayout>

@@ -1,6 +1,7 @@
 ---
 import AdminRecordDetails from '../../../components/admin/AdminRecordDetails.astro';
 import AdminLayout from '../../../layouts/AdminLayout.astro';
+import { editionReturn } from '../../../server/book-editions';
 import { getSourceDependencies, getSourceOptions, getSourceRecord, isSourceCollection, recordToFormValues, setSourceRecycled, sourceConfig } from '../../../server/source-records';
 import { issueCsrfToken, readFormDataWithinLimit, verifyCsrfToken, verifySameOrigin } from '../../../server/security';
 import { createRequestSupabaseClient } from '../../../server/supabase';
@@ -30,7 +31,7 @@ if(Astro.request.method==='POST'&&detail){
     if(!Number.isSafeInteger(revision)||revision<1){Astro.response.status=422;message='The revision token is invalid. Reload before continuing.';}
     else if(action==='recycle'||action==='restore'){
       const result=await setSourceRecycled(supabase,collection,id,revision,action==='recycle');
-      if(result.ok)return Astro.redirect(`/admin/${collection}?saved=${action==='recycle'?'recycled':'restored'}`,303);
+      if(result.ok)return Astro.redirect(collection==='editions'&&'book_id' in detail.record?editionReturn(detail.record.book_id,action==='recycle'?'recycled':'restored'):`/admin/${collection}?saved=${action==='recycle'?'recycled':'restored'}`,303);
       Astro.response.status=409;message=result.message??'The state could not be changed.';
     }else{Astro.response.status=400;message='Unknown form action.';}
   }
@@ -44,25 +45,25 @@ const heading=record?('name' in record?record.name:'work_type' in record?record.
 const authorNames=detail?.authorIds.map((authorId)=>options.authors.find((author)=>author.id===authorId)?.label).filter((label):label is string=>Boolean(label))??[];
 const workName=collection==='editions'?(options.books.find((book)=>book.id===value('book_id'))?.label??null):null;
 const fields=collection==='authors' ? [
-  {label:'Name',value:value('name')},{label:'Lifespan',value:value('lifespan_label')},{label:'Birth year',value:value('birth_year')},{label:'Death year',value:value('death_year')},{label:'Biography',value:value('biography'),multiline:true},{label:'Slug',value:value('slug')},
+  {label:'Name',value:value('name')},{label:'Lifespan',value:value('lifespan_label')},{label:'Birth year',value:value('birth_year')},{label:'Death year',value:value('death_year')},{label:'Biography',value:value('biography'),multiline:true},
 ] : collection==='books' ? [
-  {label:'Title',value:value('title')},{label:'Authors',value:authorNames.join(', ')},{label:'Original title',value:value('original_title')},{label:'Legacy record type',value:record&&'work_type' in record&&record.work_type!=='book'?record.work_type:null},{label:'Publication year',value:value('publication_year')},{label:'Date',value:value('date_label')},{label:'Description',value:value('description'),multiline:true},{label:'Slug',value:value('slug')},
+  {label:'Title',value:value('title')},{label:'Authors',value:authorNames.join(', ')},{label:'Original title',value:value('original_title')},{label:'Legacy record type',value:record&&'work_type' in record&&record.work_type!=='book'?record.work_type:null},{label:'Publication year',value:value('publication_year')},{label:'Date',value:value('date_label')},{label:'Description',value:value('description'),multiline:true},
 ] : collection==='editions' ? [
   {label:'Book',value:workName},{label:'Edition title',value:value('title')},{label:'Translator',value:value('translator')},{label:'Publisher',value:value('publisher')},{label:'Publication year',value:value('publication_year')},{label:'Date',value:value('date_label')},{label:'Source URL',value:value('source_url')},
 ] : [
-  {label:'Name',value:value('name')},{label:'Description',value:value('description'),multiline:true},{label:'Slug',value:value('slug')},
+  {label:'Name',value:value('name')},{label:'Description',value:value('description'),multiline:true},
 ];
 const visibility=recycled?'Recycled records are excluded from public content.':dependencies?.publicImpact?`Visible through ${dependencies.publicImpact} eligible public excerpt${dependencies.publicImpact===1?'':'s'}.`:'Not publicly visible. Source records appear publicly only through eligible published excerpts.';
 ---
 
 <AdminLayout title={`${heading} — Administration`} heading={heading} csrf={csrf}>
-  <nav class="admin-breadcrumb" aria-label="Breadcrumb"><a href={`/admin/${collection}`}>{config.plural}</a><span>/</span><span>{heading}</span></nav>
+  <nav class="admin-breadcrumb" aria-label="Breadcrumb">{record&&'book_id' in record?<><a href="/admin/books">Books</a><span>/</span><a href={`/admin/books/${record.book_id}/edit#editions`}>{workName??'Book'}</a></>:<a href={`/admin/${collection}`}>{config.plural}</a>}<span>/</span><span>{heading}</span></nav>
   {message&&<p class="admin-inline-notice" role="alert">{message}</p>}
   {!record?<div class="admin-empty-state"><h2>Record not found</h2><p>Return to the {config.plural.toLowerCase()} directory to continue.</p></div>:<AdminRecordDetails
     status={recycled?'Recycled':'Active'}
     visibility={visibility}
-    revision={record.revision}
     fields={fields}
+    technical={[{label:'Slug',value:value('slug')}]}
     associations={dependencies?.labels??[]}
     editHref={recycled?null:`/admin/${collection}/${id}/edit`}
     editLabel={`Edit ${config.label.toLowerCase()}`}

@@ -1,6 +1,8 @@
 ---
+import BookEditions from '../../../../components/admin/BookEditions.astro';
 import SourceRecordForm from '../../../../components/admin/SourceRecordForm.astro';
 import AdminLayout from '../../../../layouts/AdminLayout.astro';
+import { applyEditionAction, editionMessage, editionReturn, listBookEditions, type BookEdition, type EditionFailure } from '../../../../server/book-editions';
 import { handleAuthorFormAction, getSourceDependencies, getSourceOptions, getSourceRecord, isSourceCollection, recordToFormValues, saveSourceRecord, setSourceRecycled, sourceConfig, type InlineAuthorValues } from '../../../../server/source-records';
 import { issueCsrfToken, readFormDataWithinLimit, verifyCsrfToken, verifySameOrigin } from '../../../../server/security';
 import { createRequestSupabaseClient } from '../../../../server/supabase';
@@ -16,7 +18,9 @@ let detail=supabase?await getSourceRecord(supabase,collection,id):null;
 if(!detail)Astro.response.status=404;
 let values=detail?recordToFormValues(collection,detail.record,detail.authorIds):{};
 let errors:Record<string,string[]>={};
-let message=Astro.url.searchParams.get('saved')==='created'?'Record created.':Astro.url.searchParams.get('saved')==='updated'?'Changes saved.':Astro.url.searchParams.get('saved')==='recycled'?'Record moved to the recycle bin.':Astro.url.searchParams.get('saved')==='restored'?'Record restored.':null;
+let editionFailure:EditionFailure|null=null;
+const editionNotice=Astro.url.searchParams.has('edition')?editionMessage(Astro.url.searchParams.get('saved')):null;
+let message=editionNotice??(Astro.url.searchParams.get('saved')==='created'?'Record created.':Astro.url.searchParams.get('saved')==='updated'?'Changes saved.':Astro.url.searchParams.get('saved')==='recycled'?'Record moved to the recycle bin.':Astro.url.searchParams.get('saved')==='restored'?'Record restored.':null);
 let formRevision=detail?.record.revision;
 let authorMessage:string|null=null;
 let inlineAuthor:InlineAuthorValues|null=null;
@@ -25,6 +29,10 @@ if(Astro.request.method==='POST'&&detail){
   if(!form){Astro.response.status=413;message='The submitted form was too large or malformed.';}
   else if(!verifySameOrigin(Astro)||!verifyCsrfToken(Astro,form.get('csrf'))){Astro.response.status=403;message='The form expired or came from another origin. Reload and try again.';}
   else if(!supabase){Astro.response.status=503;message='Database access is temporarily unavailable.';}
+  else if(collection==='books'&&form.has('edition_action')){
+    if(detail.record.deleted_at){Astro.response.status=409;message='Restore this book before changing its editions.';}
+    else{const result=await applyEditionAction(supabase,id,form);if(result.ok)return Astro.redirect(editionReturn(id,result.saved),303);editionFailure=result;message=null;Astro.response.status=422;}
+  }
   else {
     const revision=Number(form.get('revision'));
     formRevision=Number.isSafeInteger(revision)&&revision>0?revision:undefined;
@@ -33,11 +41,11 @@ if(Astro.request.method==='POST'&&detail){
     else if(collection==='books'&&form.has('author_action')&&!detail.record.deleted_at){const result=await handleAuthorFormAction(supabase,form);if(result){values=result.values;authorMessage=result.message;inlineAuthor=result.inline??null;}}
     else if(action==='save'){
       const result=await saveSourceRecord(supabase,collection,form,id,formRevision);values=result.values;errors=result.fieldErrors??{};message=result.message??null;
-      if(result.ok)return Astro.redirect(`/admin/${collection}?saved=updated`,303);
+      if(result.ok)return Astro.redirect(collection==='editions'?editionReturn(String(result.values.book_id),'updated'):`/admin/${collection}?saved=updated`,303);
       Astro.response.status=422;
     }else if(action==='recycle'||action==='restore'){
       const result=await setSourceRecycled(supabase,collection,id,formRevision,action==='recycle');
-      if(result.ok)return Astro.redirect(`/admin/${collection}?saved=${action==='recycle'?'recycled':'restored'}`,303);
+      if(result.ok)return Astro.redirect(collection==='editions'&&'book_id' in detail.record?editionReturn(detail.record.book_id,action==='recycle'?'recycled':'restored'):`/admin/${collection}?saved=${action==='recycle'?'recycled':'restored'}`,303);
       message=result.message??'The state could not be changed.';Astro.response.status=409;
     }else{Astro.response.status=400;message='Unknown form action.';}
   }
@@ -47,11 +55,15 @@ let dependencies=null as Awaited<ReturnType<typeof getSourceDependencies>>|null;
 if(supabase&&detail){try{[options,dependencies]=await Promise.all([getSourceOptions(supabase),getSourceDependencies(supabase,collection,id)]);}catch{message??='Related source information could not be loaded.';}}
 const record=detail?.record;
 const recycled=Boolean(record?.deleted_at);
+let editions:BookEdition[]|null=null;
+if(collection==='books'&&supabase&&record){try{editions=await listBookEditions(supabase,id);}catch{message??='Editions could not be loaded.';}}
+const editionBook=record&&'book_id' in record?{id:record.book_id,label:options.books.find((book)=>book.id===record.book_id)?.label??'Book'}:null;
 const heading=record ? ('name' in record?record.name:'work_type' in record?record.title:record.title??record.publisher??'Untitled edition') : `${config.label} not found`;
 ---
 
 <AdminLayout title={`${heading} — Administration`} heading={heading} description={record?`Revision ${record.revision} · ${recycled?'Recycled':'Active'}`:'The requested source record does not exist.'} csrf={csrf}>
-  <nav class="admin-breadcrumb" aria-label="Breadcrumb"><a href={`/admin/${collection}`}>{config.plural}</a><span>/</span><span>{heading}</span></nav>
+  <nav class="admin-breadcrumb" aria-label="Breadcrumb">{editionBook?<><a href="/admin/books">Books</a><span>/</span><a href={`/admin/books/${editionBook.id}/edit#editions`}>{editionBook.label}</a></>:<a href={`/admin/${collection}`}>{config.plural}</a>}<span>/</span><span>{heading}</span></nav>
   {message&&<p class="admin-inline-notice" role="status">{message}</p>}
   {detail&&dependencies&&formRevision!==undefined ? <SourceRecordForm collection={collection} values={values} errors={errors} csrf={csrf} revision={formRevision} recordId={id} options={options} dependencies={dependencies} recycled={recycled} authorMessage={authorMessage} inlineAuthor={inlineAuthor}/> : !detail ? <div class="admin-empty-state"><h2>Record not found</h2><p>Return to the {config.plural.toLowerCase()} list to continue.</p></div> : null}
+  {editions&&<BookEditions editions={editions} csrf={csrf} readOnly={recycled} failure={editionFailure}/>}
 </AdminLayout>

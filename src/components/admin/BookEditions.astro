@@ -1,0 +1,59 @@
+---
+import { emptySourceValues } from '../../server/source-records';
+import type { BookEdition, EditionFailure } from '../../server/book-editions';
+import EditionFields from './EditionFields.astro';
+
+interface Props { editions: BookEdition[]; csrf: string; readOnly?: boolean; failure?: EditionFailure | null }
+const { editions, csrf, readOnly = false, failure = null } = Astro.props;
+const active = editions.filter((edition) => !edition.deletedAt);
+const recycled = editions.filter((edition) => edition.deletedAt);
+const createFailed = Boolean(failure && !failure.editionId);
+---
+<section class="book-editions" id="editions" aria-labelledby="book-editions-heading">
+  <h2 id="book-editions-heading">Editions</h2>
+  <p>Each edition is saved separately from the book.</p>
+  {failure && <div class="admin-inline-notice" role="alert"><p>{failure.message}</p>{Object.values(failure.errors).flat().map((message) => <p>{message}</p>)}</div>}
+  {active.length ? <ul>{active.map((edition) => <li data-edition-id={edition.id}>
+    <div class="book-editions__summary"><strong>{edition.label}</strong>{edition.detail && <small>{edition.detail}</small>}<small>{edition.excerpts ? `Used by ${edition.excerpts} ${edition.excerpts === 1 ? 'excerpt' : 'excerpts'}` : 'Not used by any excerpt'}</small></div>
+    <div class="book-editions__actions">
+      <a href={`/admin/editions/${edition.id}`} aria-label={`View edition: ${edition.label}`}>View</a>
+      {!readOnly && <form method="post" data-edition-form data-recycle={edition.label}><input type="hidden" name="csrf" value={csrf}/><input type="hidden" name="edition_action" value="recycle"/><input type="hidden" name="edition_id" value={edition.id}/><input type="hidden" name="edition_revision" value={edition.revision}/><button type="submit" disabled={edition.excerpts > 0} aria-label={`Move to recycle bin: ${edition.label}`}>Move to recycle bin</button></form>}
+    </div>
+    {edition.excerpts > 0 && !readOnly && <p>Reassign its excerpts before moving this edition to the recycle bin.</p>}
+    {!readOnly && <details open={failure?.editionId === edition.id}><summary aria-label={`Edit edition: ${edition.label}`}>Edit edition</summary>
+      <form method="post" class="admin-record-form" data-edition-form><input type="hidden" name="csrf" value={csrf}/><input type="hidden" name="edition_action" value="update"/><input type="hidden" name="edition_id" value={edition.id}/><input type="hidden" name="edition_revision" value={edition.revision}/>
+        <EditionFields values={failure?.editionId === edition.id ? failure.values : edition.values} errors={failure?.editionId === edition.id ? failure.errors : {}}/>
+        <button type="submit" class="admin-secondary-button">Save edition</button></form></details>}
+  </li>)}</ul> : <p>No editions yet.</p>}
+  {!readOnly && <details class="book-editions__new" open={createFailed}><summary>Add edition</summary>
+    <form method="post" class="admin-record-form" data-edition-form><input type="hidden" name="csrf" value={csrf}/><input type="hidden" name="edition_action" value="create"/>
+      <EditionFields values={createFailed ? failure!.values : emptySourceValues('editions')} errors={createFailed ? failure!.errors : {}}/>
+      <button type="submit" class="admin-secondary-button">Create edition</button></form></details>}
+  {recycled.length > 0 && <details><summary>Recycled editions ({recycled.length})</summary><ul>{recycled.map((edition) => <li data-edition-id={edition.id}>
+    <div class="book-editions__summary"><strong>{edition.label}</strong>{edition.detail && <small>{edition.detail}</small>}</div>
+    <div class="book-editions__actions"><a href={`/admin/editions/${edition.id}`} aria-label={`View edition: ${edition.label}`}>View</a>
+      {!readOnly && <form method="post" data-edition-form><input type="hidden" name="csrf" value={csrf}/><input type="hidden" name="edition_action" value="restore"/><input type="hidden" name="edition_id" value={edition.id}/><input type="hidden" name="edition_revision" value={edition.revision}/><button type="submit" aria-label={`Restore edition: ${edition.label}`}>Restore</button></form>}</div>
+  </li>)}</ul></details>}
+</section>
+
+<script>
+  import { confirmDialog, confirmSubmit } from '../../lib/confirm-dialog';
+  // Saving an edition reloads the page, so unsaved book changes are named before they would be lost.
+  const book = document.querySelector('[data-source-form]');
+  let dirty = false;
+  book?.addEventListener('input', () => { dirty = true; });
+  book?.addEventListener('click', (event) => { if (event.target instanceof Element && event.target.closest('[data-author-add],[data-move],[data-remove]')) dirty = true; });
+  const warning = 'Unsaved changes to the book will be lost.';
+  for (const form of document.querySelectorAll<HTMLFormElement>('[data-edition-form]')) {
+    const label = form.dataset.recycle;
+    if (label !== undefined) {
+      confirmSubmit(form, () => ({ title: 'Move to recycle bin?', text: `“${label}” moves to the recycle bin. It can be restored.${dirty ? ` ${warning}` : ''}`, confirm: 'Move to recycle bin' }));
+      continue;
+    }
+    form.addEventListener('submit', (event) => {
+      if (!dirty) return;
+      event.preventDefault();
+      void confirmDialog({ title: 'Discard book changes?', text: `${warning} Save the book first to keep them.`, confirm: 'Continue without them' }).then((yes) => { if (yes) form.submit(); });
+    });
+  }
+</script>

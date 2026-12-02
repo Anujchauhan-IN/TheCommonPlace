@@ -5,6 +5,7 @@ import Icon from '../../../components/Icon.astro';
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import { selectionHref } from '../../../lib/bulk';
 import { applyBulkAction, loadSelectable, selectMode } from '../../../server/bulk-actions';
+import { describeSourceListing } from '../../../server/source-listing';
 import { isSourceCollection, listSourceRecords, sourceConfig } from '../../../server/source-records';
 import { issueCsrfToken, readFormDataWithinLimit, verifyCsrfToken, verifySameOrigin } from '../../../server/security';
 import { createRequestSupabaseClient } from '../../../server/supabase';
@@ -39,10 +40,12 @@ let listing=null;
 try{if(supabase){const loaded=await loadSelectable(mode,(size)=>listSourceRecords(supabase,collection,Astro.url,size));listing=loaded.listing;mode=loaded.mode;}}catch{message=`${config.plural} could not be loaded. No content was changed.`;}
 const refused=failedId?listing?.items.find((item)=>item.id===failedId):undefined;
 if(refused)message=`${message} Refused record: ${refused.label}.`;
+const meta=supabase&&listing?await describeSourceListing(supabase,collection,listing.items):new Map<string,string>();
+const detailOf=(item:{id:string;detail:string|null})=>[item.detail,meta.get(item.id)].filter(Boolean).join(' · ');
 const pageUrl=(page:number)=>{const params=new URLSearchParams(Astro.url.searchParams);params.delete('saved');params.set('page',String(page));return `?${params.toString()}`;};
 const clearSearchUrl=()=>{const params=new URLSearchParams(Astro.url.searchParams);for(const name of ['q','page','saved'])params.delete(name);const query=params.toString();return `/admin/${collection}${query?`?${query}`:''}`;};
 const noun=config.label.toLowerCase();
-const activeLabels=listing?[listing.query?`Search: ${listing.query}`:'',listing.state!=='active'?`State: ${listing.state}`:''].filter(Boolean):[];
+const activeLabels=listing?[listing.query?`Search: ${listing.query}`:'',listing.state!=='active'?`State: ${listing.state==='all'?'All':'Recycled'}`:''].filter(Boolean):[];
 ---
 
 <AdminLayout title={`${config.plural} — Administration`} heading={config.plural} csrf={csrf}>
@@ -54,7 +57,7 @@ const activeLabels=listing?[listing.query?`Search: ${listing.query}`:'',listing.
       total={listing.total}
       noun="record"
       sort={listing.sort}
-      sortOptions={[{value:'updated',label:'Recently updated'},{value:'created',label:'Recently created'},{value:'name',label:'Name'}]}
+      sortOptions={[{value:'updated',label:'Recently updated'},{value:'created',label:'Recently created'},{value:'name',label:collection==='books'?'Title (A–Z)':'Name (A–Z)'}]}
       filterName="state"
       filterLabel="State"
       filterValue={listing.state}
@@ -64,7 +67,7 @@ const activeLabels=listing?[listing.query?`Search: ${listing.query}`:'',listing.
       placeholder={`Search ${config.plural.toLowerCase()}`}
     />
     {selectable&&!mode&&listing.items.length>0&&<p class="bulk-entry"><a href={selectionHref(Astro.url,'page')}>Select</a></p>}
-    {mode&&listing.items.length?<BulkSelection action="recycle" mode={mode} total={listing.total} csrf={csrf} checked={mode==='all'} refused={refusedIds} warning="A record that is still used by others refuses the whole action." rows={listing.items.map((item)=>({value:`${collection.slice(0,-1)}:${item.id}:${item.revision}::`,id:item.id,label:item.label,detail:item.detail??''}))}/>:listing.items.length?<ol class="admin-record-list">{listing.items.map((item)=><li><a href={`/admin/${collection}/${item.id}`}><span><strong>{item.label}</strong>{item.detail&&<small>{item.detail}</small>}</span><span class="admin-record-meta">{item.deletedAt?'Recycled':''}<Icon name="arrow" size={18}/></span></a></li>)}</ol>:listing.query?<div class="admin-empty-state" role="status"><h2>No matching {config.plural.toLowerCase()}</h2><p>Nothing matches “{listing.query}”. Try a different search or clear it.</p><div class="admin-empty-actions"><a href={clearSearchUrl()}>Clear search</a></div></div>:listing.state==='recycled'?<div class="admin-empty-state" role="status"><h2>No recycled {config.plural.toLowerCase()}</h2><p>Recycled {config.plural.toLowerCase()} appear here until they are restored.</p><div class="admin-empty-actions"><a href={`/admin/${collection}`}>View active {config.plural.toLowerCase()}</a></div></div>:<div class="admin-empty-state" role="status"><h2>No {config.plural.toLowerCase()} yet</h2><p>Use New {noun} above to make the first one available when composing excerpts.</p></div>}
+    {mode&&listing.items.length?<BulkSelection action="recycle" mode={mode} total={listing.total} csrf={csrf} checked={mode==='all'} refused={refusedIds} warning="A record that is still used by others refuses the whole action." rows={listing.items.map((item)=>({value:`${collection.slice(0,-1)}:${item.id}:${item.revision}::`,id:item.id,label:item.label,detail:detailOf(item)}))}/>:listing.items.length?<ol class="admin-record-list">{listing.items.map((item)=><li><a href={`/admin/${collection}/${item.id}`}><span><strong>{item.label}</strong>{item.detail&&<small>{item.detail}</small>}{meta.get(item.id)&&<small>{meta.get(item.id)}</small>}</span><span class="admin-record-meta">{item.deletedAt?'Recycled':''}<Icon name="arrow" size={18}/></span></a></li>)}</ol>:listing.query?<div class="admin-empty-state" role="status"><h2>No matching {config.plural.toLowerCase()}</h2><p>Nothing matches “{listing.query}”. Try a different search or clear it.</p><div class="admin-empty-actions"><a href={clearSearchUrl()}>Clear search</a></div></div>:listing.state==='recycled'?<div class="admin-empty-state" role="status"><h2>No recycled {config.plural.toLowerCase()}</h2><p>Recycled {config.plural.toLowerCase()} appear here until they are restored.</p><div class="admin-empty-actions"><a href={`/admin/${collection}`}>View active {config.plural.toLowerCase()}</a></div></div>:<div class="admin-empty-state" role="status"><h2>No {config.plural.toLowerCase()} yet</h2><p>Use New {noun} above to make the first one available when composing excerpts.</p></div>}
     {listing.pageCount>1&&<nav class="admin-pagination" aria-label={`${config.plural} pages`}><a href={pageUrl(Math.max(1,listing.page-1))} aria-disabled={listing.page<=1}>Previous</a><span>Page {listing.page} of {listing.pageCount}</span><a href={pageUrl(Math.min(listing.pageCount,listing.page+1))} aria-disabled={listing.page>=listing.pageCount}>Next</a></nav>}
   </>}
 </AdminLayout>

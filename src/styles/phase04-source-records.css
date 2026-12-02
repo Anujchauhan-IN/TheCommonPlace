@@ -19,3 +19,23 @@
 .admin-record-form .admin-add-related{grid-template-columns:minmax(0,1fr);align-items:end}
 .admin-record-form .inline-source-create>summary{color:var(--action)}
 @media(min-width:560px){.admin-record-form .admin-add-related{grid-template-columns:minmax(0,1fr) auto}}
+.book-editions{margin-top:28px;border-top:1px solid var(--rules);font:400 .8rem/1.5 var(--sans)}.book-editions h2{margin:16px 0 4px;font:600 1.1rem/1.25 var(--serif)}.book-editions p{margin:4px 0;color:var(--muted)}.book-editions ul{margin:8px 0;padding:0;list-style:none}.book-editions li{padding:10px 0;border-bottom:1px solid var(--rules)}.book-editions__summary{display:grid;min-width:0;overflow-wrap:anywhere}.book-editions small{color:var(--muted)}.book-editions__actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.book-editions__actions form{margin:0}.book-editions__actions a,.book-editions__actions button{display:inline-flex;min-height:44px;align-items:center;justify-content:center;padding:8px 14px;border:1px solid var(--control-border);background:transparent;color:var(--action);font:600 .78rem/1.2 var(--sans);text-decoration:none;cursor:pointer}.book-editions__actions button:disabled{cursor:not-allowed;opacity:.5}.book-editions summary{min-height:44px;padding-block:12px;color:var(--action);font-weight:600;cursor:pointer}.book-editions form.admin-record-form{display:grid;gap:12px;padding-bottom:8px}.book-editions form.admin-record-form>button{justify-self:start}
+
+/* Phase 04.10: navigation groups, library links, previews and directory filters. */
+.admin-nav-group>p{margin:0;padding:10px 12px 2px;color:var(--muted);font:600 .62rem/1.3 var(--sans);letter-spacing:.08em;text-transform:uppercase}
+.admin-nav-group+.admin-nav-group{margin-top:4px;border-top:1px solid var(--rules)}
+.admin-library-links{margin-top:28px}
+.admin-library-links ul{padding:0;margin:0;list-style:none}
+.admin-library-links li{border-bottom:1px solid var(--rules)}
+.admin-library-links a{display:flex;min-height:48px;align-items:center;gap:11px;color:var(--ink);font:600 .8rem/1.3 var(--sans);text-decoration:none}
+.admin-library-links a:hover span{text-decoration:underline}
+details.admin-record-preview{padding-block:0 4px}
+.admin-record-preview>summary{display:flex;min-height:44px;align-items:center;color:var(--action);font:600 .72rem/1.3 var(--sans);cursor:pointer}
+.admin-record-preview[open]{padding-bottom:18px}
+.admin-additional p{margin:0;color:var(--muted);font:400 .68rem/1.45 var(--sans)}
+.admin-directory-filters select{height:auto;line-height:1.5;text-overflow:ellipsis}
+.admin-directory-summary{flex-wrap:wrap}
+.admin-directory-summary span:last-child{overflow:visible;white-space:normal}
+.excerpt-editor__metadata:has(.source-selector[open]){z-index:26}
+.admin-record-form .admin-add-related .source-control__chevron{border:0;background:transparent;color:var(--muted)}
+.admin-record-form .admin-add-related .source-control__clear{border:1px solid var(--control-border);border-left:0;background:transparent;color:var(--action)}

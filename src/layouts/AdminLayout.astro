@@ -19,22 +19,33 @@ const path = Astro.url.pathname;
 const status = Astro.url.searchParams.get('status');
 const isFormRoute = /\/(new|edit)\/?$/.test(path);
 const showFloatingCompose = !isFormRoute;
-const navigation = [
+// Pages added later join the group they belong to; Management is where site settings go.
+const workspace = [
   { label: 'Dashboard', href: '/admin', icon: 'dashboard' as const },
   { label: 'Drafts', href: '/admin/excerpts?status=draft', icon: 'drafts' as const, drafts: true },
+];
+const library = [
   { label: 'Excerpts', href: '/admin/excerpts', icon: 'quote' as const },
   { label: 'Authors', href: '/admin/authors', icon: 'people' as const },
   { label: 'Books', href: '/admin/books', icon: 'book' as const },
-  { label: 'Editions', href: '/admin/editions', icon: 'library' as const },
   { label: 'Topics', href: '/admin/topics', icon: 'tags' as const },
+];
+const management = [
   { label: 'Recycle bin', href: '/admin/recycle', icon: 'trash' as const },
   { label: 'Export', href: '/admin/export', icon: 'download' as const },
 ];
-const isCurrent = (item: typeof navigation[number]) => item.drafts
+const groups = [
+  { name: 'Workspace', items: workspace },
+  { name: 'Library', items: library },
+  { name: 'Management', items: management },
+];
+const isCurrent = (item: { href: string; drafts?: boolean }) => item.drafts
   ? path === '/admin/excerpts' && status === 'draft'
   : item.href === '/admin/excerpts'
     ? path.startsWith('/admin/excerpts') && !(path === '/admin/excerpts' && status === 'draft')
-    : path === item.href || (item.href !== '/admin' && path.startsWith(`${item.href}/`));
+    : path === item.href || (item.href !== '/admin' && path.startsWith(`${item.href}/`))
+    // Editions belong to books and have no destination of their own.
+    || (item.href === '/admin/books' && /^\/admin\/editions(\/|$)/.test(path));
 
 Astro.response.headers.set('Cache-Control', 'private, no-store');
 ---
@@ -71,11 +82,16 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
             </summary>
             <div class="admin-mobile-menu__panel" data-menu-panel>
               <nav aria-label="Administration navigation">
-                {navigation.map((item) => (
-                  <a href={item.href} aria-current={isCurrent(item) ? 'page' : undefined}>
-                    <Icon name={item.icon} size={20} />
-                    <span>{item.label}</span>
-                  </a>
+                {groups.map((group) => (
+                  <div class="admin-nav-group" role="group" aria-labelledby={`menu-nav-${group.name}`}>
+                    <p id={`menu-nav-${group.name}`}>{group.name}</p>
+                    {group.items.map((item) => (
+                      <a href={item.href} aria-current={isCurrent(item) ? 'page' : undefined}>
+                        <Icon name={item.icon} size={20} />
+                        <span>{item.label}</span>
+                      </a>
+                    ))}
+                  </div>
                 ))}
               </nav>
               <div class="admin-mobile-theme"><span>Appearance</span><ThemeToggle /></div>
@@ -91,11 +107,16 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
 
       <aside class="admin-sidebar" aria-label="Administration sidebar">
         <nav class="admin-nav" aria-label="Administration navigation">
-          {navigation.map((item) => (
-            <a href={item.href} aria-current={isCurrent(item) ? 'page' : undefined}>
-              <Icon name={item.icon} size={20} />
-              <span>{item.label}</span>
-            </a>
+          {groups.map((group) => (
+            <div class="admin-nav-group" role="group" aria-labelledby={`side-nav-${group.name}`}>
+              <p id={`side-nav-${group.name}`}>{group.name}</p>
+              {group.items.map((item) => (
+                <a href={item.href} aria-current={isCurrent(item) ? 'page' : undefined}>
+                  <Icon name={item.icon} size={20} />
+                  <span>{item.label}</span>
+                </a>
+              ))}
+            </div>
           ))}
         </nav>
         <div class="admin-sidebar__footer">

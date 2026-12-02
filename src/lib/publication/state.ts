@@ -77,3 +77,6 @@ export function describeState(state: EffectiveState, publishAt: string | null): 
   return STATE_LABELS[state];
 }
 export const publicPath = (slug: string) => `/excerpts/${encodeURIComponent(slug)}`;
+
+/** Short calendar date in IST for directory rows. */
+export const listingDate = (value: string) => new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'Asia/Kolkata' }).format(new Date(value));
