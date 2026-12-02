@@ -987,6 +987,10 @@ export type Database = {
         Args: { p_draft_revision: number; p_id: string }
         Returns: undefined
       }
+      admin_recycle_excerpt_draft: {
+        Args: { p_draft_revision: number; p_id: string; p_revision: number }
+        Returns: undefined
+      }
       admin_save_author: {
         Args: {
           p_biography: string

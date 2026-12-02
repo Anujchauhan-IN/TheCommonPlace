@@ -1,9 +1,9 @@
 # The Commonplace — Progress
 
-Last updated: 1 December 2026
+Last updated: 2 December 2026
 
 ## Current status
-- Current phase: Phase 04.3 and the approved pre-Phase 04.4 changes are implemented and remote database verification has passed; the Dashboard-generated types are verified; authenticated Android UI verification remains before closing. Phase 04.4 is implemented and its migration `20261201040410` is applied (operator-confirmed); Android verification corrections are made and need re-verification; migration `20261201040510` awaits approval and is not applied
+- Current phase: Phase 04.4 is complete and closed (2 December 2026); Phase 04.5 awaits approval of its proposal. Phase 04.3 and the approved pre-Phase 04.4 changes passed remote database verification; the 04.3 authenticated Android UI check was not separately recorded as passed
 - Pre-Phase 04.4 changes (books only, inline author creation, excerpt classification and standalone attribution) are implemented and their migration `20261201040310` passed remote verification
 - Authoritative plan: `project-plan.md` (version 2.1; records the approved Phase 04.4 architecture, Phase 08.5 and its service-worker exception; adds the Phase 04.4 and offline workspace requirements and moves edition management into book editing in Phase 04.10; records the completed Phase 04.3 interrupted-refinement requirements and the CSP-compatible script rule; includes the final Phase 04.3 mobile floating Compose action, dashboard/drafts/recycling requirements, Phase 04.5 publication requirements, Phase 04.7 centralized-bin requirements, Phase 05 authoritative homepage-placement workflow and the offline architecture gate)
 - Approved references inspected: `design/homepage-reference.png`, `design/excerpts-reference.png`, `design/authors-reference.png`, `design/books-reference.png`, `design/topic-reference.png`
@@ -542,10 +542,15 @@ Operator-confirmed: migration `20261201040410` applied and `database.types.ts` r
 - Restored the placeholder in `supabase/tests/phase04_4.sql`, which held the administrator UUID; that copy is now the ignored `.verification/phase04_4-ready.sql`.
 - Verification: `check` (0 diagnostics), `lint`, `npm test` (138 tests, 22 files), `npm run test:browser` (45 tests) and `git diff --check` passed; all migrations and rollback scripts passed on local PGlite. The Android device was not exercised.
 
-### Pending
-1. Review, then apply `supabase/migrations/20261201040510_excerpt_draft_recycle.sql` once and run `supabase/tests/phase04_4b.sql` from an untracked copy (expect no error and `leftover_excerpts = 0`). Until then, deleting a **saved** draft reports that the migration is needed; never-saved drafts can already be deleted.
-2. Regenerate `database.types.ts` and run `npm run check`.
-3. Android: offline typing and status, automatic resumption, browser closure and recovery (saved and never-saved drafts), inline author/book/topic creation, delete from directory, editor and detail page, detail contents and technical details.
+### Verification status (2 December 2026)
+- Operator-confirmed: migration `20261201040510` applied and `supabase/tests/phase04_4b.sql` passed (no error, `leftover_excerpts = 0`).
+- Operator-confirmed: all Phase 04.4 Android checks passed (offline typing and status, automatic resumption, browser closure and recovery of saved and never-saved drafts, inline author/book/topic creation, deletion from directory, editor and detail page, detail contents and technical details).
+- Operator regenerated `database.types.ts` from the Dashboard and `npm run check` passed. `admin_recycle_excerpt_draft` is typed `Args: { p_id: string; p_revision: number; p_draft_revision: number }`, `Returns: undefined`, matching the migration and the call in `src/server/working-drafts.ts`.
+- **Phase 04.4 is closed.**
+
+### Deferred to Phase 09 (mandatory before launch)
+- Sign-out warning: not exercised in Phase 04.4.
+- Second-device concurrent editing of one excerpt (conflict copies, server revision checks, per-excerpt locking against real concurrent connections): not exercised; the local engine used for scripts has a single connection.
 
 ## Next phase
-Close Phase 04.3 and Phase 04.4 after the verification above. Do not begin Phase 04.5 without a request.
+Phase 04.5 awaits approval of its proposal; do not implement it before then.
