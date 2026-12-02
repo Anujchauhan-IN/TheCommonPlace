@@ -72,14 +72,14 @@ export async function getWorkingText(client: AdminClient, ids: string[]): Promis
   return new Map((data ?? []).map((row) => { const snapshot = toSnapshot(row.snapshot as Record<string, unknown>); return [row.excerpt_id, { title: snapshot.title || null, body: snapshot.body, revision: row.draft_revision }]; }));
 }
 
-export async function listExcerpts(client: AdminClient, url: URL): Promise<ExcerptListResult> {
+export async function listExcerpts(client: AdminClient, url: URL, size = 20): Promise<ExcerptListResult> {
   const query = cleanQuery(url.searchParams.get('q'));
-  const page = positiveInteger(url.searchParams.get('page'));
+  const page = size === 20 ? positiveInteger(url.searchParams.get('page')) : 1;
   const requestedSort = url.searchParams.get('sort') ?? 'updated';
   const sort = ['updated', 'created', 'title'].includes(requestedSort) ? requestedSort : 'updated';
   const requestedStatus = url.searchParams.get('status') ?? 'all';
   const status = ['all', 'draft', 'unpublished', 'published', 'scheduled', 'live', 'recycled'].includes(requestedStatus) ? requestedStatus : 'all';
-  const from = (page - 1) * 20;
+  const from = (page - 1) * size;
   const now = Date.now();
   const timestamp = new Date(now).toISOString();
   let builder = client.from('excerpts').select('id,title,body,slug,status,publish_at,deleted_at,updated_at,revision,authors(name),books(title)', { count: 'exact' });
@@ -92,7 +92,7 @@ export async function listExcerpts(client: AdminClient, url: URL): Promise<Excer
   }
   if (query) { const pattern = `%${escapeLike(query)}%`; builder = builder.or(`title.ilike.${pattern},body.ilike.${pattern},slug.ilike.${pattern}`); }
   const orderColumn = sort === 'created' ? 'created_at' : sort === 'title' ? 'title' : 'updated_at';
-  const { data, error, count } = await builder.order(orderColumn, { ascending: sort === 'title', nullsFirst: false }).range(from, from + 19);
+  const { data, error, count } = await builder.order(orderColumn, { ascending: sort === 'title', nullsFirst: false }).range(from, from + size - 1);
   if (error) throw new Error(error.message);
   const working = await getWorkingText(client, (data ?? []).map((row) => row.id));
   const items = (data ?? []).map((row): ExcerptListItem => {
@@ -104,7 +104,7 @@ export async function listExcerpts(client: AdminClient, url: URL): Promise<Excer
     };
   });
   const total = count ?? 0;
-  return { items, total, page, pageCount: Math.max(1, Math.ceil(total / 20)), query, sort, status };
+  return { items, total, page, pageCount: Math.max(1, Math.ceil(total / size)), query, sort, status };
 }
 
 export async function getExcerpt(client: AdminClient, id: string): Promise<{ record: ExcerptRecord; topicIds: string[] } | null> {

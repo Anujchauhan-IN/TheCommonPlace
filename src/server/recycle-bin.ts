@@ -18,19 +18,19 @@ export interface BinListing { items: BinItem[]; total: number; page: number; pag
 
 export const hrefFor = (item: Pick<BinItem, 'type' | 'id'>) => item.type === 'excerpt' ? `/admin/excerpts/${item.id}` : `/admin/${COLLECTIONS[item.type]}/${item.id}`;
 
-export async function listRecycleBin(client: AdminClient, url: URL): Promise<BinListing> {
+export async function listRecycleBin(client: AdminClient, url: URL, size = PAGE_SIZE): Promise<BinListing> {
   const query = Array.from((url.searchParams.get('q') ?? '').trim()).slice(0, 200).join('');
   const requested = url.searchParams.get('type') ?? '';
   const type = (binTypes as readonly string[]).includes(requested) ? requested as BinType : '';
   const parsed = Number(url.searchParams.get('page'));
-  const page = Number.isSafeInteger(parsed) && parsed > 0 ? parsed : 1;
-  const { data, error } = await (client.rpc.bind(client) as unknown as Rpc)('admin_recycle_bin', { p_query: query, p_type: type, p_limit: PAGE_SIZE, p_offset: (page - 1) * PAGE_SIZE });
+  const page = size === PAGE_SIZE && Number.isSafeInteger(parsed) && parsed > 0 ? parsed : 1;
+  const { data, error } = await (client.rpc.bind(client) as unknown as Rpc)('admin_recycle_bin', { p_query: query, p_type: type, p_limit: size, p_offset: (page - 1) * size });
   if (error) throw new Error(error.message);
   const rows = (Array.isArray(data) ? data : []) as Array<{ entity_type: BinType; id: string; label: string; detail: string; deleted_at: string; revision: number; blockers: number; total: number }>;
   const total = rows[0] ? Number(rows[0].total) : 0;
   return {
     items: rows.map((row) => ({ type: row.entity_type, id: row.id, label: row.label || 'Untitled', detail: row.detail, deletedAt: row.deleted_at, revision: Number(row.revision), blockers: Number(row.blockers) })),
-    total, page, pageCount: Math.max(1, Math.ceil(total / PAGE_SIZE)), query, type,
+    total, page, pageCount: Math.max(1, Math.ceil(total / size)), query, type,
   };
 }
 

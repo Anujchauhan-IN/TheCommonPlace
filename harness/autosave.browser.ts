@@ -221,16 +221,16 @@ describe('autosave in the browser', () => {
 
   it('offers touch-sized draft actions that need confirmation', async () => {
     const { page, errors, posts, submit, close } = await openPage(harness, '/admin/rows', { viewport: { width: 320, height: 700 }, hasTouch: true, isMobile: true });
-    const remove = page.getByRole('button', { name: 'Delete draft: A draft' });
+    const remove = page.getByRole('button', { name: 'Move to recycle bin: A draft' });
     for (const control of [remove, page.getByRole('link', { name: 'Edit draft: A draft' })]) {
       const box = await control.boundingBox();
       expect([box!.width >= 44, box!.height >= 44, box!.x + box!.width <= 320]).toEqual([true, true, true]);
     }
-    page.once('dialog', (dialog) => { void dialog.dismiss(); });
     await remove.tap();
+    await page.locator('dialog.confirm-dialog[open] [data-cancel]').tap();
     expect(posts).toEqual([]);
-    page.once('dialog', (dialog) => { void dialog.accept(); });
-    await submit(() => remove.tap());
+    await remove.tap();
+    await submit(() => page.locator('dialog.confirm-dialog[open] [data-confirm]').tap());
     expect(Object.fromEntries(posts[0] ?? [])).toMatchObject({ confirmed: 'yes', excerpt_id: SAVED, revision: '3', draft_revision: '8', admin_id: ADMIN });
     expect(errors).toEqual([]);
     await close();
@@ -238,8 +238,8 @@ describe('autosave in the browser', () => {
 
   it('recycles a saved draft from the editor with its current versions', async () => {
     const { page, close } = await openPage(harness, edit(DRAFT));
-    page.once('dialog', (dialog) => { void dialog.accept(); });
     await page.locator('[data-draft-delete]').tap();
+    await page.locator('dialog.confirm-dialog[open] [data-confirm]').tap();
     await expect.poll(() => server.requests.at(-1)).toMatchObject({ action: 'recycle', base: 4, draft: null });
     await close();
   });
@@ -352,12 +352,12 @@ describe('autosave in the browser', () => {
     const { page, close } = await openPage(harness, edit(SAVED));
     await body(page).fill('Temporary');
     await status(page, 'Saved');
-    page.once('dialog', (dialog) => { void dialog.dismiss(); });
     await page.locator('[data-draft-discard]').tap();
+    await page.locator('dialog.confirm-dialog[open] [data-cancel]').tap();
     expect(server.requests.some((request) => request.action === 'discard')).toBe(false);
     expect(await page.locator('[data-draft-delete]').isVisible()).toBe(false);
-    page.once('dialog', (dialog) => { void dialog.accept(); });
     await page.locator('[data-draft-discard]').tap();
+    await page.locator('dialog.confirm-dialog[open] [data-confirm]').tap();
     await expect.poll(() => server.requests.at(-1)?.action).toBe('discard');
     expect(server.requests.at(-1)?.draft).toBe(1);
     await close();

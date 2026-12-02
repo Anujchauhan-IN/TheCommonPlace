@@ -1,3 +1,4 @@
+import { confirmDialog } from '../confirm-dialog';
 import { ACTION_LABELS, ADMIN_TIME_LABEL, contentActions, formatIst, isoToIstInput, istInputToIso, timedActions, type PublicationAction } from './state';
 
 /** What the editor (or a listing row) says will be applied. `base` and `draft` are the versions the confirmation is bound to. */
@@ -200,6 +201,7 @@ export function bindPublication(root: HTMLElement | Document, host: PublicationH
     if (!button || !container || !root.contains(container) || busy) return;
     const action = button.dataset.publicationAction as PublicationAction;
     busy = true;
+    const notify = host ? (text: string) => host.notify(text) : (text: string) => { void confirmDialog({ title: 'Not published', text, confirm: 'Close', notice: true }); };
     const menu = button.closest('details');
     const returnTo = menu?.querySelector<HTMLElement>('summary') ?? button;
     menu?.removeAttribute('open');
@@ -208,9 +210,9 @@ export function bindPublication(root: HTMLElement | Document, host: PublicationH
       try {
         const number = (value: string | undefined) => value ? Number(value) : null;
         const prepared = host ? await host.prepare() : { ok: true as const, base: number(container.dataset.base), draft: number(container.dataset.draft), title: container.dataset.title ?? '', body: container.dataset.summary ?? '', hasChanges: Boolean(container.dataset.draft) };
-        if (!prepared.ok) { (host?.notify ?? window.alert)(prepared.message); return; }
-        if (prepared.base === null) { (host?.notify ?? window.alert)('Nothing is saved on the server yet. Write the passage first, then publish.'); return; }
-        if ((action === 'update_scheduled' || action === 'publish_changes') && !prepared.hasChanges) { (host?.notify ?? window.alert)(`There are no unpublished changes. ${ACTION_LABELS[action]} is not needed.`); return; }
+        if (!prepared.ok) { notify(prepared.message); return; }
+        if (prepared.base === null) { notify('Nothing is saved on the server yet. Write the passage first, then publish.'); return; }
+        if ((action === 'update_scheduled' || action === 'publish_changes') && !prepared.hasChanges) { notify(`There are no unpublished changes. ${ACTION_LABELS[action]} is not needed.`); return; }
         await confirmAndSend(container, action, prepared, host);
       } finally {
         host?.lock(false);

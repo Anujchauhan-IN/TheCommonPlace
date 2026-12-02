@@ -91,8 +91,7 @@ describe('Phase 04.7 migration and page', () => {
   it('adds the recycle bin to the sidebar and asks for a typed confirmation', () => {
     expect(read('src/layouts/AdminLayout.astro')).toContain("href: '/admin/recycle'");
     const page = read('src/pages/admin/recycle.astro');
-    expect(page).toContain('pattern="DELETE"');
-    expect(page).toContain('Type DELETE to confirm');
+    expect(read('src/components/admin/PurgeRecord.astro')).toContain("typed: 'DELETE'");
     expect(page).toContain('verifyCsrfToken');
     expect(page).toContain("'private, no-store'");
   });
@@ -127,7 +126,7 @@ describe('recycling published, scheduled and unpublished excerpts', () => {
     const excerpt = read('src/pages/admin/excerpts/[id].astro');
     expect(excerpt).toContain('value="recycle_excerpt"');
     expect(excerpt).toContain('<DraftRowActions');
-    expect(read('src/pages/admin/[collection]/[id].astro')).toContain('Move to recycling bin');
+    expect(read('src/pages/admin/[collection]/[id].astro')).toContain('Move to recycle bin');
     expect(read('src/server/source-records.ts')).toContain("sourceCollections = ['authors', 'books', 'editions', 'topics']");
   });
 });

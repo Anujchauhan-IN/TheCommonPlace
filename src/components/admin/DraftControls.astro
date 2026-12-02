@@ -24,7 +24,7 @@ const { adminId, excerptId, base, draft, lastMutationId = null, committed, locke
   <div class="draft-controls__bar">
     <span class="draft-status" role="status" data-draft-status></span>
     <button type="button" data-draft-discard hidden>Discard changes</button>
-    <button type="button" data-draft-delete hidden>Delete draft</button>
+    <button type="button" data-draft-delete hidden>Move to recycle bin</button>
     <button type="button" data-draft-reload hidden>Reload</button>
   </div>
   {locked && <p class="draft-note">Changes are saved privately. The live version stays unchanged.</p>}

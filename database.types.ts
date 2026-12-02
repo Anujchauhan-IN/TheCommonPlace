@@ -920,6 +920,14 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      admin_bulk_recycle: {
+        Args: { p_items: Json; p_operation_id: string }
+        Returns: number
+      }
+      admin_bulk_restore: {
+        Args: { p_items: Json; p_operation_id: string }
+        Returns: number
+      }
       admin_commit_working_draft: {
         Args: {
           p_author_id: string

@@ -1,3 +1,4 @@
+import { confirmDialog } from '../confirm-dialog';
 import { copyText, deviceRecordItem, saveAsNewDraft } from './device-records';
 import { AutosaveEngine, type EngineState, type SaveStatus } from './engine';
 import { bindPublication } from '../publication/client';
@@ -224,8 +225,10 @@ export async function bindDraftEditor(form: HTMLFormElement, panel: HTMLElement)
   });
 
   const removeDraft = async (action: 'discard' | 'delete') => {
-    const question = action === 'discard' ? 'Discard working changes and return to the last saved version?' : 'Delete this draft? It moves to the recycle bin with its content; restoring excerpts is not available until the recycling bin phase.';
-    if (!window.confirm(question)) return;
+    const yes = await confirmDialog(action === 'discard'
+      ? { title: 'Discard working changes?', text: 'The excerpt returns to its last saved version.', confirm: 'Discard changes' }
+      : { title: 'Move to recycle bin?', text: 'This draft moves to the recycle bin with its content and can be restored.', confirm: 'Move to recycle bin' });
+    if (!yes) return;
     setEditable(false);
     const status = await engine.flush();
     const onDevice = action === 'delete' && engine.state.base === null;

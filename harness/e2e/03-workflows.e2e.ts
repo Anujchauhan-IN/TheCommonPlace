@@ -5,7 +5,7 @@
 import type { Browser } from '@playwright/test';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { launchChromium } from '../support.ts';
-import { anonymous, binRow, body, compose, createSource, draftStatus, publication, purge, recycleExcerpt, recycleSource, restoreFromBin, saveDraft, visit } from './app.ts';
+import { accept, anonymous, binRow, body, bulk, compose, createSource, draftStatus, publication, purge, recycleExcerpt, recycleSource, refusedBulk, restoreFromBin, saveDraft, select, visit } from './app.ts';
 import { isoToIstInput } from '../../src/lib/publication/state.ts';
 import { cleanup } from './cleanup.ts';
 import { mutationOptIn } from './config.ts';
@@ -100,8 +100,8 @@ describe.skipIf(!mutation)('editorial workflows (creates and removes records)', 
     await page.waitForURL(/\/compare\?/);
     expect(await page.locator('.history-diff').first().innerText()).toContain('first passage');
     await history();
-    page.once('dialog', (prompt) => { void prompt.accept(); });
-    await Promise.all([page.waitForURL(/\/edit\?restored=/, { timeout: 45_000 }), versions().last().getByRole('button', { name: 'Restore' }).click()]);
+    await versions().last().getByRole('button', { name: 'Restore' }).click();
+    await Promise.all([page.waitForURL(/\/edit\?restored=/, { timeout: 45_000 }), accept(page)]);
     await page.waitForLoadState('networkidle');
     expect(await body(page).inputValue()).toBe(`${marker} first passage`);
     await page.locator('[data-draft-copies] li', { hasText: 'kept copy' }).waitFor();
@@ -139,11 +139,81 @@ describe.skipIf(!mutation)('editorial workflows (creates and removes records)', 
     const second = await compose(page, ledger, 'row', 'row passage');
     await saveDraft(page);
     await visit(page, `/admin/excerpts?${new URLSearchParams({ status: 'draft', q: marker })}`);
-    page.once('dialog', (prompt) => { void prompt.accept(); });
-    await Promise.all([page.waitForURL(/deleted=1/, { timeout: 45_000 }), page.locator('li', { has: page.locator(`a[href="/admin/excerpts/${second}"]`) }).locator('[data-recycle-draft] button').click()]);
+    await page.locator('li', { has: page.locator(`a[href="/admin/excerpts/${second}"]`) }).locator('[data-recycle-draft] button').click();
+    await Promise.all([page.waitForURL(/deleted=1/, { timeout: 45_000 }), accept(page)]);
     await restoreFromBin(page, 'excerpt', second, marker);
     await visit(page, `/admin/excerpts/${second}`);
     expect(await page.locator('.admin-record-state').innerText()).toMatch(/draft/i);
+  });
+
+  it('recycles two drafts together and restores them together as drafts', async () => {
+    const { page } = session;
+    const saved = await compose(page, ledger, 'bulk-saved', 'bulk saved passage');
+    await saveDraft(page);
+    const unsaved = await compose(page, ledger, 'bulk-new', 'bulk never saved passage');
+    // Leave the editor first, so its acknowledged device buffer is settled.
+    await visit(page, '/admin');
+    await bulk(page, ledger, `/admin/excerpts?${new URLSearchParams({ status: 'draft', q: marker, select: 'page' })}`, [saved, unsaved]);
+    for (const draft of [saved, unsaved]) expect(await (await binRow(page, 'excerpt', draft, marker)).count()).toBe(1);
+    await bulk(page, ledger, `/admin/recycle?${new URLSearchParams({ type: 'excerpt', q: marker, select: 'page' })}`, [saved, unsaved]);
+    for (const draft of [saved, unsaved]) {
+      await visit(page, `/admin/excerpts/${draft}`);
+      expect(await page.locator('.admin-record-state').innerText()).toMatch(/draft/i);
+    }
+  });
+
+  it('bulk recycles sources from their directory', async () => {
+    const { page } = session;
+    const first = await createSource(page, ledger, 'topic', 'bulk-topic-a');
+    const other = await createSource(page, ledger, 'topic', 'bulk-topic-b');
+    await bulk(page, ledger, `/admin/topics?${new URLSearchParams({ q: marker, select: 'page' })}`, [first, other]);
+    for (const topic of [first, other]) expect(await (await binRow(page, 'topic', topic, marker)).count()).toBe(1);
+  });
+
+  it('refuses a stale bulk recycle and restore whole, keeping the selection', async () => {
+    const { page, context } = session;
+    const kept = await compose(page, ledger, 'stale-kept', 'stale kept passage');
+    await saveDraft(page);
+    const changed = await compose(page, ledger, 'stale-changed', 'stale changed passage');
+    await saveDraft(page);
+    const both = [kept, changed].sort();
+    const inBin = async (draft: string) => (await binRow(other, 'excerpt', draft, marker)).count();
+    await visit(page, `/admin/excerpts?${new URLSearchParams({ status: 'draft', q: marker, select: 'page' })}`);
+    await select(page, ledger, both);
+    const other = await context.newPage();
+    try {
+      // The draft changes elsewhere after the selection page was loaded.
+      await visit(other, `/admin/excerpts/${changed}/edit`);
+      await body(other).fill(`${marker} changed elsewhere`);
+      await draftStatus(other, 'Saved');
+      await visit(other, '/admin');
+      const recycle = await refusedBulk(page);
+      expect(recycle.message).toContain('stale-changed');
+      expect(recycle.checked).toEqual(both);
+      for (const draft of both) expect(await inBin(draft), 'nothing was recycled').toBe(0);
+
+      await bulk(page, ledger, `/admin/excerpts?${new URLSearchParams({ status: 'draft', q: marker, select: 'page' })}`, both);
+      await visit(page, `/admin/recycle?${new URLSearchParams({ type: 'excerpt', q: marker, select: 'page' })}`);
+      await select(page, ledger, both);
+      await restoreFromBin(other, 'excerpt', changed, marker);
+      const restore = await refusedBulk(page);
+      // The record that is no longer in the bin cannot be listed again; the other stays selected.
+      expect(restore.checked).toEqual([kept]);
+      expect(await inBin(kept), 'nothing was restored').toBe(1);
+    } finally { await other.close(); }
+  });
+
+  it('refuses a bulk recycle that includes a referenced source, keeping the selection', async () => {
+    const { page } = session;
+    const used = await createSource(page, ledger, 'book', 'bulk-used');
+    const free = await createSource(page, ledger, 'book', 'bulk-free');
+    await createSource(page, ledger, 'edition', 'bulk-edition', async (form) => { await form.locator('select[name="book_id"]').selectOption(used); });
+    await visit(page, `/admin/books?${new URLSearchParams({ q: marker, select: 'page' })}`);
+    await select(page, ledger, [used, free]);
+    const refusal = await refusedBulk(page);
+    expect(refusal.message).toContain('bulk-used');
+    expect(refusal.checked).toEqual([used, free].sort());
+    for (const book of [used, free]) expect(await (await binRow(page, 'book', book, marker)).count(), 'nothing was recycled').toBe(0);
   });
 
   it('recycles, restores and permanently deletes a topic, only with the typed word', async () => {
@@ -153,9 +223,10 @@ describe.skipIf(!mutation)('editorial workflows (creates and removes records)', 
     await restoreFromBin(page, 'topic', topic, marker);
     await recycleSource(page, ledger, 'topic', topic);
     const row = await binRow(page, 'topic', topic, marker);
-    await row.locator('.recycle-list__delete > summary').click();
-    await row.locator('input[name="confirmation"]').fill('delete');
-    await row.locator('.recycle-list__delete button[type="submit"]').click();
+    await row.locator('button.recycle-list__delete').click();
+    await page.locator('dialog.confirm-dialog[open] input[name="typed"]').fill('delete');
+    expect(await page.locator('dialog.confirm-dialog[open] [data-confirm]').isDisabled()).toBe(true);
+    await page.keyboard.press('Escape');
     expect(await (await binRow(page, 'topic', topic, marker)).count(), 'a wrong word deletes nothing').toBe(1);
     // Permanent deletion of every record from this run happens in cleanup, with the typed word.
   });
@@ -166,7 +237,7 @@ describe.skipIf(!mutation)('editorial workflows (creates and removes records)', 
     const book = await createSource(page, ledger, 'book', 'book');
     const edition = await createSource(page, ledger, 'edition', 'edition', async (form) => { await form.locator('select[name="book_id"]').selectOption(book); });
     await visit(page, `/admin/books/${book}`);
-    expect(await page.getByRole('button', { name: 'Move to recycling bin' }).isDisabled(), 'a book with an edition cannot be recycled').toBe(true);
+    expect(await page.getByRole('button', { name: 'Move to recycle bin' }).isDisabled(), 'a book with an edition cannot be recycled').toBe(true);
     for (const [type, id] of [['edition', edition], ['book', book], ['author', author]] as const) {
       await recycleSource(page, ledger, type, id);
       expect(await (await binRow(page, type, id, marker)).count(), type).toBe(1);
@@ -177,7 +248,7 @@ describe.skipIf(!mutation)('editorial workflows (creates and removes records)', 
       if (type === 'edition') {
         await recycleSource(page, ledger, type, id);
         await visit(page, `/admin/books/${book}`);
-        expect(await page.getByRole('button', { name: 'Move to recycling bin' }).isDisabled(), 'a recycled edition still protects its book').toBe(true);
+        expect(await page.getByRole('button', { name: 'Move to recycle bin' }).isDisabled(), 'a recycled edition still protects its book').toBe(true);
         await purge(page, ledger, type, id);
         ledger.forget(id);
       }

@@ -22,7 +22,7 @@ const preserved = [...Astro.url.searchParams.entries()].filter(([name])=>!exclud
 ---
 
 <form method="get" class="admin-directory-controls" role="search" data-directory-form>
-  {preserved.map(([name,value])=><input type="hidden" name={name} value={value}/>)}
+  {preserved.map(([name,value])=><input type="hidden" name={name} value={name==='select'?'page':value}/>)}
   <div class="admin-directory-search">
     <label>
       <span class="sr-only">Search</span>

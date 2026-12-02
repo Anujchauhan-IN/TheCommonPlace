@@ -550,6 +550,10 @@ Operator-confirmed: migration `20261201040410` applied and `database.types.ts` r
 ### Deferred to Phase 09 (mandatory before launch)
 - Sign-out warning: not exercised in Phase 04.4.
 - Second-device concurrent editing of one excerpt (conflict copies, server revision checks, per-excerpt locking against real concurrent connections): not exercised; the local engine used for scripts has a single connection.
+- Phase 04.8, Authors bulk selection and recycling: not exercised end to end.
+- Phase 04.8, "Select all matching" (within 100, and refusal above it) on each directory and the recycle bin: not exercised end to end.
+- Phase 04.8, bulk recycling of published and scheduled excerpts and restoration without publishing or rescheduling: not exercised end to end.
+- Phase 04.8, Android visual checks of bulk selection and the confirmation modals, including the on-screen keyboard: not performed.
 
 ## Phase 04.5 publication and scheduling (2 December 2026)
 - Approved plan refinements recorded in `project-plan.md` (version 2.2).
@@ -632,5 +636,23 @@ Operator-confirmed: migration `20261201040410` applied and `database.types.ts` r
 - Not covered: second-device concurrency and the sign-out warning (Phase 09); Android visual checks; session sign-out through the suite (`--logout`) not exercised.
 - `project-plan.md` 3.1 removes administrator theme colour, font-family and layout-width customization from Phase 05; `AGENTS.md` reflects the revised scope. Border radius and spacing controls are listed with them as optional future enhancements.
 
+## Phase 04.8 bulk selection, recycling and restoration (2 December 2026)
+- Append-only migration `20261202040910_bulk_recycle_restore.sql` (**not applied**): `admin_bulk_recycle` (excerpts in any active state, authors, books, topics) and `admin_bulk_restore`. Invoker security, authenticated only, 1–100 records, one transaction. They reuse the single-record functions, check shown revisions, working-draft revisions and publication state, refuse referenced sources, homepage-placed excerpts and restorations that would leave a recycled dependency, keep working drafts, add one bulk audit receipt and are idempotent per operation.
+- **Select** mode on Excerpts (including Drafts), Authors, Books, Topics (active records) and the recycle bin via `BulkSelection.astro`: individual, this page, all matching (only up to 100, every one listed), deselect, count, confirmation; a refused action keeps the selection. Changing page, search or filter clears it. Editions are not included. Recycling is blocked while a selected excerpt has unsent text in this browser.
+- Themed modal `src/lib/confirm-dialog.ts` replaces every `window.confirm`/`alert` (recycle, restore, discard, device-copy removal, sign-out, bulk) and the inline permanent-deletion forms (typed DELETE kept). Cancel is focused first; Escape declines; focus returns to the opener. Bulk actions and permanent deletion now need JavaScript. The browser's leave-page warning stays native, and the excerpt detail page's checkbox recycle form is unchanged.
+- Outdated "restoring is not available" messages removed; wording is "Move to recycle bin".
+- Verification: `check`, `lint`, `npm test` (205), `build`, browser tests for bulk, autosave, history and publication (51; modal width, 44px buttons, 320px, cancel, Escape and focus return covered in the bulk file) and `git diff --check` passed; `phase04_7.sql` and `phase04_8.sql` pass on local PGlite with a stubbed auth schema. E2E workflows and helpers updated for the modals plus two bulk workflows: **not run**. Not exercised: Supabase, Android.
+
+### Remote verification (closed)
+- Operator-confirmed: migration `20261202040910` applied, remote SQL verification passed, database types regenerated (so the "not applied" and "not run" notes above are superseded).
+- Authenticated E2E, run `p048-a1` against `npm run dev` and the configured project: 23 passed (10 read-only, 13 workflows). Covered bulk recycle and restore of drafts, bulk recycling of topics, whole refusal of a stale bulk recycle and a stale bulk restore, refusal for a referenced book, selection preserved on refusal, and the modal-based regression workflows. Skipped as unaffected: offline recovery and the schedule coming due. No defect found.
+- Cleanup removed the run's records by exact identifier (no ledger remains); a read-only search of the excerpt, source and recycle-bin directories found none with the run marker. Audit rows are retained.
+- `check`, `lint` and the database-types tests passed after the type regeneration and new E2E cases.
+- Not covered by E2E: bulk selection on Authors, "select all matching" and bulk recycling of published or scheduled excerpts. At remote verification the SQL script covered published bulk recycling only; scheduled coverage was added afterwards (below).
+- Added to `supabase/tests/phase04_8.sql`: bulk recycling of a never-live and a previously published scheduled excerpt (pending publication cancelled, working drafts kept, wrong state refused whole) and bulk restoration without rescheduling. Passed on local PGlite and fails when schedule cancellation is removed; **not yet run on Supabase**. The ignored `.verification/phase04_8-ready.sql` is updated. No implementation change.
+- Android and the E2E gaps above are mandatory Phase 09 items.
+
+**Phase 04.8 is closed.**
+
 ## Next phase
-Phase 04.8 (bulk selection, recycling and restoration) awaits a request.
+Phase 04.9 (structured content export) awaits a request.

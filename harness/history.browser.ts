@@ -66,8 +66,8 @@ describe('version history in the browser', () => {
 
   it('keeps the replaced working text on the device, verified, before restoring', async () => {
     const { page, close } = await openPage(harness, `/admin/excerpts/${ID}/history`);
-    page.on('dialog', (dialog) => { void dialog.accept(); });
     await page.getByRole('button', { name: 'Restore' }).tap();
+    await page.locator('dialog.confirm-dialog[open] [data-confirm]').tap();
     await page.waitForURL(`**/admin/excerpts/${ID}/edit?restored=3`);
     expect(posts()).toHaveLength(1);
     expect(posts()[0]?.body).toMatchObject({ admin_id: ADMIN, revision: 3, base: 5, draft: 7 });
@@ -85,8 +85,8 @@ describe('version history in the browser', () => {
     const broken = await failing.newPage();
     void page; void context;
     await broken.goto(`${harness.url}/admin/excerpts/${ID}/history`, { waitUntil: 'networkidle' });
-    broken.on('dialog', (dialog) => { void dialog.accept(); });
     await broken.getByRole('button', { name: 'Restore' }).tap();
+    await broken.locator('dialog.confirm-dialog[open] [data-confirm]').tap();
     await broken.locator('[data-restore-message]', { hasText: 'could not be saved on this device' }).waitFor();
     expect(posts()).toHaveLength(0);
     expect(await broken.getByRole('button', { name: 'Restore' }).isEnabled()).toBe(true);
@@ -95,8 +95,8 @@ describe('version history in the browser', () => {
 
   it('asks first, and sends nothing when the confirmation is declined', async () => {
     const { page, close } = await openPage(harness, `/admin/excerpts/${ID}/history`);
-    page.on('dialog', (dialog) => { void dialog.dismiss(); });
     await page.getByRole('button', { name: 'Restore' }).tap();
+    await page.locator('dialog.confirm-dialog[open] [data-cancel]').tap();
     await page.waitForTimeout(300);
     expect(server.calls).toHaveLength(0);
     await close();
@@ -105,8 +105,8 @@ describe('version history in the browser', () => {
   it('stops when the working copy changed after the page opened', async () => {
     const { page, close } = await openPage(harness, `/admin/excerpts/${ID}/history`);
     server.workingDraft = 8;
-    page.on('dialog', (dialog) => { void dialog.accept(); });
     await page.getByRole('button', { name: 'Restore' }).tap();
+    await page.locator('dialog.confirm-dialog[open] [data-confirm]').tap();
     await page.locator('[data-restore-message]', { hasText: 'changed after this page opened' }).waitFor();
     expect(posts()).toHaveLength(0);
     expect(await records(page)).toEqual([]);
@@ -115,9 +115,9 @@ describe('version history in the browser', () => {
 
   it('restores without any copy when there is no working text, and reports a refusal', async () => {
     const clean = await openPage(harness, '/admin/history-clean');
-    clean.page.on('dialog', (dialog) => { void dialog.accept(); });
     server.workingDraft = null; server.restore = 'conflict';
     await clean.page.getByRole('button', { name: 'Restore' }).tap();
+    await clean.page.locator('dialog.confirm-dialog[open] [data-confirm]').tap();
     await clean.page.locator('[data-restore-message]', { hasText: 'Nothing was changed' }).waitFor();
     expect(posts()[0]?.body).toMatchObject({ draft: null });
     expect(server.calls.filter((call) => call.method === 'GET')).toHaveLength(0);

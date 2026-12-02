@@ -76,14 +76,14 @@ function cleanQuery(value: string | null): string { return Array.from((value ?? 
 function escapeLike(value: string): string { return value.replaceAll('\\','\\\\').replaceAll('%','\\%').replaceAll('_','\\_'); }
 function positiveInteger(value: string | null, fallback: number): number { const parsed=Number(value); return Number.isSafeInteger(parsed)&&parsed>0 ? parsed : fallback; }
 
-export async function listSourceRecords(client: AdminClient, collection: SourceCollection, url: URL): Promise<SourceListResult> {
+export async function listSourceRecords(client: AdminClient, collection: SourceCollection, url: URL, size = 20): Promise<SourceListResult> {
   const query=cleanQuery(url.searchParams.get('q'));
-  const page=positiveInteger(url.searchParams.get('page'),1);
+  const page=size===20?positiveInteger(url.searchParams.get('page'),1):1;
   const requestedSort=url.searchParams.get('sort') ?? 'updated';
   const sort=['name','updated','created'].includes(requestedSort) ? requestedSort : 'updated';
   const requestedState=url.searchParams.get('state');
   const state=requestedState==='recycled'||requestedState==='all' ? requestedState : 'active';
-  const from=(page-1)*20;
+  const from=(page-1)*size;
   let builder;
   if(collection==='authors') builder=client.from('authors').select('*',{count:'exact'});
   else if(collection==='books') builder=client.from('books').select('*',{count:'exact'});
@@ -93,7 +93,7 @@ export async function listSourceRecords(client: AdminClient, collection: SourceC
   if(query){ const pattern=`%${escapeLike(query)}%`; const fields=collection==='authors'||collection==='topics' ? `name.ilike.${pattern},slug.ilike.${pattern}` : collection==='books' ? `title.ilike.${pattern},slug.ilike.${pattern},original_title.ilike.${pattern}` : `title.ilike.${pattern},translator.ilike.${pattern},publisher.ilike.${pattern}`; builder=builder.or(fields); }
   const nameColumn=collection==='authors'||collection==='topics' ? 'name' : collection==='books' ? 'title' : 'updated_at';
   const orderColumn=sort==='name' ? nameColumn : sort==='created' ? 'created_at' : 'updated_at';
-  const {data,error,count}=await builder.order(orderColumn,{ascending:sort==='name'}).range(from,from+19);
+  const {data,error,count}=await builder.order(orderColumn,{ascending:sort==='name'}).range(from,from+size-1);
   if(error) throw new Error(`Unable to load ${collection}: ${error.message}`);
   const rows=data ?? [];
   const items=rows.map((row):SourceListItem=>{
@@ -102,7 +102,7 @@ export async function listSourceRecords(client: AdminClient, collection: SourceC
     return {id:row.id,label:row.title ?? row.publisher ?? 'Untitled edition',detail:row.translator,slug:null,deletedAt:row.deleted_at,updatedAt:row.updated_at,revision:row.revision};
   });
   const total=count ?? 0;
-  return {items,total,page,pageCount:Math.max(1,Math.ceil(total/20)),query,sort,state};
+  return {items,total,page,pageCount:Math.max(1,Math.ceil(total/size)),query,sort,state};
 }
 
 export async function getSourceRecord(client: AdminClient, collection: SourceCollection, id: string): Promise<{ record: SourceRecord; authorIds: string[] } | null> {

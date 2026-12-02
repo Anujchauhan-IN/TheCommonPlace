@@ -1,3 +1,4 @@
+import { confirmDialog } from '../confirm-dialog';
 import { sameSnapshot, toSnapshot, type DraftSnapshot } from '../autosave/snapshot';
 import { bufferKey, createIndexedDbStore, type DraftStore } from '../autosave/store';
 
@@ -14,16 +15,16 @@ export async function keepReplacedCopy(store: DraftStore, adminId: string, excer
 
 export function bindRestore(store: DraftStore = createIndexedDbStore()): void {
   const operations = new WeakMap<HTMLElement, string>();
-  document.addEventListener('click', (event) => {
+  document.addEventListener('click', (event) => { void (async () => {
     const button = (event.target as Element | null)?.closest<HTMLButtonElement>('[data-restore]');
     if (!button || button.disabled) return;
     const { excerptId = '', adminId = '', csrf = '', revision = '', base = '', draft = '' } = button.dataset;
     const note = document.querySelector<HTMLElement>('[data-restore-message]');
     const say = (message: string) => { if (note) { note.textContent = message; note.hidden = !message; } };
     const question = draft
-      ? `Restore version ${revision} as a private working copy? Your current working text will be kept on this device first. Published content does not change.`
-      : `Restore version ${revision} as a private working copy? Published content does not change.`;
-    if (!window.confirm(question)) return;
+      ? `It becomes your private working copy. Your current working text will be kept on this device first. Published content does not change.`
+      : 'It becomes your private working copy. Published content does not change.';
+    if (!(await confirmDialog({ title: `Restore version ${revision}?`, text: question, confirm: 'Restore' })) || button.disabled) return;
     button.disabled = true;
     void (async () => {
       try {
@@ -50,5 +51,5 @@ export function bindRestore(store: DraftStore = createIndexedDbStore()): void {
         say(reply?.message ?? 'No connection. Nothing was restored; trying again is safe.');
       } finally { button.disabled = false; }
     })();
-  });
+  })(); });
 }

@@ -1,0 +1,20 @@
+---
+import { BIN_LABELS, type BinItem, type BinType } from '../../server/recycle-bin';
+
+interface Props { item: Pick<BinItem, 'type' | 'id' | 'label' | 'revision'>; csrf: string; query: string; filter: BinType | '' }
+const { item, csrf, query, filter } = Astro.props;
+const adminId = Astro.locals?.administratorId ?? '';
+---
+<form method="post" data-purge data-label={item.label} data-kind={BIN_LABELS[item.type].toLowerCase()}>
+  <input type="hidden" name="csrf" value={csrf}/><input type="hidden" name="admin_id" value={adminId}/><input type="hidden" name="action" value="purge"/><input type="hidden" name="type" value={item.type}/><input type="hidden" name="id" value={item.id}/><input type="hidden" name="revision" value={item.revision}/><input type="hidden" name="operation_id" value={crypto.randomUUID()}/><input type="hidden" name="return_q" value={query}/><input type="hidden" name="return_type" value={filter}/><input type="hidden" name="confirmation" value=""/>
+  <button type="submit" class="recycle-list__delete" aria-label={`Delete permanently: ${item.label}`}>Delete permanently</button>
+  <noscript><p>Permanent deletion needs JavaScript.</p></noscript>
+</form>
+
+<script>
+  import { confirmSubmit } from '../../lib/confirm-dialog';
+  for (const form of document.querySelectorAll<HTMLFormElement>('[data-purge]')) {
+    const confirmation = form.elements.namedItem('confirmation') as HTMLInputElement;
+    confirmSubmit(form, () => ({ title: `Delete “${form.dataset.label}” permanently?`, text: `This permanently removes the ${form.dataset.kind} and its saved versions. It cannot be undone.`, confirm: 'Delete permanently', typed: 'DELETE' }), () => { confirmation.value = 'DELETE'; });
+  }
+</script>

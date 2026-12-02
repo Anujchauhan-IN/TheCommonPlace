@@ -33,12 +33,8 @@ const visibleFields=fields.filter((field)=>field.value?.trim());
 </article>
 
 <script>
-  for(const form of document.querySelectorAll('[data-confirm-action]')){
-    form.addEventListener('submit',(event)=>{
-      if(!(form instanceof HTMLFormElement))return;
-      const message=form.dataset.confirmAction||'Continue with this change?';
-      if(!window.confirm(message)){event.preventDefault();return;}
-      for(const button of form.querySelectorAll('button[type="submit"]'))if(button instanceof HTMLButtonElement)button.disabled=true;
-    });
+  import { confirmSubmit } from '../../lib/confirm-dialog';
+  for(const form of document.querySelectorAll<HTMLFormElement>('form[data-confirm-title]')){
+    confirmSubmit(form,()=>({title:form.dataset.confirmTitle??'',text:form.dataset.confirmText??'',confirm:form.dataset.confirmLabel??'Continue'}));
   }
 </script>

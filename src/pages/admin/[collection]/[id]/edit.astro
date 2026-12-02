@@ -16,7 +16,7 @@ let detail=supabase?await getSourceRecord(supabase,collection,id):null;
 if(!detail)Astro.response.status=404;
 let values=detail?recordToFormValues(collection,detail.record,detail.authorIds):{};
 let errors:Record<string,string[]>={};
-let message=Astro.url.searchParams.get('saved')==='created'?'Record created.':Astro.url.searchParams.get('saved')==='updated'?'Changes saved.':Astro.url.searchParams.get('saved')==='recycled'?'Record moved to the recycling bin.':Astro.url.searchParams.get('saved')==='restored'?'Record restored.':null;
+let message=Astro.url.searchParams.get('saved')==='created'?'Record created.':Astro.url.searchParams.get('saved')==='updated'?'Changes saved.':Astro.url.searchParams.get('saved')==='recycled'?'Record moved to the recycle bin.':Astro.url.searchParams.get('saved')==='restored'?'Record restored.':null;
 let formRevision=detail?.record.revision;
 let authorMessage:string|null=null;
 let inlineAuthor:InlineAuthorValues|null=null;

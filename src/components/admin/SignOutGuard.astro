@@ -5,12 +5,13 @@ const adminId = Astro.locals?.administratorId ?? '';
 
 <script>
   import { createIndexedDbStore } from '../../lib/autosave/store';
+  import { confirmDialog } from '../../lib/confirm-dialog';
   const adminId = document.querySelector<HTMLElement>('[data-sign-out-guard]')?.dataset.adminId;
   if (adminId) for (const form of document.querySelectorAll<HTMLFormElement>('form[action="/admin/logout"]')) {
     form.addEventListener('submit', (event) => {
       event.preventDefault();
-      createIndexedDbStore().list(adminId).catch(() => []).then((records) => {
-        if (!records.length || window.confirm('Unsaved excerpt text is stored on this device and will remain here. Sign out?')) form.submit();
+      void createIndexedDbStore().list(adminId).catch(() => []).then(async (records) => {
+        if (!records.length || await confirmDialog({ title: 'Sign out?', text: 'Unsaved excerpt text is stored on this device and will remain here.', confirm: 'Sign out' })) form.submit();
       });
     });
   }

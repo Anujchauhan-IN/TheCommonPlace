@@ -1,7 +1,11 @@
 ---
 import AdminDirectoryControls from '../../components/admin/AdminDirectoryControls.astro';
+import BulkSelection from '../../components/admin/BulkSelection.astro';
+import PurgeRecord from '../../components/admin/PurgeRecord.astro';
 import AdminLayout from '../../layouts/AdminLayout.astro';
+import { selectionHref } from '../../lib/bulk';
 import { formatIst } from '../../lib/publication/state';
+import { applyBulkAction, loadSelectable, selectMode } from '../../server/bulk-actions';
 import { applyBinAction, BIN_LABELS, hrefFor, listRecycleBin, type BinListing } from '../../server/recycle-bin';
 import { issueCsrfToken, readFormDataWithinLimit, verifyCsrfToken, verifySameOrigin } from '../../server/security';
 import { createRequestSupabaseClient } from '../../server/supabase';
@@ -12,9 +16,18 @@ const supabase=createRequestSupabaseClient(Astro);
 const adminId=Astro.locals.administratorId??'';
 let message:string|null=Astro.url.searchParams.get('done');
 let failed=false;
+let mode=selectMode(Astro.url);
+let failedId:string|undefined;
+let refusedIds:string[]|null=null;
 if(Astro.request.method==='POST'){
   const form=await readFormDataWithinLimit(Astro);
   if(!form||!supabase||!verifySameOrigin(Astro)||!verifyCsrfToken(Astro,form.get('csrf'))){Astro.response.status=403;message='The form expired or came from another origin. Reload and try again.';failed=true;}
+  else if(form.has('bulk')){
+    const result=await applyBulkAction(supabase,form,adminId,'restore');
+    if(result.ok)return Astro.redirect(`/admin/recycle?${new URLSearchParams({done:`${result.count} ${result.count===1?'record':'records'} restored. Nothing was published.`})}`,303);
+    Astro.response.status=409;message=result.message;failedId=result.recordId;failed=true;
+    refusedIds=form.getAll('item').map((value)=>typeof value==='string'?value.split(':')[1]??'':'');
+  }
   else {
     const result=await applyBinAction(supabase,form,adminId);
     if(result.ok){
@@ -27,7 +40,9 @@ if(Astro.request.method==='POST'){
   }
 }
 let listing:BinListing|null=null;
-try{listing=supabase?await listRecycleBin(supabase,Astro.url):null;}catch{message='The recycle bin could not be loaded. Nothing was changed.';failed=true;}
+try{if(supabase){const loaded=await loadSelectable(mode,(size)=>listRecycleBin(supabase,Astro.url,size));listing=loaded.listing;mode=loaded.mode;}}catch{message='The recycle bin could not be loaded. Nothing was changed.';failed=true;}
+const refused=failedId?listing?.items.find((item)=>item.id===failedId):undefined;
+if(refused)message=`${message} Refused record: ${refused.label}.`;
 const pageUrl=(page:number)=>{const params=new URLSearchParams(Astro.url.searchParams);params.delete('done');params.set('page',String(page));return `?${params}`;};
 const activeLabels=listing?[listing.query?`Search: ${listing.query}`:'',listing.type?`Type: ${BIN_LABELS[listing.type]}`:''].filter(Boolean):[];
 ---
@@ -36,16 +51,14 @@ const activeLabels=listing?[listing.query?`Search: ${listing.query}`:'',listing.
   <p class="history-intro">Deleted excerpts, authors, books, editions and topics wait here. Restoring never publishes an excerpt. Permanent deletion cannot be undone and is refused while anything still uses the record.</p>
   {listing&&<>
     <AdminDirectoryControls query={listing.query} total={listing.total} noun="recycled record" sort="deleted" sortOptions={[{value:'deleted',label:'Recently deleted'}]} filterName="type" filterLabel="Type" filterValue={listing.type} filterOptions={[{value:'',label:'All types'},{value:'excerpt',label:'Excerpts'},{value:'author',label:'Authors'},{value:'book',label:'Books'},{value:'edition',label:'Editions'},{value:'topic',label:'Topics'}]} defaultFilter="" activeLabels={activeLabels} placeholder="Title, name or slug"/>
-    {listing.items.length?<ol class="recycle-list">{listing.items.map((item)=><li>
+    {!mode&&listing.items.length>0&&<p class="bulk-entry"><a href={selectionHref(Astro.url,'page')}>Select</a></p>}
+    {mode&&listing.items.length?<BulkSelection action="restore" mode={mode} total={listing.total} csrf={csrf} checked={mode==='all'} refused={refusedIds} rows={listing.items.map((item)=>({value:`${item.type}:${item.id}:${item.revision}::`,id:item.id,label:item.label,detail:`${BIN_LABELS[item.type]} · deleted ${formatIst(item.deletedAt)}`}))}/>
+    :listing.items.length?<ol class="recycle-list">{listing.items.map((item)=><li>
       <div class="recycle-list__summary"><span class="recycle-list__type">{BIN_LABELS[item.type]}</span><a href={hrefFor(item)}><strong>{item.label}</strong></a>{item.detail&&<small>{item.detail}</small>}<small>Deleted <time datetime={item.deletedAt}>{formatIst(item.deletedAt)}</time></small></div>
       <div class="recycle-list__actions">
         <form method="post"><input type="hidden" name="csrf" value={csrf}/><input type="hidden" name="admin_id" value={adminId}/><input type="hidden" name="action" value="restore"/><input type="hidden" name="type" value={item.type}/><input type="hidden" name="id" value={item.id}/><input type="hidden" name="revision" value={item.revision}/><input type="hidden" name="operation_id" value={crypto.randomUUID()}/><input type="hidden" name="return_q" value={listing.query}/><input type="hidden" name="return_type" value={listing.type}/><button type="submit" aria-label={`Restore ${BIN_LABELS[item.type].toLowerCase()}: ${item.label}`}>Restore</button></form>
         {item.blockers>0?<p class="recycle-list__blocked">In use by {item.blockers} {item.blockers===1?'record':'records'}; cannot be deleted yet.</p>
-        :<details class="recycle-list__delete"><summary aria-label={`Delete permanently: ${item.label}`}>Delete permanently</summary>
-          <form method="post"><input type="hidden" name="csrf" value={csrf}/><input type="hidden" name="admin_id" value={adminId}/><input type="hidden" name="action" value="purge"/><input type="hidden" name="type" value={item.type}/><input type="hidden" name="id" value={item.id}/><input type="hidden" name="revision" value={item.revision}/><input type="hidden" name="operation_id" value={crypto.randomUUID()}/><input type="hidden" name="return_q" value={listing.query}/><input type="hidden" name="return_type" value={listing.type}/>
-            <p>This permanently removes the {BIN_LABELS[item.type].toLowerCase()} and its saved versions. It cannot be undone.</p>
-            <label><span>Type DELETE to confirm</span><input name="confirmation" required pattern="DELETE" autocomplete="off" autocapitalize="characters" spellcheck="false"/></label>
-            <button type="submit">Delete permanently</button></form></details>}
+        :<PurgeRecord item={item} csrf={csrf} query={listing.query} filter={listing.type}/>}
       </div></li>)}</ol>
     :listing.query||listing.type?<div class="admin-empty-state" role="status"><h2>No matching recycled records</h2><p>Nothing in the recycle bin matches. Try a different search or filter.</p><div class="admin-empty-actions"><a href="/admin/recycle">Clear filters</a></div></div>
     :<div class="admin-empty-state" role="status"><h2>The recycle bin is empty</h2><p>Deleted records appear here and can be restored.</p></div>}

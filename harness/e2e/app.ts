@@ -33,12 +33,8 @@ export async function saveDraft(page: Page): Promise<void> {
   ]);
 }
 
-/** Accepts confirmations only while `action` runs, so a failed step leaves no listener to answer a later one twice. */
-async function confirming(page: Page, action: () => Promise<unknown>): Promise<void> {
-  const accept = (prompt: { accept(): Promise<void> }) => { void prompt.accept(); };
-  page.on('dialog', accept);
-  try { await action(); } finally { page.off('dialog', accept); }
-}
+/** Presses the confirm button of the application's modal. */
+export const accept = (page: Page) => page.locator('dialog.confirm-dialog[open] [data-confirm]').click({ timeout: 60_000 });
 
 const dialog = (page: Page) => page.locator('dialog.publication-dialog[open]');
 /** Chooses a publication action, confirms it and waits for success. `time` is IST `YYYY-MM-DDTHH:mm`. Returns the public link, if offered. */
@@ -86,9 +82,9 @@ export function guard(ledger: Ledger, id: string, shown: string): void {
 export async function purge(page: Page, ledger: Ledger, type: RecordType, id: string): Promise<void> {
   const row = await binRow(page, type, id, ledger.marker);
   guard(ledger, id, await row.innerText());
-  await row.locator('.recycle-list__delete > summary').click();
-  await row.locator('input[name="confirmation"]').fill('DELETE');
-  await Promise.all([page.waitForURL((address) => address.searchParams.has('done'), { timeout: 45_000 }), row.locator('.recycle-list__delete button[type="submit"]').click()]);
+  await row.locator('button.recycle-list__delete').click();
+  await page.locator('dialog.confirm-dialog[open] input[name="typed"]').fill('DELETE');
+  await Promise.all([page.waitForURL((address) => address.searchParams.has('done'), { timeout: 45_000 }), accept(page)]);
 }
 
 /** Moves an active excerpt to the bin with whichever control its state offers. */
@@ -102,13 +98,15 @@ export async function recycleExcerpt(page: Page, ledger: Ledger, id: string): Pr
     await Promise.all([page.waitForURL((address) => address.pathname === '/admin/recycle', { timeout: 45_000 }), offer.locator('button[type="submit"]').click()]);
     return;
   }
-  await confirming(page, () => Promise.all([page.waitForURL((address) => address.searchParams.has('deleted'), { timeout: 60_000 }), page.locator('[data-recycle-draft] button').click({ timeout: 60_000 })]));
+  await page.locator('[data-recycle-draft] button').click({ timeout: 60_000 });
+  await Promise.all([page.waitForURL((address) => address.searchParams.has('deleted'), { timeout: 60_000 }), accept(page)]);
 }
 
 export async function recycleSource(page: Page, ledger: Ledger, type: SourceType, id: string): Promise<void> {
   await visit(page, `/admin/${sectionFor(type)}/${id}`);
   guard(ledger, id, await page.locator('main').innerText());
-  await confirming(page, () => Promise.all([page.waitForURL((address) => address.searchParams.get('saved') === 'recycled', { timeout: 60_000 }), page.getByRole('button', { name: 'Move to recycling bin' }).click({ timeout: 60_000 })]));
+  await page.getByRole('button', { name: 'Move to recycle bin' }).click({ timeout: 60_000 });
+  await Promise.all([page.waitForURL((address) => address.searchParams.get('saved') === 'recycled', { timeout: 60_000 }), accept(page)]);
 }
 
 /** Creates a source through its form and records the identifier of exactly the record carrying this name. */
@@ -124,4 +122,31 @@ export async function createSource(page: Page, ledger: Ledger, type: SourceType,
   const id = href?.split('/')[3] ?? '';
   ledger.add(type, id);
   return id;
+}
+
+/** Selects exactly these records in a directory's selection mode and confirms the bulk action. */
+export async function bulk(page: Page, ledger: Ledger, path: string, ids: string[]): Promise<void> {
+  await visit(page, path);
+  await select(page, ledger, ids);
+  await page.locator('.bulk-select__submit').click({ timeout: 60_000 });
+  await Promise.all([page.waitForURL((address) => address.searchParams.has('recycled') || address.searchParams.has('done'), { timeout: 60_000 }), accept(page)]);
+}
+
+/** Checks exactly these records on the selection page already open. */
+export async function select(page: Page, ledger: Ledger, ids: string[]): Promise<void> {
+  for (const id of ids) {
+    const box = page.locator(`input[name="item"][data-record="${id}"]`);
+    guard(ledger, id, await page.locator('.bulk-select li', { has: box }).innerText());
+    await box.check();
+  }
+}
+
+/** Confirms a bulk action that the server must refuse; returns the explanation and the identifiers still checked. */
+export async function refusedBulk(page: Page): Promise<{ message: string; checked: string[] }> {
+  await page.locator('.bulk-select__submit').click({ timeout: 60_000 });
+  await accept(page);
+  const notice = page.locator('.admin-inline-notice', { hasText: 'whole action was refused' });
+  await notice.waitFor({ timeout: 60_000 });
+  const checked = await page.locator('input[name="item"]:checked').evaluateAll((boxes) => boxes.map((box) => box.getAttribute('data-record') ?? ''));
+  return { message: await notice.innerText(), checked: checked.sort() };
 }

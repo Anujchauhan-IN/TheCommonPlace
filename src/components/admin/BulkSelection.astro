@@ -1,0 +1,85 @@
+---
+import { BULK_LIMIT, selectionHref, type SelectMode } from '../../lib/bulk';
+
+interface Row { value: string; id: string; label: string; detail?: string }
+interface Props { action: 'recycle' | 'restore'; mode: SelectMode; rows: Row[]; total: number; csrf: string; checked: boolean; refused?: string[] | null; warning?: string }
+const { action, mode, rows, total, csrf, checked, refused = null, warning = '' } = Astro.props;
+// A refused submission keeps its selection, so one record can be deselected and the action confirmed again.
+const isChecked = (id: string) => refused ? refused.includes(id) : checked;
+const count = rows.filter((row) => isChecked(row.id)).length;
+const adminId = Astro.locals?.administratorId ?? '';
+const submitLabel = action === 'recycle' ? 'Move to recycle bin' : 'Restore selected';
+---
+<form method="post" class="bulk-select" data-bulk={action} data-admin-id={adminId} data-warning={warning}>
+  <input type="hidden" name="csrf" value={csrf}/><input type="hidden" name="admin_id" value={adminId}/><input type="hidden" name="bulk" value={action}/><input type="hidden" name="operation_id" value={crypto.randomUUID()}/><input type="hidden" name="confirmed" value=""/>
+  <div class="bulk-select__bar">
+    <p><strong data-bulk-count role="status">{count} selected</strong> {mode === 'all' ? `All ${total} matching records are listed.` : `This page lists ${rows.length} of ${total} matching records.`}</p>
+    <div class="bulk-select__tools">
+      <button type="button" data-bulk-set="all">{mode === 'all' ? `Select all ${rows.length}` : 'Select this page'}</button>
+      <button type="button" data-bulk-set="none">Deselect all</button>
+      {mode === 'page' && total > rows.length && total <= BULK_LIMIT && <a href={selectionHref(Astro.url, 'all')}>Select all {total} matching</a>}
+      {mode === 'all' && <a href={selectionHref(Astro.url, 'page')}>Back to pages</a>}
+      <a href={selectionHref(Astro.url, null)}>Cancel selection</a>
+    </div>
+    {total > BULK_LIMIT && <p>{total} records match; one action takes at most {BULK_LIMIT}. Narrow the search or filter, or work in separate batches.</p>}
+    {mode === 'page' && total > rows.length && <p>Changing page clears the selection.</p>}
+  </div>
+  <ul>{rows.map((row) => <li><label><input type="checkbox" name="item" value={row.value} checked={isChecked(row.id)} data-record={row.id} data-label={row.label} autocomplete="off"/><span><strong>{row.label}</strong>{row.detail && <small>{row.detail}</small>}</span></label></li>)}</ul>
+  <p class="bulk-select__message" data-bulk-message role="alert"></p>
+  <noscript><p>Bulk actions need JavaScript.</p></noscript>
+  <button type="submit" class="bulk-select__submit">{submitLabel}</button>
+</form>
+
+<script>
+  import { createIndexedDbStore } from '../../lib/autosave/store';
+  import { confirmDialog } from '../../lib/confirm-dialog';
+  for (const form of document.querySelectorAll<HTMLFormElement>('[data-bulk]')) {
+    const boxes = [...form.querySelectorAll<HTMLInputElement>('input[name="item"]')];
+    const submit = form.querySelector<HTMLButtonElement>('.bulk-select__submit');
+    const message = form.querySelector('[data-bulk-message]');
+    const confirmed = form.elements.namedItem('confirmed') as HTMLInputElement;
+    const chosen = () => boxes.filter((box) => box.checked);
+    let busy = false;
+    const refresh = () => {
+      const count = chosen().length;
+      const shown = form.querySelector('[data-bulk-count]');
+      if (shown) shown.textContent = `${count} selected`;
+      if (submit) submit.disabled = count === 0;
+      if (message) message.textContent = '';
+    };
+    form.addEventListener('change', refresh);
+    for (const control of form.querySelectorAll<HTMLButtonElement>('[data-bulk-set]')) control.addEventListener('click', () => {
+      for (const box of boxes) box.checked = control.dataset.bulkSet === 'all';
+      refresh();
+    });
+    // A page returned from history is usable again.
+    window.addEventListener('pageshow', () => { busy = false; confirmed.value = ''; refresh(); });
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const selected = chosen();
+      if (!selected.length || busy) return;
+      busy = true;
+      const records = `${selected.length} ${selected.length === 1 ? 'record' : 'records'}`;
+      const recycling = form.dataset.bulk === 'recycle';
+      let text = recycling ? `${form.dataset.warning ?? ''} Nothing is deleted permanently.`.trim() : 'Nothing is published or scheduled.';
+      if (recycling) {
+        try {
+          // Text that exists only on this device must reach the server before its excerpt is recycled.
+          const unsent = new Set((await createIndexedDbStore().list(form.dataset.adminId ?? '')).filter((record) => !record.copy).map((record) => record.excerptId));
+          const held = selected.filter((box) => unsent.has(box.dataset.record ?? ''));
+          if (held.length) {
+            if (message) message.textContent = `Nothing was changed. Unsaved text on this device for: ${held.map((box) => box.dataset.label).join('; ')}. Open and save it, or deselect it.`;
+            busy = false;
+            return;
+          }
+        } catch { text += ' Unsaved text on this device could not be checked.'; }
+      }
+      const yes = await confirmDialog({ title: recycling ? `Move ${records} to the recycle bin?` : `Restore ${records}?`, text, confirm: recycling ? 'Move to recycle bin' : 'Restore' });
+      if (!yes) { busy = false; return; }
+      confirmed.value = 'yes';
+      if (submit) submit.disabled = true;
+      form.submit();
+    });
+    refresh();
+  }
+</script>

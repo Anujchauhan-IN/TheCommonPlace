@@ -1,3 +1,4 @@
+import { confirmDialog } from '../confirm-dialog';
 import { bufferKey, type DraftRecord, type DraftStore } from './store';
 
 const button = (label: string, action: () => void) => {
@@ -27,7 +28,7 @@ export function deviceRecordItem(store: DraftStore, record: DraftRecord, options
   for (const control of [
     button('Copy text', () => { void copyText(record.snapshot.body).then((done) => { feedback.textContent = done ? 'Copied.' : 'Copying is unavailable.'; }); }),
     button('Save as new draft', () => { options.beforeLeave?.(); saveAsNewDraft(store, record).catch(() => { feedback.textContent = 'Device storage failed. Copy the text instead.'; }); }),
-    button('Remove', () => { if (window.confirm('Permanently remove this copy from this device?')) store.remove(record.key, record.stamp).then(() => item.remove(), () => { feedback.textContent = 'The copy could not be removed.'; }); }),
+    button('Remove', () => { void confirmDialog({ title: 'Remove this copy?', text: 'It is permanently removed from this device.', confirm: 'Remove' }).then((yes) => { if (yes) return store.remove(record.key, record.stamp).then(() => item.remove(), () => { feedback.textContent = 'The copy could not be removed.'; }); }); }),
     feedback,
   ]) actions.appendChild(control);
   item.appendChild(text); item.appendChild(actions);
