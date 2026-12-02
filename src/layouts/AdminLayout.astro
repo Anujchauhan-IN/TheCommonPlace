@@ -1,5 +1,6 @@
 ---
 import FloatingComposeAction from '../components/admin/FloatingComposeAction.astro';
+import SignOutGuard from '../components/admin/SignOutGuard.astro';
 import Icon from '../components/Icon.astro';
 import ThemeToggle from '../components/ThemeToggle.astro';
 import '../styles/global.css';
@@ -116,5 +117,6 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
       </main>
     </div>
     {showFloatingCompose && <FloatingComposeAction />}
+    <SignOutGuard />
   </body>
 </html>

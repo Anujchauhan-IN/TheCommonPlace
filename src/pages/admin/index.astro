@@ -1,4 +1,5 @@
 ---
+import DeviceDrafts from '../../components/admin/DeviceDrafts.astro';
 import Icon from '../../components/Icon.astro';
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import { getEditorialCounts, getRecentDrafts } from '../../server/admin-dashboard';
@@ -28,6 +29,7 @@ const date = (value: string) => new Intl.DateTimeFormat('en', { dateStyle: 'medi
   description="A focused workspace for preparing and publishing The Commonplace."
   csrf={csrf}
 >
+  <DeviceDrafts />
   <section class="admin-overview" aria-labelledby="publishing-overview-heading">
     <div class="admin-section-heading">
       <div>

@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '../../database.types';
+import { getWorkingText } from './excerpt-records';
 
 export type EditorialCounts = {
   drafts: number;
@@ -31,12 +32,12 @@ export async function getRecentDrafts(
     .order('updated_at', { ascending: false })
     .limit(5);
   if (error) return null;
-  return (data ?? []).map((draft) => ({
-    id: draft.id,
-    title: draft.title,
-    body: draft.body,
-    updatedAt: draft.updated_at,
-  }));
+  // If working text is unavailable, the committed text is still shown.
+  const working = await getWorkingText(supabase, (data ?? []).map((draft) => draft.id)).catch(() => new Map<string, { title: string | null; body: string }>());
+  return (data ?? []).map((draft) => {
+    const pending = working.get(draft.id);
+    return { id: draft.id, title: pending ? pending.title : draft.title, body: pending ? pending.body : draft.body, updatedAt: draft.updated_at };
+  });
 }
 
 export async function getEditorialCounts(

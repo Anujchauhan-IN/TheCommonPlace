@@ -19,6 +19,23 @@ export function requestNeedsAdministratorNavigation(request: Request, path: stri
   return (acceptsHtml || isDocument) && requestHasSupabaseAuthCookie(request);
 }
 
+const UNAVAILABLE_PAGE = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Connection problem</title></head><body><main><h1>Connection problem</h1><p>The sign-in service cannot be reached, so this page could not be opened. You have not been signed out, and unsaved text on this device is kept.</p><p><a href="">Try again</a></p></main></body></html>';
+
+function unavailableResponse(api: boolean): Response {
+  const headers = { 'cache-control': 'private, no-store', 'retry-after': '5', 'content-type': api ? 'application/json' : 'text/html; charset=utf-8' };
+  return new Response(api ? JSON.stringify({ error: 'upstream', message: 'The server cannot reach the sign-in service. Saving will resume automatically.' }) : UNAVAILABLE_PAGE, { status: 503, headers });
+}
+
+function harden(response: Response, url: URL, isAdmin: boolean): Response {
+  response.headers.set('X-Content-Type-Options', 'nosniff');
+  response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+  response.headers.set('X-Frame-Options', 'DENY');
+  response.headers.set('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.supabase.co; frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
+  if (url.protocol === 'https:') response.headers.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  if (isAdmin) response.headers.set('Cache-Control', 'private, no-store');
+  return response;
+}
+
 export function createRequestMiddleware(
   authorize: AdministratorAuthorizer = authorizeAdministrator,
 ): MiddlewareHandler {
@@ -30,6 +47,8 @@ export function createRequestMiddleware(
     if (isAdmin && !publicAdminPaths.has(path)) {
       const authorization = await authorize(context);
       if (!authorization.authorized) {
+        // Access stays refused, but without claiming that the administrator is signed out.
+        if (authorization.reason === 'unavailable') return harden(unavailableResponse(path.startsWith('/api/')), context.url, true);
         if (path.startsWith('/api/')) {
           return new Response(JSON.stringify({ error: 'unauthorized' }), {
             status: authorization.reason === 'not-admin' ? 403 : 401,
@@ -39,18 +58,12 @@ export function createRequestMiddleware(
         return context.redirect(authorization.reason === 'mfa-required' ? '/admin/mfa' : '/admin/login', 303);
       }
       context.locals.showAdministration = true;
+      context.locals.administratorId = authorization.userId;
     } else if (requestNeedsAdministratorNavigation(context.request, path)) {
       const authorization = await authorize(context);
       context.locals.showAdministration = authorization.authorized;
     }
 
-    const response = await next();
-    response.headers.set('X-Content-Type-Options', 'nosniff');
-    response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
-    response.headers.set('X-Frame-Options', 'DENY');
-    response.headers.set('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.supabase.co; frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
-    if (context.url.protocol === 'https:') response.headers.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
-    if (isAdmin) response.headers.set('Cache-Control', 'private, no-store');
-    return response;
+    return harden(await next(), context.url, isAdmin);
   };
 }

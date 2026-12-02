@@ -26,7 +26,7 @@
 
 ## Product constraints
 - The homepage is a reading destination. Show complete passages; never truncate homepage excerpts or fabricate biographies, dates, sources, or text.
-- No public accounts, comments, likes, follows, rankings, messaging, analytics, ads, service worker, separate search service, Express server, VPS, image storage, external AI API, raw HTML/CSS editing, or general page builder.
+- No public accounts, comments, likes, follows, rankings, messaging, analytics, ads, service worker (except one limited to the Phase 08.5 offline editorial workspace), separate search service, Express server, VPS, image storage, external AI API, raw HTML/CSS editing, or general page builder.
 - Reader bookmarks/preferences remain device-local. Suggestions and reports never auto-publish.
 - Plain Unicode text with paragraph breaks is the content format; render escaped text.
 - Preserve stable slugs, correct HTTP semantics, private-content exclusion, and all validation/security/retention rules in the plan.

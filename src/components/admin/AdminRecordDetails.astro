@@ -5,11 +5,12 @@ interface Props {
   visibility: string;
   revision: number;
   fields: DetailField[];
+  technical?: DetailField[];
   associations?: string[];
   editHref?: string | null;
   editLabel?: string;
 }
-const { status, visibility, revision, fields, associations = [], editHref = null, editLabel = 'Edit' } = Astro.props;
+const { status, visibility, revision, fields, technical = [], associations = [], editHref = null, editLabel = 'Edit' } = Astro.props;
 const visibleFields=fields.filter((field)=>field.value?.trim());
 ---
 
@@ -17,7 +18,6 @@ const visibleFields=fields.filter((field)=>field.value?.trim());
   <div class="admin-record-details__summary">
     <span class="admin-record-state">{status}</span>
     <p>{visibility}</p>
-    <small>Revision {revision}</small>
   </div>
 
   {visibleFields.length>0&&<dl class="admin-record-details__fields">
@@ -28,6 +28,8 @@ const visibleFields=fields.filter((field)=>field.value?.trim());
 
   {editHref&&<div class="admin-record-details__actions"><a class="admin-primary-action" href={editHref}>{editLabel}</a></div>}
   <slot />
+
+  <details class="admin-technical-details"><summary>Technical details</summary><dl><div><dt>Revision</dt><dd>{revision}</dd></div>{technical.filter((field)=>field.value).map((field)=><div><dt>{field.label}</dt><dd>{field.value}</dd></div>)}</dl></details>
 </article>
 
 <script>

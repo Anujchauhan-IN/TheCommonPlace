@@ -1,46 +1,66 @@
 ---
 import AdminRecordDetails from '../../../components/admin/AdminRecordDetails.astro';
+import DraftRowActions from '../../../components/admin/DraftRowActions.astro';
 import AdminLayout from '../../../layouts/AdminLayout.astro';
-import { classificationLabel, getExcerpt, getExcerptOptions, type ExcerptOptions } from '../../../server/excerpt-records';
-import { issueCsrfToken } from '../../../server/security';
+import { classificationLabel, getExcerptOptions, provisionalSlug, type ExcerptOptions } from '../../../server/excerpt-records';
+import { issueCsrfToken, readFormDataWithinLimit, verifyCsrfToken, verifySameOrigin } from '../../../server/security';
 import { createRequestSupabaseClient } from '../../../server/supabase';
+import { getEditorState, recycleDraftFromForm, showsWorkingCopy } from '../../../server/working-drafts';
 
 Astro.response.headers.set('Cache-Control','private, no-store');
 const id=Astro.params.id??'';
 const csrf=issueCsrfToken(Astro);
 const supabase=createRequestSupabaseClient(Astro);
-const loaded=supabase?await getExcerpt(supabase,id):null;
+let message:string|null=null;
+if(Astro.request.method==='POST'){
+  const form=await readFormDataWithinLimit(Astro);
+  if(!form||!supabase||!verifySameOrigin(Astro)||!verifyCsrfToken(Astro,form.get('csrf'))){Astro.response.status=403;message='The form expired or came from another origin. Reload and try again.';}
+  else {
+    const result=await recycleDraftFromForm(supabase,form,Astro.locals.administratorId??'');
+    if(result.ok)return Astro.redirect('/admin/excerpts?status=draft&deleted=1',303);
+    Astro.response.status=409;message=result.message;
+  }
+}
+const loaded=supabase?await getEditorState(supabase,id):null;
 if(!loaded)Astro.response.status=404;
 let options:ExcerptOptions={authors:[],books:[],editions:[],topics:[]};
-let message:string|null=null;
 try{if(supabase&&loaded)options=await getExcerptOptions(supabase);}catch{message='Related source information could not be loaded.';}
 const record=loaded?.record;
-const author=record?.author_id?options.authors.find((item)=>item.id===record.author_id)?.label:null;
-const book=record?.book_id?options.books.find((item)=>item.id===record.book_id)?.label:null;
-const edition=record?.edition_id?options.editions.find((item)=>item.id===record.edition_id)?.label:null;
-const topics=loaded?.topicIds.map((topicId)=>options.topics.find((item)=>item.id===topicId)?.label).filter((label):label is string=>Boolean(label))??[];
+const latest=loaded&&showsWorkingCopy(loaded)?loaded.working?.snapshot:undefined;
+const shown=latest??(record?{...record,topic_ids:loaded?.topicIds??[]}:undefined);
+const find=(list:Array<{id:string;label:string}>,value:string|null|undefined)=>value?list.find((item)=>item.id===value)?.label:null;
+const author=find(options.authors,shown?.author_id);
+const book=find(options.books,shown?.book_id);
+const edition=find(options.editions,shown?.edition_id);
+const topics=(shown?.topic_ids??[]).map((topicId)=>find(options.topics,topicId)).filter((label):label is string=>Boolean(label));
 const now=Date.now();
 const publishTime=record?.publish_at?new Date(record.publish_at).getTime():null;
 const live=Boolean(record&&!record.deleted_at&&['published','scheduled'].includes(record.status)&&publishTime!==null&&publishTime<=now);
 const effectiveStatus=record?.deleted_at?'Recycled':live?'Live now':record?.status==='scheduled'?'Scheduled':record?.status==='draft'?'Draft':'Unpublished';
 const visibility=record?.deleted_at?'Recycled excerpts are excluded from public content.':live?'This excerpt is currently eligible for public display.':record?.status==='scheduled'&&record.publish_at?`Scheduled for ${new Intl.DateTimeFormat('en',{dateStyle:'medium',timeStyle:'short'}).format(new Date(record.publish_at))}.`:'This excerpt is private and excluded from public pages, search and source directories.';
-const fields=record?[
-  {label:'Title',value:record.title},{label:'Excerpt',value:record.body,multiline:true},{label:'Classification',value:classificationLabel(record.classification)},{label:'Source title',value:record.source_title},{label:'Source date',value:record.source_date_label},{label:'Chapter or section',value:record.chapter},{label:'Page reference',value:record.page_reference},{label:'Source URL',value:record.source_url},{label:'Editorial context',value:record.context,multiline:true},{label:'Slug',value:record.slug},{label:'SEO title',value:record.seo_title},{label:'SEO description',value:record.seo_description},
+const fields=shown?[
+  {label:'Title',value:shown.title},{label:'Excerpt',value:shown.body,multiline:true},{label:'Classification',value:classificationLabel(shown.classification||null)},{label:'Source title',value:shown.source_title},{label:'Source date',value:shown.source_date_label},{label:'Chapter or section',value:shown.chapter},{label:'Page reference',value:shown.page_reference},{label:'Source URL',value:shown.source_url},{label:'Editorial context',value:shown.context,multiline:true},{label:'SEO title',value:shown.seo_title},{label:'SEO description',value:shown.seo_description},
 ]:[];
+const slug=record?(record.slug===provisionalSlug(record.id)?`${record.slug} (provisional until first save)`:record.slug):null;
 const associations=[author&&`Author: ${author}`,book&&`Book: ${book}`,edition&&`Edition: ${edition}`,...topics.map((topic)=>`Topic: ${topic}`)].filter((item):item is string=>Boolean(item));
-const canEdit=Boolean(record&&!record.deleted_at&&!['published','scheduled'].includes(record.status));
+const canEdit=Boolean(record&&!record.deleted_at);
+const heading=shown?.title||'Untitled excerpt';
 ---
 
-<AdminLayout title={`${record?.title||'Excerpt details'} — Administration`} heading={record?.title||'Untitled excerpt'} csrf={csrf}>
-  <nav class="admin-breadcrumb" aria-label="Breadcrumb"><a href="/admin/excerpts">Excerpts</a><span>/</span><span>{record?.title||'Untitled excerpt'}</span></nav>
+<AdminLayout title={`${shown?.title||'Excerpt details'} — Administration`} heading={heading} csrf={csrf}>
+  <nav class="admin-breadcrumb" aria-label="Breadcrumb"><a href="/admin/excerpts">Excerpts</a><span>/</span><span>{heading}</span></nav>
   {message&&<p class="admin-inline-notice" role="alert">{message}</p>}
-  {!record?<div class="admin-empty-state"><h2>Excerpt not found</h2><p>Return to the excerpts directory to continue.</p></div>:<AdminRecordDetails
+  {loaded?.working&&<p class="admin-inline-notice" role="status">{latest?'Showing your latest changes.':'You have pending changes. Continue editing to see them.'}</p>}
+  {!loaded||!record?<div class="admin-empty-state"><h2>Excerpt not found</h2><p>Return to the excerpts directory to continue.</p></div>:<AdminRecordDetails
     status={effectiveStatus}
     visibility={visibility}
     revision={record.revision}
     fields={fields}
+    technical={[{label:'Slug',value:slug}]}
     associations={associations}
     editHref={canEdit?`/admin/excerpts/${id}/edit`:null}
-    editLabel={record.status==='draft'?'Continue editing':'Edit excerpt'}
-  />}
+    editLabel={record.status==='draft'||loaded.working?'Continue editing':'Edit excerpt'}
+  >
+    {record.status==='draft'&&!record.deleted_at&&<DraftRowActions id={id} title={heading} csrf={csrf} revision={record.revision} draftRevision={loaded.working?.draft??null} edit={false}/>}
+  </AdminRecordDetails>}
 </AdminLayout>

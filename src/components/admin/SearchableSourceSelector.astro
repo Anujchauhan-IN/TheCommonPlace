@@ -107,7 +107,7 @@ const panelId=`source-panel-${name}`;
       const needle = query.trim().toLowerCase();
       for (const option of picker.querySelectorAll('[data-selector-option]')) if (option instanceof HTMLElement) option.hidden = Boolean(needle) && !(option.textContent?.toLowerCase() ?? '').includes(needle);
       if (none instanceof HTMLElement) none.hidden = visible().length > 0;
-      if (create instanceof HTMLElement) create.hidden = !createTarget || !needle;
+      if (create instanceof HTMLElement) create.hidden = !createTarget;
       place();
     };
     const expanded = (value: boolean) => { search.setAttribute('aria-expanded', String(value)); toggle?.setAttribute('aria-expanded', String(value)); };

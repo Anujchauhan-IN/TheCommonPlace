@@ -1,0 +1,30 @@
+---
+import Icon from '../Icon.astro';
+interface Props { id: string; title: string; csrf: string; revision: number; draftRevision: number | null; edit?: boolean }
+const { id, title, csrf, revision, draftRevision, edit = true } = Astro.props;
+const adminId = Astro.locals?.administratorId ?? '';
+---
+<div class="draft-row-actions">
+  {edit && <a href={`/admin/excerpts/${id}/edit`} aria-label={`Edit draft: ${title}`} title="Edit draft"><Icon name="pen" size={18}/></a>}
+  <form method="post" data-recycle-draft>
+    <input type="hidden" name="csrf" value={csrf} />
+    <input type="hidden" name="admin_id" value={adminId} />
+    <input type="hidden" name="excerpt_id" value={id} />
+    <input type="hidden" name="revision" value={revision} />
+    <input type="hidden" name="draft_revision" value={draftRevision ?? ''} />
+    <input type="hidden" name="confirmed" value="" />
+    <button type="submit" aria-label={`Delete draft: ${title}`} title="Delete draft" data-title={title}><Icon name="trash" size={18}/></button>
+  </form>
+</div>
+
+<script>
+  for (const form of document.querySelectorAll<HTMLFormElement>('[data-recycle-draft]')) {
+    form.addEventListener('submit', (event) => {
+      const button = form.querySelector('button');
+      const confirmed = form.elements.namedItem('confirmed');
+      if (!(confirmed instanceof HTMLInputElement) || !window.confirm(`Delete “${button?.dataset.title ?? 'this draft'}”? It moves to the recycle bin with its content; restoring excerpts is not available until the recycling bin phase. Unsaved text on this device is not removed.`)) { event.preventDefault(); return; }
+      confirmed.value = 'yes';
+      if (button) button.disabled = true;
+    });
+  }
+</script>

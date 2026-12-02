@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import type { Database, Enums, Tables } from '../../database.types';
+import { plainNewlines, toSnapshot } from '../lib/autosave/snapshot';
 
 type AdminClient = SupabaseClient<Database>;
 type RpcResult = { data: unknown; error: { code?: string; message: string } | null };
@@ -27,7 +28,7 @@ const excerptSchema = z.object({
 
 export type ExcerptRecord = Tables<'excerpts'>;
 export interface ExcerptValues { [key: string]: string | string[] }
-export interface ExcerptListItem { id: string; title: string | null; body: string; slug: string; status: string; updatedAt: string; revision: number; author: string | null; book: string | null }
+export interface ExcerptListItem { uncommitted: boolean; draftRevision: number | null; id: string; title: string | null; body: string; slug: string; status: string; updatedAt: string; revision: number; author: string | null; book: string | null }
 export interface ExcerptListResult { items: ExcerptListItem[]; total: number; page: number; pageCount: number; query: string; sort: string; status: string }
 export interface ExcerptOptions {
   authors: Array<{ id: string; label: string }>;
@@ -50,7 +51,7 @@ export function excerptValuesFromForm(form: FormData): ExcerptValues {
   const values = emptyExcerptValues();
   for (const key of Object.keys(values)) {
     if (key === 'topic_ids') values[key] = form.getAll(key).filter((value): value is string => typeof value === 'string');
-    else { const value = form.get(key); values[key] = typeof value === 'string' ? value : ''; }
+    else { const value = form.get(key); values[key] = typeof value === 'string' ? plainNewlines(value) : ''; }
   }
   return values;
 }
@@ -58,6 +59,14 @@ export function excerptValuesFromForm(form: FormData): ExcerptValues {
 function cleanQuery(value: string | null): string { return Array.from((value ?? '').trim()).slice(0, 200).join(''); }
 function escapeLike(value: string): string { return value.replaceAll('\\', '\\\\').replaceAll('%', '\\%').replaceAll('_', '\\_'); }
 function positiveInteger(value: string | null): number { const parsed = Number(value); return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : 1; }
+
+/** Titles and passages of uncommitted working drafts, for private listings only. */
+export async function getWorkingText(client: AdminClient, ids: string[]): Promise<Map<string, { title: string | null; body: string; revision: number }>> {
+  if (!ids.length) return new Map();
+  const { data, error } = await client.from('excerpt_working_drafts').select('excerpt_id,snapshot,draft_revision').in('excerpt_id', ids);
+  if (error) throw new Error(error.message);
+  return new Map((data ?? []).map((row) => { const snapshot = toSnapshot(row.snapshot as Record<string, unknown>); return [row.excerpt_id, { title: snapshot.title || null, body: snapshot.body, revision: row.draft_revision }]; }));
+}
 
 export async function listExcerpts(client: AdminClient, url: URL): Promise<ExcerptListResult> {
   const query = cleanQuery(url.searchParams.get('q'));
@@ -80,10 +89,15 @@ export async function listExcerpts(client: AdminClient, url: URL): Promise<Excer
   const orderColumn = sort === 'created' ? 'created_at' : sort === 'title' ? 'title' : 'updated_at';
   const { data, error, count } = await builder.order(orderColumn, { ascending: sort === 'title', nullsFirst: false }).range(from, from + 19);
   if (error) throw new Error(error.message);
-  const items = (data ?? []).map((row): ExcerptListItem => ({
-    id: row.id, title: row.title, body: row.body, slug: row.slug, status: row.status, updatedAt: row.updated_at, revision: row.revision,
-    author: row.authors?.name ?? null, book: row.books?.title ?? null,
-  }));
+  const working = await getWorkingText(client, (data ?? []).map((row) => row.id));
+  const items = (data ?? []).map((row): ExcerptListItem => {
+    const draft = working.get(row.id);
+    return {
+      id: row.id, title: draft ? draft.title : row.title, body: draft ? draft.body : row.body, uncommitted: Boolean(draft), draftRevision: draft?.revision ?? null,
+      slug: row.slug, status: row.status, updatedAt: row.updated_at, revision: row.revision,
+      author: row.authors?.name ?? null, book: row.books?.title ?? null,
+    };
+  });
   const total = count ?? 0;
   return { items, total, page, pageCount: Math.max(1, Math.ceil(total / 20)), query, sort, status };
 }
@@ -121,6 +135,13 @@ export async function getExcerptOptions(client: AdminClient): Promise<ExcerptOpt
 function slugify(value: string): string { return value.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 110) || 'excerpt'; }
 async function availableSlug(client: AdminClient, requested: string, title: string, body: string, id: string | null): Promise<string> {
   const base = requested || slugify(title || Array.from(body).slice(0, 70).join(''));
+  // An automatic slug this excerpt already holds is kept, so a retried save submits the identical value.
+  if (!requested && id) {
+    const { data, error } = await client.from('excerpts').select('slug').eq('id', id).limit(1);
+    if (error) throw new Error(error.message);
+    const held = data[0]?.slug;
+    if (typeof held === 'string' && new RegExp(`^${base}(-[0-9]+)?$`).test(held)) return held;
+  }
   for (let suffix = 1; suffix < 1000; suffix++) {
     const candidate = suffix === 1 ? base : `${base}-${suffix}`;
     let lookup = client.from('excerpts').select('id').eq('slug', candidate);
@@ -144,23 +165,30 @@ function rpcMessage(error: { code?: string; message: string }): string {
   if (error.code === '40001') return 'This excerpt changed in another session. Reload before saving again.';
   if (error.code === '23503') return 'A selected source is unavailable, recycled, or incompatible. Your entered text is unchanged.';
   if (error.code === '23505') return 'That slug or association already exists.';
-  if (error.code === '55000') return 'Published and scheduled excerpts require the private working-draft workflow in Phase 04.4.';
+  if (error.code === '55000') return 'Published and scheduled excerpts keep changes in a private working draft. The live version is unchanged.';
   if (error.code === '42501') return 'Your administrator session is no longer authorized.';
   return 'The excerpt could not be saved. No content was modified.';
 }
 function firstRecord(data: unknown): Record<string, unknown> | null { if (Array.isArray(data)) return (data[0] as Record<string, unknown> | undefined) ?? null; return data && typeof data === 'object' ? data as Record<string, unknown> : null; }
 
-export async function saveExcerpt(client: AdminClient, form: FormData, id: string | null, expectedRevision: number | null): Promise<ExcerptSaveResult> {
+/** The identifier-based slug a never-saved draft holds until its first explicit save. */
+export const provisionalSlug = (id: string) => `excerpt-${id.replaceAll('-', '')}`;
+export interface CommitTarget { id: string; revision: number | null; draftRevision: number | null; mutationId: string }
+
+/** Explicit save: validates fully, then applies the working draft to the excerpt as one revision. */
+export async function saveExcerpt(client: AdminClient, form: FormData, target: CommitTarget): Promise<ExcerptSaveResult> {
+  const { id } = target;
   const values = excerptValuesFromForm(form);
   const result = excerptSchema.safeParse(values);
   if (!result.success) return { ok: false, fieldErrors: z.flattenError(result.error).fieldErrors, values };
   try {
     const parsed = result.data;
-    const finalSlug = await availableSlug(client, parsed.slug, parsed.title, parsed.body, id);
+    const requested = parsed.slug === provisionalSlug(id) ? '' : parsed.slug;
+    const finalSlug = await availableSlug(client, requested, parsed.title, parsed.body, id);
     values.slug = finalSlug;
     const duplicateCount = await countExcerptDuplicates(client, parsed.body, id);
-    const { data, error } = await (client.rpc as unknown as Rpc)('admin_save_excerpt_v2', {
-      p_id: id, p_expected_revision: expectedRevision, p_slug: finalSlug, p_title: parsed.title, p_body: parsed.body,
+    const { data, error } = await (client.rpc as unknown as Rpc)('admin_commit_working_draft', {
+      p_id: id, p_base_revision: target.revision, p_draft_revision: target.draftRevision, p_mutation_id: target.mutationId, p_slug: finalSlug, p_title: parsed.title, p_body: parsed.body,
       p_author_id: parsed.author_id, p_book_id: parsed.book_id, p_edition_id: parsed.edition_id, p_topic_ids: parsed.topic_ids,
       p_chapter: parsed.chapter, p_page_reference: parsed.page_reference, p_source_url: parsed.source_url, p_context: parsed.context,
       p_seo_title: parsed.seo_title, p_seo_description: parsed.seo_description,
@@ -174,6 +202,6 @@ export async function saveExcerpt(client: AdminClient, form: FormData, id: strin
     return { ok: false, message: 'The database returned no saved excerpt.', values };
   } catch (error) {
     if (error instanceof Error && error.message === 'slug_conflict') return { ok: false, fieldErrors: { slug: ['That slug is already in use.'] }, values };
-    return { ok: false, message: 'The excerpt could not be saved. Confirm the excerpt classification migration is applied and try again.', values };
+    return { ok: false, message: 'The excerpt could not be saved. Confirm the working-draft migration is applied and try again.', values };
   }
 }

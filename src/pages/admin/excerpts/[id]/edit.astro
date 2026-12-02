@@ -1,35 +1,49 @@
 ---
+import { z } from 'zod';
+import DeviceDrafts from '../../../../components/admin/DeviceDrafts.astro';
 import ExcerptEditor from '../../../../components/admin/ExcerptEditor.astro';
 import AdminLayout from '../../../../layouts/AdminLayout.astro';
+import { toSnapshot } from '../../../../lib/autosave/snapshot';
 import { createInlineSource, type InlineKind } from '../../../../server/excerpt-editor-actions';
-import { excerptToValues, excerptValuesFromForm, getExcerpt, getExcerptOptions, saveExcerpt, type ExcerptOptions, type ExcerptValues } from '../../../../server/excerpt-records';
+import { excerptToValues, excerptValuesFromForm, getExcerptOptions, saveExcerpt, type ExcerptOptions, type ExcerptValues } from '../../../../server/excerpt-records';
 import { issueCsrfToken, readFormDataWithinLimit, verifyCsrfToken, verifySameOrigin } from '../../../../server/security';
 import { createRequestSupabaseClient } from '../../../../server/supabase';
+import { applyDraftRequest, formRevision, getEditorState, snapshotSchema } from '../../../../server/working-drafts';
 
 Astro.response.headers.set('Cache-Control','private, no-store');
 const id=Astro.params.id??'';
 const csrf=issueCsrfToken(Astro);
 const supabase=createRequestSupabaseClient(Astro);
-let loaded=supabase?await getExcerpt(supabase,id):null;
-if(!loaded){Astro.response.status=404;}
-let values:ExcerptValues=loaded?excerptToValues(loaded.record,loaded.topicIds):{};
-let revision=loaded?.record.revision??null;
+const adminId=Astro.locals.administratorId??'';
+let unreachable=false;
+const loaded=supabase?await getEditorState(supabase,id).catch(()=>{unreachable=true;return null;}):null;
+if(!loaded){Astro.response.status=unreachable?503:404;}
+const recycled=Boolean(loaded?.record.deleted_at);
+const working=loaded?.working??null;
+let values:ExcerptValues=!loaded?{}:working?{...excerptToValues(loaded.record,loaded.topicIds),...working.snapshot,schema:''}:excerptToValues(loaded.record,loaded.topicIds);
+let revision=working?.base??loaded?.record.revision??null;
+let draftRevision=working?.draft??null;
 let options:ExcerptOptions={authors:[],books:[],editions:[],topics:[]};
-let message=Astro.url.searchParams.get('saved')?'Draft saved.':null;
+const saved=Astro.url.searchParams.get('saved');
+let message:string|null=saved==='working'?'Working draft saved. The live version is unchanged.':saved?'Draft saved.':null;
 let inlineMessage:string|null=null;
 let inlineKind:InlineKind|null=null;
 let fieldErrors:Record<string,string[]>={};
 let duplicateCount=Math.max(0,Number(Astro.url.searchParams.get('duplicates'))||0);
 try { if(supabase) options=await getExcerptOptions(supabase); } catch { message='Source choices could not be loaded.'; }
 const locked=loaded ? loaded.record.status==='published'||loaded.record.status==='scheduled' : false;
-if(Astro.request.method==='POST'&&loaded){
+if(Astro.request.method==='POST'&&loaded&&!recycled){
   const form=await readFormDataWithinLimit(Astro);
   if(!form){Astro.response.status=413;message='The request exceeded the 1 MiB limit.';}
   else {
     values=excerptValuesFromForm(form);
+    revision=formRevision(form,'revision');
+    draftRevision=formRevision(form,'draft_revision');
+    const mutation=z.uuid().safeParse(form.get('mutation_id'));
+    const mutationId=mutation.success?mutation.data:crypto.randomUUID();
     if(!verifySameOrigin(Astro)||!verifyCsrfToken(Astro,form.get('csrf'))){Astro.response.status=403;message='The form expired or came from another origin. Reload and try again.';}
+    else if(form.get('admin_id')!==adminId){Astro.response.status=403;message='A different administrator is signed in. Nothing was saved.';}
     else if(!supabase){Astro.response.status=503;message='The database is unavailable.';}
-    else if(locked){Astro.response.status=409;message='Published and scheduled excerpts cannot be edited directly before Phase 04.4 working drafts.';}
     else {
       const action=String(form.get('action')??'save');
       if(action.startsWith('add_')){
@@ -39,9 +53,17 @@ if(Astro.request.method==='POST'&&loaded){
           if(!result.ok){Astro.response.status=400;fieldErrors=result.fieldErrors??{};}
           try{options=await getExcerptOptions(supabase);}catch{inlineMessage='The source was saved, but refreshed choices could not be loaded.';}
         }
+      } else if(locked) {
+        // Without JavaScript, saving a live or scheduled excerpt still writes only the private working draft.
+        const snapshot=snapshotSchema.safeParse(toSnapshot(values));
+        if(!snapshot.success){Astro.response.status=400;message='A field exceeds its limit.';}
+        else {
+          const outcome=await applyDraftRequest(supabase,id,{action:'save',admin_id:adminId,mutation_id:mutationId,base:revision,draft:draftRevision,snapshot:snapshot.data});
+          if(outcome.status===200)return Astro.redirect(`/admin/excerpts/${id}/edit?saved=working`,303);
+          Astro.response.status=outcome.status;message=String(outcome.body.message);
+        }
       } else {
-        const expected=Number(form.get('revision'));
-        const result=await saveExcerpt(supabase,form,id,Number.isSafeInteger(expected)?expected:null);
+        const result=await saveExcerpt(supabase,form,{id,revision,draftRevision,mutationId});
         values=result.values;fieldErrors=result.fieldErrors??{};message=result.message??null;duplicateCount=result.duplicateCount??0;
         if(result.ok){const params=new URLSearchParams({saved:'updated'});if(result.duplicateCount)params.set('duplicates',String(result.duplicateCount));return Astro.redirect(`/admin/excerpts/${id}/edit?${params}`,303);}
         Astro.response.status=result.message?.includes('changed in another session')?409:400;
@@ -49,7 +71,11 @@ if(Astro.request.method==='POST'&&loaded){
     }
   }
 }
+const draft={adminId,excerptId:id,base:revision,draft:draftRevision,lastMutationId:working?.lastMutationId??null,committed:loaded?.committed??false,locked,isDraft:loaded?.record.status==='draft',unsaved:Astro.request.method==='POST'};
 ---
-<AdminLayout title="Edit excerpt — Administration" heading={loaded?.record.title||'Edit excerpt'} description={loaded?'Private editorial record.':'Excerpt not found.'} csrf={csrf}>
-  {!loaded ? <div class="admin-empty-state"><h2>Excerpt not found</h2><p>This record is unavailable or has been removed.</p><a href="/admin/excerpts">Return to excerpts</a></div> : locked ? <div class="admin-warning"><strong>Direct editing is protected</strong><p>This {loaded.record.status} excerpt requires the private working-draft infrastructure planned for Phase 04.4. No published content can be changed here.</p><a href="/admin/excerpts">Return to excerpts</a></div> : <ExcerptEditor values={values} options={options} csrf={csrf} id={id} revision={revision} message={message} fieldErrors={fieldErrors} duplicateCount={duplicateCount} inlineMessage={inlineMessage} inlineKind={inlineKind}/>}
+<AdminLayout title="Edit excerpt — Administration" heading={String(values.title||'')||'Edit excerpt'} description={loaded?'Private editorial record.':'Excerpt not found.'} csrf={csrf}>
+  {!loaded || recycled ? <>
+    <div class="admin-empty-state"><h2>{recycled?'Excerpt in the recycle bin':unreachable?'Connection problem':'Excerpt not found'}</h2><p>{unreachable?'The excerpt could not be loaded. Try again when the connection returns.':'This record is unavailable for editing.'} Any text still on this device is listed below.</p><a href="/admin/excerpts">Return to excerpts</a></div>
+    <DeviceDrafts />
+  </> : <ExcerptEditor values={values} options={options} csrf={csrf} id={id} revision={revision} draft={draft} message={message} fieldErrors={fieldErrors} duplicateCount={duplicateCount} inlineMessage={inlineMessage} inlineKind={inlineKind}/>}
 </AdminLayout>

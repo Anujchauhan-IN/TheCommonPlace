@@ -14,11 +14,12 @@ const middleware=readFileSync(new URL('../src/server/request-middleware.ts',impo
 const newRoute=readFileSync(new URL('../src/pages/admin/excerpts/new.astro',import.meta.url),'utf8');
 const editRoute=readFileSync(new URL('../src/pages/admin/excerpts/[id]/edit.astro',import.meta.url),'utf8');
 
+const target={id:'10000000-0000-4000-8000-000000000004',revision:null,draftRevision:null,mutationId:'10000000-0000-4000-8000-000000000009'};
+
 function form(entries:Record<string,string|string[]>):FormData{const data=new FormData();for(const [key,value] of Object.entries(entries))for(const item of Array.isArray(value)?value:[value])data.append(key,item);return data;}
 function excerptForm(overrides:Record<string,string|string[]>={}):FormData{return form({body:'Only the body is required. — Καλημέρα\n\nSecond paragraph.',title:'',slug:'',author_id:'',book_id:'',edition_id:'',topic_ids:[],chapter:'',page_reference:'',source_url:'',context:'',seo_title:'',seo_description:'',...overrides});}
 function saveClient(rpcError:{code?:string;message:string}|null=null){
-  let fromCall=0;
-  const from=vi.fn(()=>{fromCall+=1;const result=fromCall===1?{data:[],error:null}:{count:0,error:null};const chain={select:()=>chain,eq:()=>chain,is:()=>chain,neq:()=>chain,limit:()=>Promise.resolve(result),then:(resolve:(value:unknown)=>unknown)=>Promise.resolve(result).then(resolve)};return chain;});
+  const from=vi.fn(()=>{const result={data:[],error:null};const chain={select:()=>chain,eq:()=>chain,is:()=>chain,neq:()=>chain,limit:()=>Promise.resolve(result),then:(resolve:(value:unknown)=>unknown)=>Promise.resolve(result).then(resolve)};return chain;});
   const rpc=vi.fn(()=>Promise.resolve({data:rpcError?null:{id:'10000000-0000-4000-8000-000000000001',revision:1},error:rpcError}));
   return {client:{from,rpc} as unknown as SupabaseClient<Database>,rpc};
 }
@@ -26,16 +27,16 @@ function saveClient(rpcError:{code?:string;message:string}|null=null){
 describe('Phase 04.3 excerpt editor',()=>{
   it('saves a Unicode multiline body-only excerpt as an atomic draft',async()=>{
     const {client,rpc}=saveClient();
-    const result=await saveExcerpt(client,excerptForm(),null,null);
+    const result=await saveExcerpt(client,excerptForm(),target);
     expect(result.ok).toBe(true);
-    expect(rpc).toHaveBeenCalledWith('admin_save_excerpt_v2',expect.objectContaining({p_body:'Only the body is required. — Καλημέρα\n\nSecond paragraph.',p_title:'',p_author_id:null,p_topic_ids:[]}));
+    expect(rpc).toHaveBeenCalledWith('admin_commit_working_draft',expect.objectContaining({p_body:'Only the body is required. — Καλημέρα\n\nSecond paragraph.',p_title:'',p_author_id:null,p_topic_ids:[]}));
   });
 
   it('preserves optional metadata and selections in the excerpt RPC',async()=>{
     const {client,rpc}=saveClient();
     const topic='10000000-0000-4000-8000-000000000002';
-    await saveExcerpt(client,excerptForm({title:'A title',slug:'manual-slug',chapter:'II',page_reference:'p. 9',source_url:'https://example.com/source',context:'Editorial context',seo_title:'SEO title',seo_description:'SEO description',topic_ids:[topic]}),null,null);
-    expect(rpc).toHaveBeenCalledWith('admin_save_excerpt_v2',expect.objectContaining({p_slug:'manual-slug',p_chapter:'II',p_context:'Editorial context',p_topic_ids:[topic]}));
+    await saveExcerpt(client,excerptForm({title:'A title',slug:'manual-slug',chapter:'II',page_reference:'p. 9',source_url:'https://example.com/source',context:'Editorial context',seo_title:'SEO title',seo_description:'SEO description',topic_ids:[topic]}),target);
+    expect(rpc).toHaveBeenCalledWith('admin_commit_working_draft',expect.objectContaining({p_slug:'manual-slug',p_chapter:'II',p_context:'Editorial context',p_topic_ids:[topic]}));
   });
 
   it('preserves editor values while inline source creation automatically selects the saved record',async()=>{
@@ -49,7 +50,7 @@ describe('Phase 04.3 excerpt editor',()=>{
 
   it('reports stale, unauthorized, and incompatible source failures without clearing entered content',async()=>{
     for(const error of [{code:'40001',message:'stale'},{code:'42501',message:'denied'},{code:'23503',message:'recycled'}]){
-      const {client}=saveClient(error);const result=await saveExcerpt(client,excerptForm({title:'Preserved'}),'10000000-0000-4000-8000-000000000004',1);
+      const {client}=saveClient(error);const result=await saveExcerpt(client,excerptForm({title:'Preserved'}),{...target,revision:1});
       expect(result.ok).toBe(false);expect(result.values.title).toBe('Preserved');
     }
   });

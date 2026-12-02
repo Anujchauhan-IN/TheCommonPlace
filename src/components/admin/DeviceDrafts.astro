@@ -1,0 +1,27 @@
+---
+interface Props { exclude?: string }
+const { exclude = '' } = Astro.props;
+const adminId = Astro.locals.administratorId ?? '';
+---
+<section class="draft-device" data-device-drafts data-admin-id={adminId} data-exclude={exclude} aria-label="Unsaved on this device" hidden>
+  <p>Unsaved on this device</p>
+  <ul></ul>
+</section>
+
+<script>
+  import { deviceRecordItem } from '../../lib/autosave/device-records';
+  import { createIndexedDbStore } from '../../lib/autosave/store';
+  const section = document.querySelector<HTMLElement>('[data-device-drafts]');
+  if (section?.dataset.adminId) {
+    const store = createIndexedDbStore();
+    store.list(section.dataset.adminId).then((records) => {
+      const shown = records.filter((record) => record.excerptId !== section.dataset.exclude);
+      for (const record of shown) section.querySelector('ul')?.appendChild(deviceRecordItem(store, record, { open: true }));
+      section.hidden = shown.length === 0;
+    }, () => {
+      const note = section.querySelector('p');
+      if (note) { note.textContent = 'Device backups could not be read in this browser.'; note.setAttribute('role', 'alert'); }
+      section.hidden = false;
+    });
+  }
+</script>

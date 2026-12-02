@@ -1,6 +1,7 @@
 ---
 import { classificationLabel, excerptClassifications, type ExcerptOptions, type ExcerptValues } from '../../server/excerpt-records';
 import Icon from '../Icon.astro';
+import DraftControls, { type DraftContext } from './DraftControls.astro';
 import InlineAuthorFields from './InlineAuthorFields.astro';
 import SearchableSourceSelector from './SearchableSourceSelector.astro';
 
@@ -10,25 +11,34 @@ interface Props {
   csrf: string;
   id?: string | null;
   revision?: number | null;
+  draft?: DraftContext | null;
   message?: string | null;
   fieldErrors?: Record<string, string[]>;
   duplicateCount?: number;
   inlineMessage?: string | null;
   inlineKind?: 'author' | 'book' | 'edition' | 'topic' | null;
 }
-const { values, options, csrf, id = null, revision = null, message = null, fieldErrors = {}, duplicateCount = 0, inlineMessage = null, inlineKind = null } = Astro.props;
+const { values, options, csrf, id = null, revision = null, draft = null, message = null, fieldErrors = {}, duplicateCount = 0, inlineMessage = null, inlineKind = null } = Astro.props;
 const value = (name: string) => typeof values[name] === 'string' ? values[name] : '';
 const selectedTopics = Array.isArray(values.topic_ids) ? values.topic_ids : [];
 const error = (name: string) => fieldErrors[name]?.[0];
+// A working draft may reference a record that is no longer offered; keep it visible instead of dropping it.
+const offered = <T extends { id: string }>(list: T[], selected: string[], extra: (id: string) => T) => [...list, ...selected.filter((item) => item && !list.some((option) => option.id === item)).map(extra)];
+const unavailable = (item: string) => ({ id: item, label: 'Unavailable record' });
+const authorOptions = offered(options.authors, [value('author_id')], unavailable);
+const bookOptions = offered(options.books, [value('book_id')], (item) => ({ ...unavailable(item), authorIds: [] }));
+const editionOptions = offered(options.editions, [value('edition_id')], (item) => ({ ...unavailable(item), bookId: value('book_id') }));
+const topicOptions = offered(options.topics, selectedTopics, unavailable);
 ---
 
 <form method="post" class="excerpt-editor" data-excerpt-editor>
   <input type="hidden" name="csrf" value={csrf} />
-  {id && <input type="hidden" name="revision" value={revision ?? ''} />}
+  {(id || draft) && <input type="hidden" name="revision" value={draft ? draft.base ?? '' : revision ?? ''} />}
   <div class="excerpt-editor__toolbar">
     <a class="excerpt-editor__drafts-link" href="/admin/excerpts?status=draft"><Icon name="bookmark" size={17}/>Drafts</a>
     <div><button type="button" class="admin-secondary-button" data-writing-mode aria-pressed="false"><Icon name="pen" size={18}/><span>Writing mode</span></button><button type="submit" class="admin-primary-action" name="action" value="save">Save draft</button></div>
   </div>
+  {draft && <DraftControls {...draft} />}
   {message && <p class="admin-inline-notice" role="alert">{message}</p>}
   {duplicateCount > 0 && <div class="admin-warning" role="status"><strong>Possible duplicate</strong><p>{duplicateCount} normalized excerpt {duplicateCount === 1 ? 'matches' : 'match'} this body. You may still save a legitimate variant.</p></div>}
 
@@ -46,15 +56,15 @@ const error = (name: string) => fieldErrors[name]?.[0];
       {error('classification') && <p class="admin-field-error">{error('classification')}</p>}
       <section class="excerpt-source-section">
         <h2>Sources</h2>
-        <SearchableSourceSelector kind="author" label="Author" name="author_id" options={options.authors} selected={value('author_id')} emptyLabel="No author selected" />
-        <details class="inline-source-create" data-inline-create="author" open={inlineKind==='author'}><summary>Add author</summary><div class="inline-source-create__fields">{inlineKind==='author'&&inlineMessage&&<p class="inline-source-message" role="alert">{inlineMessage}</p>}<InlineAuthorFields /><div class="inline-source-actions"><button type="submit" name="action" value="add_author">Save and select</button><button type="button" data-cancel-inline>Cancel</button></div></div></details>
-        <SearchableSourceSelector kind="book" label="Book" name="book_id" options={options.books} selected={value('book_id')} emptyLabel="No book selected" />
-        <details class="inline-source-create" data-inline-create="book" open={inlineKind==='book'}><summary>Add book</summary><div class="inline-source-create__fields">{inlineKind==='book'&&inlineMessage&&<p class="inline-source-message" role="alert">{inlineMessage}</p>}<label>Title<input name="inline_book_title" maxlength="200" /></label><label>Author<select name="inline_book_author_ids"><option value="">No author</option>{options.authors.map((item)=><option value={item.id}>{item.label}</option>)}</select></label><details><summary>Optional details</summary><label>Description<textarea name="inline_book_description" maxlength="20000" rows="3"></textarea></label></details><div class="inline-source-actions"><button type="submit" name="action" value="add_book">Save and select</button><button type="button" data-cancel-inline>Cancel</button></div></div></details>
-        <SearchableSourceSelector kind="edition" label="Edition" name="edition_id" options={options.editions} selected={value('edition_id')} emptyLabel="No edition selected" />
+        <SearchableSourceSelector kind="author" label="Author" name="author_id" options={authorOptions} selected={value('author_id')} emptyLabel="No author selected" />
+        <details class="inline-source-create" data-inline-create="author" open={inlineKind==='author'}><summary>Add author</summary><div class="inline-source-create__fields">{inlineKind==='author'&&inlineMessage&&<p class="inline-source-message" role="alert">{inlineMessage}</p>}<InlineAuthorFields /><div class="inline-source-actions"><button type="submit" name="action" value="add_author" formnovalidate>Save and select</button><button type="button" data-cancel-inline>Cancel</button></div></div></details>
+        <SearchableSourceSelector kind="book" label="Book" name="book_id" options={bookOptions} selected={value('book_id')} emptyLabel="No book selected" />
+        <details class="inline-source-create" data-inline-create="book" open={inlineKind==='book'}><summary>Add book</summary><div class="inline-source-create__fields">{inlineKind==='book'&&inlineMessage&&<p class="inline-source-message" role="alert">{inlineMessage}</p>}<label>Title<input name="inline_book_title" maxlength="200" /></label><label>Author<select name="inline_book_author_ids"><option value="">No author</option>{options.authors.map((item)=><option value={item.id}>{item.label}</option>)}</select></label><details><summary>Optional details</summary><label>Description<textarea name="inline_book_description" maxlength="20000" rows="3"></textarea></label></details><div class="inline-source-actions"><button type="submit" name="action" value="add_book" formnovalidate>Save and select</button><button type="button" data-cancel-inline>Cancel</button></div></div></details>
+        <SearchableSourceSelector kind="edition" label="Edition" name="edition_id" options={editionOptions} selected={value('edition_id')} emptyLabel="No edition selected" />
         <p class="source-compatibility" data-edition-message hidden>The selected edition belongs to another book. Choose a compatible book or edition before saving.</p>
-        <details class="inline-source-create" data-inline-create="edition" open={inlineKind==='edition'}><summary>Add edition</summary><div class="inline-source-create__fields">{inlineKind==='edition'&&inlineMessage&&<p class="inline-source-message" role="alert">{inlineMessage}</p>}<label>Book<select name="inline_edition_book_id" data-inline-edition-book><option value="">Select a book</option>{options.books.map((item)=><option value={item.id}>{item.label}</option>)}</select></label><label>Edition title<input name="inline_edition_title" maxlength="200" /></label><details><summary>Optional details</summary><label>Translator<input name="inline_edition_translator" maxlength="200" /></label><label>Publisher<input name="inline_edition_publisher" maxlength="200" /></label><label>Source URL<input name="inline_edition_source_url" type="url" maxlength="2048" /></label></details><div class="inline-source-actions"><button type="submit" name="action" value="add_edition">Save and select</button><button type="button" data-cancel-inline>Cancel</button></div></div></details>
-        <SearchableSourceSelector kind="topic" label="Topics" name="topic_ids" options={options.topics} selected={selectedTopics} multiple />
-        <details class="inline-source-create" data-inline-create="topic" open={inlineKind==='topic'}><summary>Add topic</summary><div class="inline-source-create__fields">{inlineKind==='topic'&&inlineMessage&&<p class="inline-source-message" role="alert">{inlineMessage}</p>}<label>Name<input name="inline_topic_name" maxlength="200" /></label><details><summary>Optional details</summary><label>Description<textarea name="inline_topic_description" maxlength="2000" rows="3"></textarea></label></details><div class="inline-source-actions"><button type="submit" name="action" value="add_topic">Save and select</button><button type="button" data-cancel-inline>Cancel</button></div></div></details>
+        <details class="inline-source-create" data-inline-create="edition" open={inlineKind==='edition'}><summary>Add edition</summary><div class="inline-source-create__fields">{inlineKind==='edition'&&inlineMessage&&<p class="inline-source-message" role="alert">{inlineMessage}</p>}<label>Book<select name="inline_edition_book_id" data-inline-edition-book><option value="">Select a book</option>{options.books.map((item)=><option value={item.id}>{item.label}</option>)}</select></label><label>Edition title<input name="inline_edition_title" maxlength="200" /></label><details><summary>Optional details</summary><label>Translator<input name="inline_edition_translator" maxlength="200" /></label><label>Publisher<input name="inline_edition_publisher" maxlength="200" /></label><label>Source URL<input name="inline_edition_source_url" type="url" maxlength="2048" /></label></details><div class="inline-source-actions"><button type="submit" name="action" value="add_edition" formnovalidate>Save and select</button><button type="button" data-cancel-inline>Cancel</button></div></div></details>
+        <SearchableSourceSelector kind="topic" label="Topics" name="topic_ids" options={topicOptions} selected={selectedTopics} multiple />
+        <details class="inline-source-create" data-inline-create="topic" open={inlineKind==='topic'}><summary>Add topic</summary><div class="inline-source-create__fields">{inlineKind==='topic'&&inlineMessage&&<p class="inline-source-message" role="alert">{inlineMessage}</p>}<label>Name<input name="inline_topic_name" maxlength="200" /></label><details><summary>Optional details</summary><label>Description<textarea name="inline_topic_description" maxlength="2000" rows="3"></textarea></label></details><div class="inline-source-actions"><button type="submit" name="action" value="add_topic" formnovalidate>Save and select</button><button type="button" data-cancel-inline>Cancel</button></div></div></details>
       </section>
 
       <details class="excerpt-metadata-group" open={Boolean(error('source_title')||error('source_date_label'))}><summary>Reference and context</summary><div>
@@ -102,10 +112,12 @@ const error = (name: string) => fieldErrors[name]?.[0];
     form.addEventListener('input', () => { dirty = true; renderPreview(); });
     form.addEventListener('change', () => { dirty = true; });
     // Disable after the browser has built the entry list; disabling the submitter synchronously drops its name=action value.
-    form.addEventListener('submit', () => { dirty = false; setTimeout(() => { for(const button of form.querySelectorAll('button[type="submit"]')) if(button instanceof HTMLButtonElement) button.disabled=true; }, 0); });
+    form.addEventListener('submit', (event) => { if (event.defaultPrevented) return; dirty = false; setTimeout(() => { for(const button of form.querySelectorAll('button[type="submit"]')) if(button instanceof HTMLButtonElement) button.disabled=true; }, 0); });
     if (slug instanceof HTMLInputElement) slug.addEventListener('input', () => { slugEdited = true; });
-    window.addEventListener('beforeunload', (event) => { if (dirty) event.preventDefault(); });
+    window.addEventListener('beforeunload', (event) => { if (dirty && !form.dataset.autosave) event.preventDefault(); });
     form.querySelector('[data-writing-mode]')?.addEventListener('click', (event) => { const button=event.currentTarget; if(button instanceof HTMLButtonElement){const active=form.classList.toggle('is-writing-mode');button.setAttribute('aria-pressed',String(active));button.querySelector('span')?.replaceChildren(active?'Exit writing mode':'Writing mode');} });
+    // Enter inside an inline form creates that source instead of submitting the first (draft save) button.
+    form.addEventListener('keydown', (event) => { if (event.key !== 'Enter' || !(event.target instanceof HTMLInputElement)) return; const create = event.target.closest('details.inline-source-create')?.querySelector('button[name="action"]'); if (create instanceof HTMLButtonElement) { event.preventDefault(); create.click(); } });
     for (const cancel of form.querySelectorAll('[data-cancel-inline]')) cancel.addEventListener('click', () => { const details=cancel.closest('details.inline-source-create'); if(details instanceof HTMLDetailsElement){details.open=false; for(const field of details.querySelectorAll('input,textarea')) if(field instanceof HTMLInputElement||field instanceof HTMLTextAreaElement) field.value='';} });
     for(const picker of form.querySelectorAll('[data-source-picker]')){const create=form.querySelector(`[data-inline-create="${picker.getAttribute('data-source-picker')}"]`);picker.querySelector('[data-selector-search]')?.addEventListener('input',(event)=>{if(event.target instanceof HTMLInputElement&&create instanceof HTMLDetailsElement)create.classList.toggle('is-offered',event.target.value.trim().length>0);});picker.addEventListener('change',()=>checkEdition());}
     const editionMessage=form.querySelector('[data-edition-message]');const inlineEditionBook=form.querySelector('[data-inline-edition-book]');

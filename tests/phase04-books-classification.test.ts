@@ -30,6 +30,8 @@ function client(storedType: string | null = null, rpcError: { code: string; mess
 }
 const bookForm = (extra: Record<string, string | string[]> = {}) => form({ title: 'A book', slug: 'a-book', original_title: '', publication_year: '', date_label: '', description: '', author_ids: [A], ...extra });
 
+const target = { id: '10000000-0000-4000-8000-000000000004', revision: null, draftRevision: null, mutationId: '10000000-0000-4000-8000-000000000009' };
+
 describe('books represent books only', () => {
   it('creates every new record as a book, ignoring a submitted type', async () => {
     const { value, rpc } = client();
@@ -73,18 +75,18 @@ describe('excerpt classification and standalone attribution', () => {
   const excerpt = (extra: Record<string, string>) => form({ body: 'Body', title: '', slug: 'body', author_id: '', book_id: '', edition_id: '', chapter: '', page_reference: '', source_url: '', context: '', seo_title: '', seo_description: '', ...extra });
   it('stores unspecified classification as NULL', async () => {
     const { value, rpc } = client();
-    await saveExcerpt(value, excerpt({ classification: '' }), null, null);
-    expect(rpc).toHaveBeenCalledWith('admin_save_excerpt_v2', expect.objectContaining({ p_classification: null, p_book_id: null }));
+    await saveExcerpt(value, excerpt({ classification: '' }), target);
+    expect(rpc).toHaveBeenCalledWith('admin_commit_working_draft', expect.objectContaining({ p_classification: null, p_book_id: null }));
   });
   it('saves a classified standalone source without a book', async () => {
     const { value, rpc } = client();
-    await saveExcerpt(value, excerpt({ classification: 'speech', source_title: ' An address ', source_date_label: '1863' }), null, null);
-    expect(rpc).toHaveBeenCalledWith('admin_save_excerpt_v2', expect.objectContaining({ p_classification: 'speech', p_source_title: 'An address', p_source_date_label: '1863', p_book_id: null }));
+    await saveExcerpt(value, excerpt({ classification: 'speech', source_title: ' An address ', source_date_label: '1863' }), target);
+    expect(rpc).toHaveBeenCalledWith('admin_commit_working_draft', expect.objectContaining({ p_classification: 'speech', p_source_title: 'An address', p_source_date_label: '1863', p_book_id: null }));
   });
   it('rejects unknown classifications and over-length attribution before any write', async () => {
     for (const extra of [{ classification: 'novel' }, { source_title: 'x'.repeat(301) }, { source_date_label: 'x'.repeat(201) }]) {
       const { value, rpc } = client();
-      expect((await saveExcerpt(value, excerpt(extra), null, null)).ok).toBe(false);
+      expect((await saveExcerpt(value, excerpt(extra), target)).ok).toBe(false);
       expect(rpc).not.toHaveBeenCalled();
     }
   });

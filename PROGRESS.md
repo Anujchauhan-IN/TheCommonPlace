@@ -3,9 +3,9 @@
 Last updated: 1 December 2026
 
 ## Current status
-- Current phase: Phase 04.3 and the approved pre-Phase 04.4 changes are implemented and remote database verification has passed; the Dashboard-generated types are verified; authenticated Android UI verification remains before closing; offline editorial architecture must be agreed separately before Phase 04.4
+- Current phase: Phase 04.3 and the approved pre-Phase 04.4 changes are implemented and remote database verification has passed; the Dashboard-generated types are verified; authenticated Android UI verification remains before closing. Phase 04.4 is implemented and its migration `20261201040410` is applied (operator-confirmed); Android verification corrections are made and need re-verification; migration `20261201040510` awaits approval and is not applied
 - Pre-Phase 04.4 changes (books only, inline author creation, excerpt classification and standalone attribution) are implemented and their migration `20261201040310` passed remote verification
-- Authoritative plan: `project-plan.md` (version 1.9; records the completed Phase 04.3 interrupted-refinement requirements and the CSP-compatible script rule; includes the final Phase 04.3 mobile floating Compose action, dashboard/drafts/recycling requirements, Phase 04.5 publication requirements, Phase 04.7 centralized-bin requirements, Phase 05 authoritative homepage-placement workflow and the offline architecture gate)
+- Authoritative plan: `project-plan.md` (version 2.1; records the approved Phase 04.4 architecture, Phase 08.5 and its service-worker exception; adds the Phase 04.4 and offline workspace requirements and moves edition management into book editing in Phase 04.10; records the completed Phase 04.3 interrupted-refinement requirements and the CSP-compatible script rule; includes the final Phase 04.3 mobile floating Compose action, dashboard/drafts/recycling requirements, Phase 04.5 publication requirements, Phase 04.7 centralized-bin requirements, Phase 05 authoritative homepage-placement workflow and the offline architecture gate)
 - Approved references inspected: `design/homepage-reference.png`, `design/excerpts-reference.png`, `design/authors-reference.png`, `design/books-reference.png`, `design/topic-reference.png`
 - Remote database state: on 1 December 2026 the operator confirmed that migrations through `20261201040310` are applied and that the Phase 04.2, 04.3 and 04.3b rollback verification scripts executed successfully. The agent performed no remote mutation and did not observe the executions
 
@@ -19,6 +19,7 @@ Last updated: 1 December 2026
 - [ ] Phase 06 — Search and reader utilities
 - [ ] Phase 07 — Reader participation
 - [ ] Phase 08 — Editorial and SEO readiness
+- [ ] Phase 08.5 — Offline editorial workspace
 - [ ] Phase 09 — Comprehensive verification
 - [ ] Phase 10 — Production deployment
 
@@ -509,5 +510,42 @@ Operator Android browser verification found five remaining defects. All are corr
 - Automated non-admin Auth-user lifecycle, MFA-reset, destructive restore, retention cleanup and committed concurrency/load tests are intentionally prohibited against the shared project; any required non-admin check must use a clearly named temporary Dashboard user that is deleted immediately.
 - Playwright Chromium remains unavailable on the Android host; browser authentication UI checks remain a supported-host/CI task.
 
+## Phase 04.4 autosave and working drafts (1 December 2026)
+- Approved architecture with corrections: `docs/phase04-4-architecture.md`. The service-worker exception was added to `AGENTS.md` and the plan; no service worker was implemented.
+- Added autosave to private working drafts, an IndexedDB recovery buffer with a device list, conflict copies, one editing tab per excerpt, same-administrator resume, discard and delete actions, the draft and session endpoints, and uncommitted-change markers in listings.
+- **Save draft** now commits through `admin_commit_working_draft`; published and scheduled excerpts are editable as private working drafts only.
+- Append-only migration `20261201040410_excerpt_working_drafts.sql` and rollback-only `supabase/tests/phase04_4.sql` prepared. No remote change.
+- Verification: `check` (0 diagnostics), `lint`, `npm test` (119 tests, 21 files), `npm run test:browser` (36 tests, including the build; 13 cover autosave against a stand-in API) and `git diff --check` passed. All migrations and the five rollback scripts passed on a throwaway in-memory PostgreSQL (PGlite) with stubbed Supabase auth.
+
+### Remaining verification
+1. Apply the migration **before** running or deploying this code; without it autosave and Save draft fail.
+2. In the SQL Editor run `select version from private.schema_migrations where version = '20261201040410';` (expect no row), apply the whole migration file once, then run `supabase/tests/phase04_4.sql` with the administrator UUID substituted in an untracked copy (expect no error; it ends in `ROLLBACK`, then a final row with two zero counts).
+3. Regenerate `database.types.ts` from the Dashboard, then run `npm run check`.
+4. Authenticated Android check: new draft autosave and reload recovery, airplane-mode typing, browser closure, two tabs, sign-in expiry and resume, Save draft, inline source creation, discard, delete, a published excerpt remaining unchanged publicly, both themes and the mobile keyboard.
+5. Not exercised: real endpoints and editor routes against Supabase, and the sign-out warning.
+
+## Phase 04.4 pre-application migration review (1 December 2026)
+- Reviewed the unapplied migration, `phase04_4.sql` and the persistence code. Authorization (membership, AAL2, active session), narrow grants, invoker security and published/scheduled protection were confirmed by inspection and script.
+- Fixed: discard could remove the preserved working text of a recycled excerpt; a retried commit could be rejected as a reused identifier if its automatic slug base had since been freed.
+- Extended the SQL script: unauthorized commit, failed-commit atomicity (including a forced late failure), recycled discard, statement and lock timeouts and a post-rollback count.
+- Verification: all migrations and rollback scripts passed on local PGlite; the extended script fails when the recycled-discard guard is removed; `npm test` (120 tests), `check`, `lint` and `git diff --check` passed. Browser tests were not repeated (no client change).
+- Concurrent-request behaviour (per-excerpt advisory lock and receipts) was reviewed by inspection only; the local engine has a single connection.
+
+## Phase 04.4 Android verification corrections (1 December 2026)
+Operator-confirmed: migration `20261201040410` applied and `database.types.ts` regenerated.
+- "Sign in required" when disconnected: the server treated any failure to reach Supabase as signed out. Network and provider failures now return 503 (no login redirect, no access granted); the editor shows "Saved on this device" only after a confirmed IndexedDB write, otherwise "Not saved".
+- Autosave retries on reconnection, focus and return to the page (backoff up to 30s). A paused sign-in resumes only after the same administrator and a valid session are confirmed. Offline periods beyond the 30-minute idle limit still require sign-in.
+- Recovery: device drafts are also listed on the dashboard; unreachable editor pages no longer open an editor that could misjudge a device copy.
+- Inline creation: "Add new" appears in every open excerpt selector; its buttons no longer require a passage; Enter creates the source.
+- Drafts directory: edit and delete icons with confirmation. Delete moves to the recycle bin; no permanent deletion. Saved drafts can also be deleted from the editor and detail page.
+- Never-published detail pages show the latest working copy. Revision numbers and the excerpt slug are in collapsed technical details.
+- Restored the placeholder in `supabase/tests/phase04_4.sql`, which held the administrator UUID; that copy is now the ignored `.verification/phase04_4-ready.sql`.
+- Verification: `check` (0 diagnostics), `lint`, `npm test` (138 tests, 22 files), `npm run test:browser` (45 tests) and `git diff --check` passed; all migrations and rollback scripts passed on local PGlite. The Android device was not exercised.
+
+### Pending
+1. Review, then apply `supabase/migrations/20261201040510_excerpt_draft_recycle.sql` once and run `supabase/tests/phase04_4b.sql` from an untracked copy (expect no error and `leftover_excerpts = 0`). Until then, deleting a **saved** draft reports that the migration is needed; never-saved drafts can already be deleted.
+2. Regenerate `database.types.ts` and run `npm run check`.
+3. Android: offline typing and status, automatic resumption, browser closure and recovery (saved and never-saved drafts), inline author/book/topic creation, delete from directory, editor and detail page, detail contents and technical details.
+
 ## Next phase
-Close Phase 04.3 after the Android UI verification above. Do not begin Phase 04.4 until the offline editorial workspace architecture is explicitly agreed; autosave implementation depends on it.
+Close Phase 04.3 and Phase 04.4 after the verification above. Do not begin Phase 04.5 without a request.

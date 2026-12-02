@@ -1,0 +1,50 @@
+---
+export interface DraftContext {
+  adminId: string;
+  excerptId: string;
+  /** Committed row revision the form is based on; null before the excerpt exists. */
+  base: number | null;
+  draft: number | null;
+  lastMutationId?: string | null;
+  committed: boolean;
+  locked: boolean;
+  /** The excerpt is a draft, so it can be moved to the recycle bin. */
+  isDraft?: boolean;
+  /** The rendered values came from a submission and may not be on the server. */
+  unsaved: boolean;
+}
+type Props = DraftContext;
+const { adminId, excerptId, base, draft, lastMutationId = null, committed, locked, unsaved, isDraft = false } = Astro.props;
+---
+<input type="hidden" name="excerpt_id" value={excerptId} />
+<input type="hidden" name="admin_id" value={adminId} />
+<input type="hidden" name="draft_revision" value={draft ?? ''} />
+<input type="hidden" name="mutation_id" value={crypto.randomUUID()} />
+<div class="draft-controls" data-draft-controls data-admin-id={adminId} data-excerpt-id={excerptId} data-base={base ?? ''} data-draft={draft ?? ''} data-mutation={lastMutationId ?? ''} data-committed={String(committed)} data-locked={String(locked)} data-is-draft={String(isDraft)} data-unsaved={String(unsaved)}>
+  <div class="draft-controls__bar">
+    <span class="draft-status" role="status" data-draft-status></span>
+    <button type="button" data-draft-discard hidden>Discard changes</button>
+    <button type="button" data-draft-delete hidden>Delete draft</button>
+    <button type="button" data-draft-reload hidden>Reload</button>
+  </div>
+  {locked && <p class="draft-note">Changes are saved privately. The live version stays unchanged.</p>}
+  <p class="draft-note" role="alert" data-draft-storage hidden></p>
+  <p class="draft-note" role="alert" data-draft-message hidden></p>
+  <div class="draft-actions" data-draft-signin hidden><a href="/admin/login" target="_blank" rel="noopener">Sign in (new tab)</a><button type="button" data-draft-resume>Resume saving</button></div>
+  <div class="draft-actions" data-draft-conflict hidden><button type="button" data-draft-copy>Copy my text</button><button type="button" data-draft-fork>Save mine as new draft</button><button type="button" data-draft-saved-version>Open saved version</button></div>
+  <div class="draft-actions" data-draft-recovery hidden><p>This device has newer unsaved changes.</p><button type="button" data-draft-restore>Restore them</button><button type="button" data-draft-keep>Use saved version</button></div>
+  <div class="draft-device" data-draft-copies hidden><p>Kept copies on this device</p><ul></ul></div>
+</div>
+
+<script>
+  import { bindDraftEditor } from '../../lib/autosave/editor-binding';
+  const panel = document.querySelector<HTMLElement>('[data-draft-controls]');
+  const form = panel?.closest('form');
+  // If autosave cannot start, the form stays usable with explicit saving.
+  if (panel && form) bindDraftEditor(form, panel).catch(() => {
+    for (const region of form.querySelectorAll<HTMLElement>('[inert]')) region.inert = false;
+    delete form.dataset.autosave;
+    const note = panel.querySelector<HTMLElement>('[data-draft-message]');
+    if (note) { note.textContent = 'Autosave could not start. Use Save draft.'; note.hidden = false; }
+  });
+</script>

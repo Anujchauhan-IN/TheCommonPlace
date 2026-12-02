@@ -20,12 +20,26 @@ function withBuiltAssets(html: string): string {
 
 export interface Harness { url: string; browser: Browser; close(): Promise<void> }
 
+/** Answers `/api/` requests; `null` drops the connection, as when a response is lost. */
+export type ApiHandler = (path: string, body: string) => { status: number; body: unknown } | null;
+
 /** Serves rendered pages under the exact middleware CSP and launches Chromium. POSTs echo a stub page. */
-export async function startHarness(pages: Record<string, string>): Promise<Harness> {
+export async function startHarness(pages: Record<string, string>, api?: ApiHandler): Promise<Harness> {
   const csp = /'Content-Security-Policy', "([^"]+)"/.exec(readFileSync('src/server/request-middleware.ts', 'utf8'))?.[1];
   if (!csp) throw new Error('Content Security Policy not found in the middleware.');
   const server = createServer((request, response) => {
     const path = new URL(request.url ?? '/', 'http://harness').pathname;
+    if (api && path.startsWith('/api/')) {
+      const chunks: string[] = [];
+      request.setEncoding('utf8').on('data', (chunk: string) => chunks.push(chunk));
+      request.on('end', () => {
+        const answer = api(path, chunks.join(''));
+        if (!answer) { request.socket.destroy(); return; }
+        response.writeHead(answer.status, { 'content-type': 'application/json' });
+        response.end(JSON.stringify(answer.body));
+      });
+      return;
+    }
     const page = pages[path];
     if (page !== undefined) {
       response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': csp });
@@ -66,5 +80,5 @@ export async function openPage(harness: Harness, path: string, options: BrowserC
   const submit = async (interaction: () => Promise<void>) => {
     await Promise.all([page.waitForRequest((request) => request.method() === 'POST', { timeout: 10_000 }), interaction()]);
   };
-  return { page, errors, posts, submit, close: () => context.close() };
+  return { page, context, errors, posts, submit, close: () => context.close() };
 }

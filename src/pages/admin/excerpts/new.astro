@@ -1,14 +1,22 @@
 ---
+import { z } from 'zod';
+import DeviceDrafts from '../../../components/admin/DeviceDrafts.astro';
 import ExcerptEditor from '../../../components/admin/ExcerptEditor.astro';
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import { createInlineSource, type InlineKind } from '../../../server/excerpt-editor-actions';
 import { emptyExcerptValues, excerptValuesFromForm, getExcerptOptions, saveExcerpt, type ExcerptOptions, type ExcerptValues } from '../../../server/excerpt-records';
 import { issueCsrfToken, readFormDataWithinLimit, verifyCsrfToken, verifySameOrigin } from '../../../server/security';
 import { createRequestSupabaseClient } from '../../../server/supabase';
+import { formRevision } from '../../../server/working-drafts';
 
 Astro.response.headers.set('Cache-Control','private, no-store');
 const csrf=issueCsrfToken(Astro);
 const supabase=createRequestSupabaseClient(Astro);
+const adminId=Astro.locals.administratorId??'';
+const requested=z.uuid().safeParse(Astro.url.searchParams.get('draft'));
+let excerptId:string=requested.success?requested.data:crypto.randomUUID();
+let revision:number|null=null;
+let draftRevision:number|null=null;
 let values:ExcerptValues=emptyExcerptValues();
 let options:ExcerptOptions={authors:[],books:[],editions:[],topics:[]};
 let message:string|null=null;
@@ -16,13 +24,27 @@ let inlineMessage:string|null=null;
 let inlineKind:InlineKind|null=null;
 let fieldErrors:Record<string,string[]>={};
 let duplicateCount=0;
+let unreachable=false;
+// An excerpt that already reached the server is edited on its own page.
+if(Astro.request.method==='GET'&&requested.success&&supabase){
+  const existing=await supabase.from('excerpts').select('id').eq('id',excerptId).maybeSingle();
+  if(existing.data)return Astro.redirect(`/admin/excerpts/${excerptId}/edit`,303);
+  // Without a definite answer, opening an empty editor could misjudge the device copy.
+  if(existing.error)unreachable=true;
+}
+if(unreachable)Astro.response.status=503;
 try { if(supabase) options=await getExcerptOptions(supabase); else message='The database is not configured.'; } catch { message='Source choices could not be loaded.'; }
 if(Astro.request.method==='POST'){
   const form=await readFormDataWithinLimit(Astro);
   if(!form){Astro.response.status=413;message='The request exceeded the 1 MiB limit.';}
   else {
     values=excerptValuesFromForm(form);
+    const posted=z.uuid().safeParse(form.get('excerpt_id'));
+    if(posted.success)excerptId=posted.data;
+    revision=formRevision(form,'revision');
+    draftRevision=formRevision(form,'draft_revision');
     if(!verifySameOrigin(Astro)||!verifyCsrfToken(Astro,form.get('csrf'))){Astro.response.status=403;message='The form expired or came from another origin. Reload and try again.';}
+    else if(form.get('admin_id')!==adminId){Astro.response.status=403;message='A different administrator is signed in. Nothing was saved.';}
     else if(!supabase){Astro.response.status=503;message='The database is unavailable.';}
     else {
       const action=String(form.get('action')??'save');
@@ -35,15 +57,18 @@ if(Astro.request.method==='POST'){
           try{options=await getExcerptOptions(supabase);}catch{inlineMessage='The source was saved, but refreshed choices could not be loaded.';}
         }
       } else {
-        const result=await saveExcerpt(supabase,form,null,null);
+        const mutation=z.uuid().safeParse(form.get('mutation_id'));
+        const result=await saveExcerpt(supabase,form,{id:excerptId,revision,draftRevision,mutationId:mutation.success?mutation.data:crypto.randomUUID()});
         values=result.values;fieldErrors=result.fieldErrors??{};message=result.message??null;duplicateCount=result.duplicateCount??0;
         if(result.ok&&result.id){const params=new URLSearchParams({saved:'created'});if(result.duplicateCount)params.set('duplicates',String(result.duplicateCount));return Astro.redirect(`/admin/excerpts/${result.id}/edit?${params}`,303);}
-        Astro.response.status=400;
+        Astro.response.status=result.message?.includes('changed in another session')?409:400;
       }
     }
   }
 }
+const draft={adminId,excerptId,base:revision,draft:draftRevision,committed:false,locked:false,unsaved:Astro.request.method==='POST'};
 ---
 <AdminLayout title="Compose excerpt — Administration" heading="Compose" description="Create a private excerpt draft." csrf={csrf}>
-  <ExcerptEditor values={values} options={options} csrf={csrf} message={message} fieldErrors={fieldErrors} duplicateCount={duplicateCount} inlineMessage={inlineMessage} inlineKind={inlineKind}/>
+  {unreachable?<><div class="admin-empty-state" role="alert"><h2>Connection problem</h2><p>This draft could not be checked. Try again when the connection returns; text on this device is kept.</p></div><DeviceDrafts /></>:<><DeviceDrafts exclude={excerptId} />
+  <ExcerptEditor values={values} options={options} csrf={csrf} draft={draft} message={message} fieldErrors={fieldErrors} duplicateCount={duplicateCount} inlineMessage={inlineMessage} inlineKind={inlineKind}/></>}
 </AdminLayout>

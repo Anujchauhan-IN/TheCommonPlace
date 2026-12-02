@@ -320,6 +320,10 @@ order by source, identifier;
 
 The result must be empty. If rows exist, investigate first. Remove only confirmed test records in a reviewed transaction, deleting excerpts before editions/books/topics/authors. Never use a broad cleanup pattern or delete real content.
 
+## Phase 04.4 working-draft migration
+
+Back up first, and apply before running the Phase 04.4 application code. Follow the steps under "Remaining verification" for Phase 04.4 in `PROGRESS.md`: apply `supabase/migrations/20261201040410_excerpt_working_drafts.sql` once, run the rollback-only `supabase/tests/phase04_4.sql`, then regenerate `database.types.ts`. The migration is additive (one sequence, one nullable column, one index, four functions).
+
 ## Migration tracking and post-launch changes
 
 - Never edit or rename a migration already listed in `private.schema_migrations`.

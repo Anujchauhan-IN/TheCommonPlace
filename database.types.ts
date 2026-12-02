@@ -431,6 +431,7 @@ export type Database = {
           base_revision: number
           draft_revision: number
           excerpt_id: string
+          last_mutation_id: string | null
           snapshot: NonNullable<Json>
           updated_at: string
         }
@@ -439,6 +440,7 @@ export type Database = {
           base_revision: number
           draft_revision?: number
           excerpt_id: string
+          last_mutation_id?: string | null
           snapshot: NonNullable<Json>
           updated_at?: string
         }
@@ -446,6 +448,7 @@ export type Database = {
           base_revision?: number
           draft_revision?: number
           excerpt_id?: string
+          last_mutation_id?: string | null
           snapshot?: NonNullable<Json>
           updated_at?: string
         }
@@ -914,9 +917,75 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      admin_commit_working_draft: {
+        Args: {
+          p_author_id: string
+          p_base_revision: number
+          p_body: string
+          p_book_id: string
+          p_chapter: string
+          p_classification: Database["public"]["Enums"]["excerpt_classification"]
+          p_context: string
+          p_draft_revision: number
+          p_edition_id: string
+          p_id: string
+          p_mutation_id: string
+          p_page_reference: string
+          p_seo_description: string
+          p_seo_title: string
+          p_slug: string
+          p_source_date_label: string
+          p_source_title: string
+          p_source_url: string
+          p_title: string
+          p_topic_ids: string[]
+        }
+        Returns: {
+          author_id: string | null
+          body: string
+          body_hash: string | null
+          book_id: string | null
+          chapter: string | null
+          classification:
+            | Database["public"]["Enums"]["excerpt_classification"]
+            | null
+          context: string | null
+          created_at: string
+          deleted_at: string | null
+          edition_id: string | null
+          first_published_at: string | null
+          id: string
+          page_reference: string | null
+          publish_at: string | null
+          revision: number
+          seo_description: string | null
+          seo_title: string | null
+          slug: string
+          source_date_label: string | null
+          source_title: string | null
+          source_url: string | null
+          status: Database["public"]["Enums"]["publication_status"]
+          title: string | null
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "excerpts"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       admin_count_excerpt_duplicates: {
         Args: { p_body: string; p_exclude_id?: string }
         Returns: number
+      }
+      admin_delete_new_draft: {
+        Args: { p_draft_revision: number; p_id: string }
+        Returns: undefined
+      }
+      admin_discard_working_draft: {
+        Args: { p_draft_revision: number; p_id: string }
+        Returns: undefined
       }
       admin_save_author: {
         Args: {
@@ -1146,6 +1215,29 @@ export type Database = {
         SetofOptions: {
           from: "*"
           to: "topics"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      admin_save_working_draft: {
+        Args: {
+          p_base_revision: number
+          p_draft_revision: number
+          p_id: string
+          p_mutation_id: string
+          p_snapshot: Json
+        }
+        Returns: {
+          base_revision: number
+          draft_revision: number
+          excerpt_id: string
+          last_mutation_id: string | null
+          snapshot: NonNullable<Json>
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "excerpt_working_drafts"
           isOneToOne: true
           isSetofReturn: false
         }
