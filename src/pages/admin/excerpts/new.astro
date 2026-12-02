@@ -56,11 +56,14 @@ if(Astro.request.method==='POST'){
           if(!result.ok){Astro.response.status=400;fieldErrors=result.fieldErrors??{};}
           try{options=await getExcerptOptions(supabase);}catch{inlineMessage='The source was saved, but refreshed choices could not be loaded.';}
         }
+      } else if((await supabase.from('excerpts').select('id').eq('id',excerptId).maybeSingle()).data){
+        // Autosave already created it; its latest text is in the private working draft.
+        return Astro.redirect(`/admin/excerpts/${excerptId}/edit`,303);
       } else {
         const mutation=z.uuid().safeParse(form.get('mutation_id'));
         const result=await saveExcerpt(supabase,form,{id:excerptId,revision,draftRevision,mutationId:mutation.success?mutation.data:crypto.randomUUID()});
         values=result.values;fieldErrors=result.fieldErrors??{};message=result.message??null;duplicateCount=result.duplicateCount??0;
-        if(result.ok&&result.id){const params=new URLSearchParams({saved:'created'});if(result.duplicateCount)params.set('duplicates',String(result.duplicateCount));return Astro.redirect(`/admin/excerpts/${result.id}/edit?${params}`,303);}
+        if(result.ok&&result.id){const params=new URLSearchParams({saved:'created',status:'draft'});if(result.duplicateCount)params.set('duplicates',String(result.duplicateCount));return Astro.redirect(`/admin/excerpts?${params}`,303);}
         Astro.response.status=result.message?.includes('changed in another session')?409:400;
       }
     }

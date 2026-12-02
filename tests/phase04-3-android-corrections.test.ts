@@ -76,7 +76,10 @@ describe('Phase 04.3 Android verification corrections',()=>{
     const expected={Dashboard:'dashboard',Drafts:'drafts',Excerpts:'quote',Authors:'people',Books:'book',Editions:'library',Topics:'tags'};
     const icons=Object.entries(expected).map(([label,icon])=>{expect(layout).toMatch(new RegExp(`label: '${label}'[^}]*icon: '${icon}' as const`));return icon;});
     expect(new Set(icons).size).toBe(icons.length);
-    expect(layout).not.toMatch(/icon: '(trash|homepage|layout)'/);
+    // The trash icon was reserved for the Phase 04.7 recycle bin and is used only there.
+    expect(layout).not.toMatch(/icon: '(homepage|layout)'/);
+    expect(layout.match(/icon: 'trash'/g)?.length).toBe(1);
+    expect(layout).toMatch(/label: 'Recycle bin'[^}]*icon: 'trash' as const/);
     const iconSource=read('src/components/Icon.astro');
     for(const icon of ['drafts','quote','people','library','tags'])expect(iconSource).toContain(`  ${icon}: '`);
   });

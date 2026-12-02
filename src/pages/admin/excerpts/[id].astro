@@ -1,8 +1,10 @@
 ---
+import VersionHistoryLink from '../../../components/admin/VersionHistoryLink.astro';
 import AdminRecordDetails from '../../../components/admin/AdminRecordDetails.astro';
 import DraftRowActions from '../../../components/admin/DraftRowActions.astro';
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import { effectiveState, formatIst, publicPath, STATE_LABELS } from '../../../lib/publication/state';
+import { recycleExcerptFromForm, recycleOffer } from '../../../server/recycle-bin';
 import { classificationLabel, getExcerptOptions, provisionalSlug, type ExcerptOptions } from '../../../server/excerpt-records';
 import { issueCsrfToken, readFormDataWithinLimit, verifyCsrfToken, verifySameOrigin } from '../../../server/security';
 import { createRequestSupabaseClient } from '../../../server/supabase';
@@ -16,6 +18,11 @@ let message:string|null=null;
 if(Astro.request.method==='POST'){
   const form=await readFormDataWithinLimit(Astro);
   if(!form||!supabase||!verifySameOrigin(Astro)||!verifyCsrfToken(Astro,form.get('csrf'))){Astro.response.status=403;message='The form expired or came from another origin. Reload and try again.';}
+  else if(form.get('intent')==='recycle_excerpt'){
+    const result=await recycleExcerptFromForm(supabase,form,Astro.locals.administratorId??'',id);
+    if(result.ok)return Astro.redirect(`/admin/recycle?${new URLSearchParams({type:'excerpt',done:result.message})}`,303);
+    Astro.response.status=409;message=result.message;
+  }
   else {
     const result=await recycleDraftFromForm(supabase,form,Astro.locals.administratorId??'');
     if(result.ok)return Astro.redirect('/admin/excerpts?status=draft&deleted=1',303);
@@ -43,6 +50,7 @@ const fields=shown?[
 const slug=record?(record.slug===provisionalSlug(record.id)?`${record.slug} (provisional until first save)`:record.slug):null;
 const associations=[author&&`Author: ${author}`,book&&`Book: ${book}`,edition&&`Edition: ${edition}`,...topics.map((topic)=>`Topic: ${topic}`)].filter((item):item is string=>Boolean(item));
 const canEdit=Boolean(record&&!record.deleted_at);
+const offer=record?recycleOffer(record):null;
 const heading=shown?.title||'Untitled excerpt';
 ---
 
@@ -60,7 +68,13 @@ const heading=shown?.title||'Untitled excerpt';
     editHref={canEdit?`/admin/excerpts/${id}/edit`:null}
     editLabel={record.status==='draft'||loaded.working?'Continue editing':'Edit excerpt'}
   >
+    {!record.deleted_at&&<div class="admin-record-details__actions"><VersionHistoryLink id={id} /></div>}
     {state==='published'&&<p class="admin-public-link"><a href={publicPath(record.slug)} target="_blank" rel="noopener">View public page</a></p>}
+    {offer&&<details class="excerpt-recycle"><summary>Move to recycle bin</summary>
+      <form method="post"><input type="hidden" name="csrf" value={csrf}/><input type="hidden" name="admin_id" value={Astro.locals.administratorId??''}/><input type="hidden" name="intent" value="recycle_excerpt"/><input type="hidden" name="revision" value={record.revision}/><input type="hidden" name="state" value={offer.state}/><input type="hidden" name="operation_id" value={crypto.randomUUID()}/>
+        <p>{offer.warning} Working changes and version history are kept. Restoring it will not publish or reschedule it.</p>
+        <label><input type="checkbox" name="confirmed" value="yes" required/><span>Yes, move this excerpt to the recycle bin</span></label>
+        <button type="submit">Move to recycle bin</button></form></details>}
     {record.status==='draft'&&!record.deleted_at&&<DraftRowActions id={id} title={heading} csrf={csrf} revision={record.revision} draftRevision={loaded.working?.draft??null} summary={String(shown?.body??'').replace(/\s+/g,' ').trim().slice(0,200)} edit={false}/>}
   </AdminRecordDetails>}
 </AdminLayout>

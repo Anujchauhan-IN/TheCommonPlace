@@ -18,7 +18,10 @@
     "test:e2e": "playwright test",
     "test:browser": "astro build && vitest run --config harness/vitest.config.ts",
     "lint": "eslint . --max-warnings=0",
-    "verify:phase03:postgrest": "node --env-file-if-exists=.env scripts/verify-phase03-postgrest.mjs"
+    "verify:phase03:postgrest": "node --env-file-if-exists=.env scripts/verify-phase03-postgrest.mjs",
+    "e2e:session": "node harness/e2e/run.mjs session",
+    "e2e:cleanup": "node harness/e2e/run.mjs cleanup",
+    "test:e2e:auth": "vitest run --config harness/e2e/vitest.config.ts"
   },
   "dependencies": {
     "@astrojs/cloudflare": "14.4.9",

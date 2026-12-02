@@ -183,6 +183,9 @@ export async function bindDraftEditor(form: HTMLFormElement, panel: HTMLElement)
     const submitter = (event).submitter as HTMLButtonElement | null;
     const committing = !submitter || submitter.value === 'save';
     void (async () => {
+      // With nothing to save, the flush ends in microtasks while this submit event is still dispatching, and the
+      // browser silently ignores requestSubmit there. A new task lets the event finish first.
+      await new Promise((resolve) => setTimeout(resolve, 0));
       engine.change(read());
       const status = await engine.flush();
       submitting = false;

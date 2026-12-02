@@ -14,7 +14,8 @@ Astro.response.headers.set('Cache-Control','private, no-store');
 const csrf=issueCsrfToken(Astro);
 const supabase=createRequestSupabaseClient(Astro);
 let listing=null;
-let message:string|null=Astro.url.searchParams.get('deleted')?'Draft moved to the recycle bin.':null;
+const duplicates=Math.max(0,Number(Astro.url.searchParams.get('duplicates'))||0);
+let message:string|null=Astro.url.searchParams.get('deleted')?'Draft moved to the recycle bin.':Astro.url.searchParams.get('saved')?`Draft saved.${duplicates?` ${duplicates} existing ${duplicates===1?'excerpt has':'excerpts have'} the same passage; keep both only if this is a deliberate variant.`:''}`:null;
 if(Astro.request.method==='POST'){
   const form=await readFormDataWithinLimit(Astro);
   if(!form||!supabase||!verifySameOrigin(Astro)||!verifyCsrfToken(Astro,form.get('csrf'))){Astro.response.status=403;message='The form expired or came from another origin. Reload and try again.';}

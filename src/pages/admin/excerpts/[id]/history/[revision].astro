@@ -1,0 +1,50 @@
+---
+import HistoryRestore from '../../../../../components/admin/HistoryRestore.astro';
+import AdminLayout from '../../../../../layouts/AdminLayout.astro';
+import { actionLabel, fromRevision, type VersionFields } from '../../../../../lib/history/diff';
+import { formatIst } from '../../../../../lib/publication/state';
+import { classificationLabel, getExcerptOptions, type ExcerptOptions } from '../../../../../server/excerpt-records';
+import { getRevision, listRevisions, namesFrom } from '../../../../../server/revision-history';
+import { issueCsrfToken } from '../../../../../server/security';
+import { createRequestSupabaseClient } from '../../../../../server/supabase';
+import { getEditorState } from '../../../../../server/working-drafts';
+
+Astro.response.headers.set('Cache-Control','private, no-store');
+const id=Astro.params.id??'';
+const revision=Number(Astro.params.revision);
+const csrf=issueCsrfToken(Astro);
+const supabase=createRequestSupabaseClient(Astro);
+const adminId=Astro.locals.administratorId??'';
+let failed=false;
+const state=supabase?await getEditorState(supabase,id).catch(()=>{failed=true;return null;}):null;
+const stored=supabase&&state?await getRevision(supabase,id,revision).catch(()=>{failed=true;return null;}):null;
+const version:VersionFields|null=stored?fromRevision(stored.snapshot):null;
+const entries=supabase&&state&&stored?await listRevisions(supabase,id).catch(()=>[]):[];
+const current=entries[0]?.revision===revision;
+let options:ExcerptOptions={authors:[],books:[],editions:[],topics:[]};
+try{if(supabase&&version)options=await getExcerptOptions(supabase);}catch{/* names fall back to "Unavailable record" */}
+const names=namesFrom(options);
+if(!state||!stored||!version)Astro.response.status=failed?503:404;
+const rows=version?[
+  ['Title',version.title],['Classification',version.classification?classificationLabel(version.classification):''],['Author',version.author_id?names.author(version.author_id):''],['Book',version.book_id?names.book(version.book_id):''],['Edition',version.edition_id?names.edition(version.edition_id):''],
+  ['Topics',version.topic_ids.map(names.topic).join(', ')],['Source title',version.source_title],['Source date',version.source_date_label],['Chapter or section',version.chapter],['Page reference',version.page_reference],['Source URL',version.source_url],['Editorial context',version.context],['SEO title',version.seo_title],['SEO description',version.seo_description],
+].filter(([,value])=>value):[];
+---
+<AdminLayout title={`Version ${revision} — Administration`} heading={`Version ${revision}`} csrf={csrf}>
+  <nav class="admin-breadcrumb" aria-label="Breadcrumb"><a href="/admin/excerpts">Excerpts</a><span>/</span><a href={`/admin/excerpts/${id}/history`}>Version history</a><span>/</span><span>Version {revision}</span></nav>
+  {!state||!stored||!version?<div class="admin-empty-state"><h2>{failed?'Connection problem':'Version not found'}</h2><p>{failed?'This version could not be loaded.':'It may be older than the 50 versions kept.'}</p><div class="admin-empty-actions"><a href={`/admin/excerpts/${id}/history`}>Back to version history</a></div></div>:<>
+    <p class="history-intro">{actionLabel(stored.action)} · <time datetime={stored.createdAt}>{formatIst(stored.createdAt)}</time>{current?' · Current version':''}</p>
+    <HistoryRestore />
+    <div class="history-list__actions history-view-actions">
+      {!current&&<button type="button" class="admin-primary-action" data-restore data-excerpt-id={id} data-admin-id={adminId} data-csrf={csrf} data-revision={revision} data-base={state.record.revision} data-draft={state.working?.draft??''}>Restore this version</button>}
+      {!current&&<a href={`/admin/excerpts/${id}/history/compare?from=${revision}&to=current`}>Compare with current</a>}
+      <a href={`/admin/excerpts/${id}/history`}>All versions</a>
+    </div>
+    <article class="admin-record-details history-version">
+      <dl class="admin-record-details__fields">
+        <div class="is-multiline"><dt>Excerpt</dt><dd>{version.body.split(/\n{2,}/).map((paragraph)=><p>{paragraph}</p>)}</dd></div>
+        {rows.map(([label,value])=><div class:list={{'is-multiline':label==='Editorial context'}}><dt>{label}</dt><dd>{label==='Editorial context'?value?.split(/\n{2,}/).map((paragraph)=><p>{paragraph}</p>):value}</dd></div>)}
+      </dl>
+    </article>
+  </>}
+</AdminLayout>

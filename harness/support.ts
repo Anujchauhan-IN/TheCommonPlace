@@ -18,6 +18,13 @@ function withBuiltAssets(html: string): string {
   return linked.replace('</head>', `${css}</head>`);
 }
 
+/** The system Chromium where present (Android/Alpine); shared by the component harness and the authenticated suite. */
+export const launchChromium = (headless = true): Promise<Browser> => chromium.launch({
+  headless,
+  ...(existsSync(SYSTEM_CHROMIUM) ? { executablePath: SYSTEM_CHROMIUM } : {}),
+  args: ['--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage'],
+});
+
 export interface Harness { url: string; browser: Browser; close(): Promise<void> }
 
 /** Answers `/api/` requests; `null` drops the connection, as when a response is lost. */
@@ -53,10 +60,7 @@ export async function startHarness(pages: Record<string, string>, api?: ApiHandl
     response.end(readFileSync(file));
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const browser = await chromium.launch({
-    ...(existsSync(SYSTEM_CHROMIUM) ? { executablePath: SYSTEM_CHROMIUM } : {}),
-    args: ['--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage'],
-  });
+  const browser = await launchChromium();
   return {
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
     browser,

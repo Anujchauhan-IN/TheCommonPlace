@@ -27,6 +27,7 @@ const navigation = [
   { label: 'Books', href: '/admin/books', icon: 'book' as const },
   { label: 'Editions', href: '/admin/editions', icon: 'library' as const },
   { label: 'Topics', href: '/admin/topics', icon: 'tags' as const },
+  { label: 'Recycle bin', href: '/admin/recycle', icon: 'trash' as const },
 ];
 const isCurrent = (item: typeof navigation[number]) => item.drafts
   ? path === '/admin/excerpts' && status === 'draft'

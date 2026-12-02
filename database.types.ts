@@ -312,6 +312,7 @@ export type Database = {
       }
       content_revisions: {
         Row: {
+          action: string | null
           actor_id: string
           created_at: string
           entity_id: string
@@ -322,6 +323,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          action?: string | null
           actor_id: string
           created_at?: string
           entity_id: string
@@ -331,6 +333,7 @@ export type Database = {
           snapshot: NonNullable<Json>
         }
         Update: {
+          action?: string | null
           actor_id?: string
           created_at?: string
           entity_id?: string
@@ -1033,9 +1036,143 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      admin_purge_recycled: {
+        Args: {
+          p_confirmation: string
+          p_entity_type: string
+          p_expected_revision: number
+          p_id: string
+          p_operation_id: string
+        }
+        Returns: Json
+      }
+      admin_recycle_bin: {
+        Args: {
+          p_limit: number
+          p_offset: number
+          p_query: string
+          p_type: string
+        }
+        Returns: {
+          blockers: number
+          deleted_at: string
+          detail: string
+          entity_type: string
+          id: string
+          label: string
+          revision: number
+          total: number
+        }[]
+      }
+      admin_recycle_excerpt: {
+        Args: {
+          p_expected_revision: number
+          p_expected_state: string
+          p_id: string
+          p_operation_id: string
+        }
+        Returns: {
+          author_id: string | null
+          body: string
+          body_hash: string | null
+          book_id: string | null
+          chapter: string | null
+          classification:
+            | Database["public"]["Enums"]["excerpt_classification"]
+            | null
+          context: string | null
+          created_at: string
+          deleted_at: string | null
+          edition_id: string | null
+          first_published_at: string | null
+          id: string
+          page_reference: string | null
+          publish_at: string | null
+          revision: number
+          seo_description: string | null
+          seo_title: string | null
+          slug: string
+          source_date_label: string | null
+          source_title: string | null
+          source_url: string | null
+          status: Database["public"]["Enums"]["publication_status"]
+          title: string | null
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "excerpts"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       admin_recycle_excerpt_draft: {
         Args: { p_draft_revision: number; p_id: string; p_revision: number }
         Returns: undefined
+      }
+      admin_restore_excerpt: {
+        Args: {
+          p_expected_revision: number
+          p_id: string
+          p_operation_id: string
+        }
+        Returns: {
+          author_id: string | null
+          body: string
+          body_hash: string | null
+          book_id: string | null
+          chapter: string | null
+          classification:
+            | Database["public"]["Enums"]["excerpt_classification"]
+            | null
+          context: string | null
+          created_at: string
+          deleted_at: string | null
+          edition_id: string | null
+          first_published_at: string | null
+          id: string
+          page_reference: string | null
+          publish_at: string | null
+          revision: number
+          seo_description: string | null
+          seo_title: string | null
+          slug: string
+          source_date_label: string | null
+          source_title: string | null
+          source_url: string | null
+          status: Database["public"]["Enums"]["publication_status"]
+          title: string | null
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "excerpts"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      admin_restore_excerpt_revision: {
+        Args: {
+          p_base_revision: number
+          p_draft_revision: number
+          p_id: string
+          p_operation_id: string
+          p_revision: number
+        }
+        Returns: {
+          base_revision: number
+          draft_revision: number
+          excerpt_id: string
+          last_mutation_id: string | null
+          snapshot: NonNullable<Json>
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "excerpt_working_drafts"
+          isOneToOne: true
+          isSetofReturn: false
+        }
       }
       admin_save_author: {
         Args: {

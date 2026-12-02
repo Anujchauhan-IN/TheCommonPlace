@@ -1,0 +1,6 @@
+---
+import Icon from '../Icon.astro';
+interface Props { id: string; class?: string }
+const { id, class: extra = '' } = Astro.props;
+---
+<a class:list={['version-history-link', extra]} href={`/admin/excerpts/${id}/history`}><Icon name="activity" size={17}/><span>Version history</span></a>

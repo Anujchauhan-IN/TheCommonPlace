@@ -1,0 +1,53 @@
+---
+import AdminLayout from '../../../../../layouts/AdminLayout.astro';
+import { actionLabel, changedFields, fromRecord, fromRevision, fromWorking, paragraphDiff, type VersionFields } from '../../../../../lib/history/diff';
+import { formatIst } from '../../../../../lib/publication/state';
+import { excerptToValues, getExcerptOptions, type ExcerptOptions } from '../../../../../server/excerpt-records';
+import { getRevision, listRevisions, namesFrom, type RevisionEntry } from '../../../../../server/revision-history';
+import { issueCsrfToken } from '../../../../../server/security';
+import { createRequestSupabaseClient } from '../../../../../server/supabase';
+import { getEditorState } from '../../../../../server/working-drafts';
+
+Astro.response.headers.set('Cache-Control','private, no-store');
+const id=Astro.params.id??'';
+const csrf=issueCsrfToken(Astro);
+const supabase=createRequestSupabaseClient(Astro);
+let failed=false;
+const state=supabase?await getEditorState(supabase,id).catch(()=>{failed=true;return null;}):null;
+const entries:RevisionEntry[]=supabase&&state?await listRevisions(supabase,id).catch(()=>{failed=true;return [];}):[];
+const choice=(name:string,fallback:string)=>Astro.url.searchParams.get(name)??fallback;
+const fromKey=choice('from',entries[1]?String(entries[1].revision):'current');
+const toKey=choice('to','current');
+async function resolve(key:string):Promise<{label:string;fields:VersionFields}|null>{
+  if(!state||!supabase)return null;
+  if(key==='current')return{label:'Current saved version',fields:fromRecord(excerptToValues(state.record,state.topicIds) as unknown as Record<string,unknown>,state.topicIds)};
+  if(key==='working')return state.working?{label:'Working copy (private)',fields:fromWorking(state.working.snapshot)}:null;
+  const stored=await getRevision(supabase,id,Number(key)).catch(()=>null);
+  const fields=stored?fromRevision(stored.snapshot):null;
+  return stored&&fields?{label:`Version ${key} · ${actionLabel(stored.action)} · ${formatIst(stored.createdAt)}`,fields}:null;
+}
+const [left,right]=await Promise.all([resolve(fromKey),resolve(toKey)]);
+let options:ExcerptOptions={authors:[],books:[],editions:[],topics:[]};
+try{if(supabase&&left&&right)options=await getExcerptOptions(supabase);}catch{/* names fall back */}
+const parts=left&&right?paragraphDiff(left.fields.body,right.fields.body):[];
+const changes=left&&right?changedFields(left.fields,right.fields,namesFrom(options)):[];
+const unchanged=left&&right&&!parts.some((part)=>part.kind!=='same')&&changes.length===0;
+if(!state||!left||!right)Astro.response.status=failed?503:404;
+const sides=[{key:'current',label:'Current saved version'},...(state?.working?[{key:'working',label:'Working copy (private)'}]:[]),...entries.map((entry)=>({key:String(entry.revision),label:`Version ${entry.revision} · ${actionLabel(entry.action)} · ${formatIst(entry.createdAt)}`}))];
+const marker={added:'Added',removed:'Removed',same:'Unchanged'};
+---
+<AdminLayout title="Compare versions — Administration" heading="Compare versions" csrf={csrf}>
+  <nav class="admin-breadcrumb" aria-label="Breadcrumb"><a href="/admin/excerpts">Excerpts</a><span>/</span><a href={`/admin/excerpts/${id}/history`}>Version history</a><span>/</span><span>Compare</span></nav>
+  {!state?<div class="admin-empty-state"><h2>{failed?'Connection problem':'Excerpt not found'}</h2><p>This comparison is unavailable.</p></div>:<>
+    <form method="get" class="history-compare-form">
+      <label><span>Earlier</span><select name="from">{sides.map((side)=><option value={side.key} selected={side.key===fromKey}>{side.label}</option>)}</select></label>
+      <label><span>Later</span><select name="to">{sides.map((side)=><option value={side.key} selected={side.key===toKey}>{side.label}</option>)}</select></label>
+      <button type="submit" class="admin-primary-action">Compare</button>
+    </form>
+    {!left||!right?<div class="admin-empty-state" role="alert"><h2>Version not found</h2><p>One of the chosen versions is unavailable. It may be older than the 50 versions kept.</p></div>:<>
+      {unchanged&&<p class="admin-inline-notice" role="status">These two versions have the same content.</p>}
+      {parts.some((part)=>part.kind!=='same')&&<section class="history-diff" aria-labelledby="diff-passage"><h2 id="diff-passage">Excerpt</h2>{parts.map((part)=><div class:list={['history-diff__part',`is-${part.kind}`]}><span class="history-diff__mark">{marker[part.kind]}</span><p>{part.text}</p></div>)}</section>}
+      {changes.length>0&&<section class="history-diff" aria-labelledby="diff-fields"><h2 id="diff-fields">Other changes</h2><dl>{changes.map((change)=><div><dt>{change.label}</dt><dd><p class="is-removed"><span class="history-diff__mark">Before</span>{change.before||'Not set'}</p><p class="is-added"><span class="history-diff__mark">After</span>{change.after||'Not set'}</p></dd></div>)}</dl></section>}
+    </>}
+  </>}
+</AdminLayout>

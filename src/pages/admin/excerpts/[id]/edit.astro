@@ -26,7 +26,8 @@ let revision=working?.base??loaded?.record.revision??null;
 let draftRevision=working?.draft??null;
 let options:ExcerptOptions={authors:[],books:[],editions:[],topics:[]};
 const saved=Astro.url.searchParams.get('saved');
-let message:string|null=saved==='working'?'Working draft saved. The live version is unchanged.':saved?'Draft saved.':null;
+const restored=Number(Astro.url.searchParams.get('restored'))||0;
+let message:string|null=restored?`Version ${restored} was restored as a private working copy. Published content is unchanged; your previous working text, if any, is kept on this device.`:saved==='working'?'Working draft saved. The live version is unchanged.':saved?'Draft saved.':null;
 let inlineMessage:string|null=null;
 let inlineKind:InlineKind|null=null;
 let fieldErrors:Record<string,string[]>={};
@@ -66,7 +67,10 @@ if(Astro.request.method==='POST'&&loaded&&!recycled){
       } else {
         const result=await saveExcerpt(supabase,form,{id,revision,draftRevision,mutationId});
         values=result.values;fieldErrors=result.fieldErrors??{};message=result.message??null;duplicateCount=result.duplicateCount??0;
-        if(result.ok){const params=new URLSearchParams({saved:'updated'});if(result.duplicateCount)params.set('duplicates',String(result.duplicateCount));return Astro.redirect(`/admin/excerpts/${id}/edit?${params}`,303);}
+        if(result.ok){const params=new URLSearchParams({saved:'updated'});if(result.duplicateCount)params.set('duplicates',String(result.duplicateCount));
+          // A saved draft returns to the Drafts directory; other states stay in the editor.
+          if(loaded.record.status==='draft'){params.set('status','draft');return Astro.redirect(`/admin/excerpts?${params}`,303);}
+          return Astro.redirect(`/admin/excerpts/${id}/edit?${params}`,303);}
         Astro.response.status=result.message?.includes('changed in another session')?409:400;
       }
     }

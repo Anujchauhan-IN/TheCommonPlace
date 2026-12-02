@@ -1,0 +1,39 @@
+---
+import HistoryRestore from '../../../../../components/admin/HistoryRestore.astro';
+import AdminLayout from '../../../../../layouts/AdminLayout.astro';
+import { actionLabel } from '../../../../../lib/history/diff';
+import { formatIst } from '../../../../../lib/publication/state';
+import { listRevisions, type RevisionEntry } from '../../../../../server/revision-history';
+import { issueCsrfToken } from '../../../../../server/security';
+import { createRequestSupabaseClient } from '../../../../../server/supabase';
+import { getEditorState } from '../../../../../server/working-drafts';
+
+Astro.response.headers.set('Cache-Control','private, no-store');
+const id=Astro.params.id??'';
+const csrf=issueCsrfToken(Astro);
+const supabase=createRequestSupabaseClient(Astro);
+const adminId=Astro.locals.administratorId??'';
+let entries:RevisionEntry[]=[];
+let failed=false;
+const state=supabase?await getEditorState(supabase,id).catch(()=>{failed=true;return null;}):null;
+if(state&&supabase)entries=await listRevisions(supabase,id).catch(()=>{failed=true;return [];});
+if(!state)Astro.response.status=failed?503:404;
+const heading=state?.working?.snapshot.title||state?.record.title||'Untitled excerpt';
+---
+<AdminLayout title="Version history — Administration" heading="Version history" csrf={csrf}>
+  <nav class="admin-breadcrumb" aria-label="Breadcrumb"><a href="/admin/excerpts">Excerpts</a><span>/</span><a href={`/admin/excerpts/${id}`}>{heading}</a><span>/</span><span>Version history</span></nav>
+  {!state?<div class="admin-empty-state"><h2>{failed?'Connection problem':'Excerpt not found'}</h2><p>{failed?'The history could not be loaded. Try again when the connection returns.':'This excerpt is unavailable.'}</p></div>:<>
+    <p class="history-intro">Saved versions only. Autosaved working text is never listed here. Times are in India Standard Time.</p>
+    <HistoryRestore />
+    {failed&&<p class="admin-inline-notice" role="alert">The history could not be fully loaded.</p>}
+    {entries.length===0?<div class="admin-empty-state" role="status"><h2>No saved versions yet</h2><p>A version is recorded each time you save a change or publish. The last 50 are kept.</p><div class="admin-empty-actions"><a href={`/admin/excerpts/${id}/edit`}>Return to the editor</a></div></div>
+    :<ol class="history-list">{entries.map((entry,index)=><li>
+      <div class="history-list__summary"><strong>Version {entry.revision}</strong>{entry.current&&<span class="history-list__current">Current</span>}<span>{actionLabel(entry.action)}</span><time datetime={entry.createdAt}>{formatIst(entry.createdAt)}</time></div>
+      <div class="history-list__actions">
+        <a href={`/admin/excerpts/${id}/history/${entry.revision}`}>View</a>
+        {entry.current?(entries[index+1]&&<a href={`/admin/excerpts/${id}/history/compare?from=${entries[index+1]?.revision}&to=${entry.revision}`}>Compare with previous</a>):<a href={`/admin/excerpts/${id}/history/compare?from=${entry.revision}&to=current`}>Compare with current</a>}
+        {!entry.current&&<button type="button" data-restore data-excerpt-id={id} data-admin-id={adminId} data-csrf={csrf} data-revision={entry.revision} data-base={state.record.revision} data-draft={state.working?.draft??''}>Restore</button>}
+      </div>
+    </li>)}</ol>}
+  </>}
+</AdminLayout>

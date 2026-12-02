@@ -80,6 +80,15 @@ async function formPost(page: Page, interaction: () => Promise<void>): Promise<U
 }
 
 describe('autosave in the browser', () => {
+  it('submits Save draft on a real tap when nothing is waiting to be autosaved', async () => {
+    const { page, errors, close } = await openPage(harness, edit(DRAFT));
+    await page.locator('[data-excerpt-editor][data-autosave]').waitFor();
+    const submitted = await formPost(page, () => save(page).tap());
+    expect(submitted.get('action')).toBe('save');
+    expect(errors).toEqual([]);
+    await close();
+  });
+
   it('creates a new draft, clears the acknowledged buffer and moves to its editing address', async () => {
     const { page, errors, posts, close } = await openPage(harness, '/admin/excerpts/new');
     await body(page).fill('A new passage');

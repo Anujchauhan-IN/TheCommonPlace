@@ -26,6 +26,12 @@ describe('effective publication state', () => {
     expect(effectiveState({ status: 'published', publish_at: past, deleted_at: past }, NOW)).toBe('recycled');
   });
 
+  it('reads a just-published record as live although the database stamped it after the reading clock', () => {
+    const stamped = new Date(NOW + 900).toISOString();
+    expect(effectiveState({ status: 'published', publish_at: stamped, deleted_at: null }, NOW)).toBe('published');
+    expect(effectiveState({ status: 'scheduled', publish_at: stamped, deleted_at: null }, NOW)).toBe('scheduled');
+  });
+
   it('offers exactly the approved actions for each state', () => {
     const summary = (state: EffectiveState) => { const set = actionSet(state); return set && [set.primary, ...set.menu]; };
     expect(summary('draft')).toEqual(['publish_now', 'schedule']);
@@ -101,6 +107,11 @@ describe('applying a publication request', () => {
     expect(result.body).toMatchObject({ ok: true, state: 'published', slug: 'a-slug', public_path: '/excerpts/a-slug', revision: 4 });
     expect(rpc).toHaveBeenCalledTimes(1);
     expect(rpc).toHaveBeenCalledWith('admin_publish_excerpt', { p_id: ID, p_action: 'publish_now', p_operation_id: OP, p_expected_state: 'draft', p_base_revision: 3, p_draft_revision: 11, p_publish_at: null, p_slug: 'a-slug' });
+  });
+
+  it('offers the public link when the database time is later than the request time', async () => {
+    const { client } = fakeClient({ record: record(), draft: working() }, saved({ publish_at: new Date(NOW + 900).toISOString() }));
+    expect((await applyPublicationRequest(client, ID, request(), NOW)).body).toMatchObject({ state: 'published', public_path: '/excerpts/a-slug' });
   });
 
   it('keeps every optional field optional', async () => {

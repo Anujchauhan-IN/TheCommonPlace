@@ -3,7 +3,7 @@
 Last updated: 2 December 2026
 
 ## Current status
-- Current phase: Phase 04.5 (publication and scheduling) is complete and closed (2 December 2026). Phase 04.6 has not begun
+- Current phase: Phase 04.7.1 is complete: authenticated read-only and mutating workflows passed on the device against the real project. Phases 04.4–04.7 functional checks are done apart from the items listed below. Phase 04.8 has not begun
 - Pre-Phase 04.4 changes (books only, inline author creation, excerpt classification and standalone attribution) are implemented and their migration `20261201040310` passed remote verification
 - Authoritative plan: `project-plan.md` (version 2.1; records the approved Phase 04.4 architecture, Phase 08.5 and its service-worker exception; adds the Phase 04.4 and offline workspace requirements and moves edition management into book editing in Phase 04.10; records the completed Phase 04.3 interrupted-refinement requirements and the CSP-compatible script rule; includes the final Phase 04.3 mobile floating Compose action, dashboard/drafts/recycling requirements, Phase 04.5 publication requirements, Phase 04.7 centralized-bin requirements, Phase 05 authoritative homepage-placement workflow and the offline architecture gate)
 - Approved references inspected: `design/homepage-reference.png`, `design/excerpts-reference.png`, `design/authors-reference.png`, `design/books-reference.png`, `design/topic-reference.png`
@@ -17,9 +17,8 @@ Last updated: 2 December 2026
 - [ ] Phase 04 — Content administration
 - [ ] Phase 05 — Website administration
 - [ ] Phase 06 — Search and reader utilities
-- [ ] Phase 07 — Reader participation
+- [ ] Phase 07 — Reader contact (email only)
 - [ ] Phase 08 — Editorial and SEO readiness
-- [ ] Phase 08.5 — Offline editorial workspace
 - [ ] Phase 09 — Comprehensive verification
 - [ ] Phase 10 — Production deployment
 
@@ -573,5 +572,65 @@ Operator-confirmed: migration `20261201040410` applied and `database.types.ts` r
 - Featured passages remain title-free as currently designed.
 - These are not yet in `project-plan.md` (frozen); add them there only with approval.
 
+## Save draft navigation and plan updates (2 December 2026)
+- Explicit Save draft now redirects to the Drafts directory with a "Draft saved" notice (and the duplicate warning) for draft excerpts, from both the editor and `/new`. Published, scheduled and unpublished excerpts stay in the editor. Failed saves still render the submitted values with the message; autosave never navigates; the existing flush-then-submit-once handler and idempotent mutation identifier are unchanged. A POST to `/new` for an excerpt that autosave already created now redirects to its own editor (its latest text is in the working draft) instead of committing through `/new`.
+- Verification: `tests/phase04-save-navigation.test.ts` (3, source-level), `check` and `lint` passed. Not exercised: the redirect against Supabase or on the device (the browser harness cannot follow a server redirect).
+- `project-plan.md` is now version 2.3: Save draft and `/new` rules added to Phase 04.4; Phase 04.6 requirements expanded; mandatory Phase 04.8 (bulk selection) added after Phase 04.7.
+- Proposal awaiting approval: `docs/phase04-6-architecture.md`.
+
+## Phase 04.6 revision history (2 December 2026)
+- Approved architecture: `docs/phase04-6-architecture.md`.
+- Append-only migration `20261202040710_excerpt_revision_history.sql`: nullable `content_revisions.action`; updated `admin_commit_working_draft`, `admin_publish_excerpt`, `admin_set_excerpt_state` and `admin_recycle_excerpt_draft` (same signatures and grants) that label revisions and create none for an identical explicit save or an unchanged publish; new `admin_restore_excerpt_revision`, which writes only the private working draft (row, topics, slug and publication state untouched), is idempotent per operation and needs the named committed and working-draft versions. Autosave is unchanged and still creates no history.
+- Pages: `/admin/excerpts/{id}/history` (version number, IST time, action, View, Compare, Restore), `/history/{revision}` and `/history/compare` (paragraph diff and field changes, including against the working copy). A visible **Version history** button is in the editor toolbar and on the detail page, outside Technical details and the publication menu.
+- Restore: confirmation, then the replaced working text is stored as a kept device copy and read back; if that fails nothing is restored. The editor opens the restored text as unsaved work with a notice. Restore never moves the public address.
+- Verification: `check` (0 diagnostics), `lint`, `npm test` (179 tests), `npm run test:browser` (70 tests; 8 new) and `git diff --check` passed; all migrations and rollback scripts passed on local PGlite, and `phase04_6.sql` fails when the no-op, restore-guard or unchanged-publish logic is weakened. Not exercised: Supabase and Android. `database.types.ts` was edited by hand for `content_revisions.action`; regenerate it.
+- `project-plan.md` 2.3 also corrects the Phase 04.5 wording that a test requires.
+
+### Remaining verification
+1. Apply `supabase/migrations/20261202040710_excerpt_revision_history.sql` once (first `select version from private.schema_migrations where version = '20261202040710';` returns no row), then run the ignored `.verification/phase04_6-ready.sql` (no error; both counts 0).
+2. Regenerate `database.types.ts` and run `npm run check`.
+3. Android: Version history on editor and detail page; list, view, compare, restore with and without working text; storage-failure abort if reproducible; public content unchanged after restore; identical Save draft leaves history unchanged.
+
+## Phase 04.7.1 recorded (2 December 2026)
+- Operator approved authenticated localhost end-to-end testing, scheduled immediately after Phase 04.7, and `project-plan.md` (version 2.4) records it. Feasibility findings: the system Chromium and the harness launcher are reusable; session state from a manual login and MFA can be saved git-ignored; the 30-minute idle limit and short JWT lifetime mean expired sessions need a manual re-login; `Secure` cookies on plain localhost need checking; cleanup is limited to recycling until Phase 04.7 permits permanent deletion. Nothing is implemented. Correction (2 December 2026): saved browser session state contains authentication tokens, so it is a credential; it must be protected, git-ignored, never logged or printed and deleted when no longer needed (`project-plan.md` corrected).
+
+## Phase 04.7 centralized recycle bin (2 December 2026)
+- Remote Phase 04.6 SQL verification passed (both final counts 0), per the operator.
+- Append-only migration `20261202040810_recycle_bin.sql` (invoker security, authenticated only, no table or policy changes): `admin_recycle_bin` (one searchable, type-filterable, paged list of all five record types with a blocker count), `admin_restore_excerpt` and `admin_purge_recycled`. Restoring an excerpt keeps drafts as drafts and makes anything published or scheduled unpublished, keeps working changes attached to the new revision, labels the revision and audits it; sources restore through the existing `admin_set_source_recycled`. Permanent deletion needs the typed word DELETE and the displayed revision, is refused while any record still references the target (nothing is unlinked), takes the record's revisions and working draft (and a book's author links) with it, and is audited and idempotent per operation.
+- Page `/admin/recycle` with a sidebar entry: search, type filter, deletion date in IST, Restore, and a typed-confirmation Delete permanently that works without JavaScript. The existing icon test reserved the trash icon for this bin; it now allows it only there.
+- Verification: `check` (0 diagnostics), `lint`, `npm test` (188 tests), `npm run test:browser` (70 existing tests, none specific to the new page) and `git diff --check` passed; all migrations and rollback scripts passed on local PGlite; `phase04_7.sql` fails when the restore status, dependency or confirmation guards are weakened (the book-link dependency check is also enforced by a foreign key, so removing it alone is not caught). Not exercised: Supabase, Android, and a browser test of the new page.
+- Completion (2 December 2026): published, scheduled and unpublished excerpts can be recycled from the excerpt detail page (`Move to recycle bin`, with a required confirmation box that works without JavaScript). New `admin_recycle_excerpt` in the same unapplied migration checks the confirmed effective state and revision and, in one transaction, leaves the row unpublished and recycled, discards a pending schedule (a never-live schedule keeps no publication time), keeps working drafts and history, labels the revision and audits it idempotently; restoration never publishes or reschedules. Entry points: excerpt drafts (row, editor and detail Delete), other excerpts (detail page), authors, books, editions and topics (their detail and edit pages, blocked while referenced).
+- Verification of the completion: `check` (0 diagnostics), `lint`, `npm test` (192 tests), `git diff --check` and `phase04_7.sql` on local PGlite passed; the script fails when schedule cancellation is removed. Browser tests were not repeated; database-backed workflow tests are deferred to Phase 04.7.1.
+- Limits: `database.types.ts` has no entries for the four new functions (called through a typed wrapper); originating directories keep their own recycled views.
+
+### Remaining verification
+1. Apply the migration once (first `select version from private.schema_migrations where version = '20261202040810';` returns no row), run the ignored `.verification/phase04_7-ready.sql` (no error; both counts 0), regenerate `database.types.ts` and run `npm run check`.
+2. Android: delete a draft, then restore it; recycle a published, a scheduled and an unpublished excerpt and restore them (none becomes public); restore and delete each source type; a referenced record refuses deletion; wrong confirmation refuses; search and type filter.
+
+## Phase 04.7.1 authenticated localhost E2E (2 December 2026)
+- `harness/e2e/`: reuses the system Chromium launcher from `harness/support.ts`; drives `npm run dev` over loopback only; refuses another target or Supabase project; session saved owner-only (0600) in git-ignored `.verification/e2e/`, validated through `/api/admin/session`, rotated tokens re-saved, never logged. No authentication, CSP or cookie setting changed. No tracing, screenshots or service-role key.
+- No display exists on this device, so manual sign-in and MFA are typed into hidden terminal prompts that fill the real login pages (`--headed` uses a browser window where a display exists). `project-plan.md` says headed browser; it is unchanged pending approval of this wording.
+- Suites: anonymous (2) and signed-in read-only (10) checks; 8 ordered single-record workflows (autosave and Save draft redirect, identical save, offline resume, publish/publish changes/unpublish/schedule/reschedule/return to draft, compare and restore with kept copy, recycle published and scheduled, directory draft delete and restore, topic recycle/restore/wrong-word refusal). Mutations need `E2E_MUTATE=yes` and `E2E_RUN_ID`; each created identifier is recorded; cleanup removes only those, through the interface, with the typed DELETE.
+- Run here: anonymous checks passed against the real dev server; without a session the signed-in suite fails with the sign-in instruction; mutations reported skipped; `check`, `lint`, `npm test` (197) and `git diff --check` passed. **Not run:** capture/logout with a real account, signed-in checks and all workflows, so their selectors are unverified end to end. This Node build cannot run TypeScript, so the commands load through Vite (`harness/e2e/run.mjs`). The dev toolbar's inline script is refused by CSP in development only; the read-only check allows exactly that.
+- Commands (dev server running in another terminal): `npm run e2e:session` (also `-- --status`, `-- --logout`); read-only `npm run test:e2e:auth -- 01-anonymous 02-readonly`; mutating, with approval, `E2E_MUTATE=yes E2E_RUN_ID=run-0001 npm run test:e2e:auth`; leftover cleanup `E2E_MUTATE=yes E2E_RUN_ID=run-0001 npm run e2e:cleanup`.
+- Mutating runs publish marked test text briefly to the single project and leave audit rows. They need migrations through `20261202040810`.
+- Still manual: second-device concurrency and the sign-out warning (Phase 09), edition/author/book bin cycles, and Android visual checks.
+
+## Scope revision (2 December 2026, project-plan.md 3.0)
+- Approved by the operator. 04.8: bulk selection, recycling and restoration only (100-record limit); no bulk publication or metadata editing. 04.9: complete structured export; no import. 04.10 unchanged. 05: fixed layout with explicit featured, long-read, spotlight, ordering and visibility control; essential settings; no layout building, navigation or redirect management or maintenance mode; automatic slug redirects stay. 06: no bookmark/preference import/export or extensive typography customization. 07: contact email only. 08: automated SEO. 08.5 removed. 09–10 retained.
+- Omitted items are section 16 optional future enhancements. No functionality, table or migration was removed. Terminal password/MFA prompts are approved as an alternative to headed login.
+- To confirm before Phase 05: theme colour, font and width controls were not listed for removal and remain in scope. `AGENTS.md` still mentions the Phase 08.5 service-worker exception and reader suggestions; it was not edited.
+- Operator-confirmed: migrations through `20261202040810` applied and SQL verification passed. Database-mutating E2E runs are approved.
+
+## Phase 04.7.1 authenticated verification (2 December 2026)
+- Passed against `npm run dev` and the configured project: anonymous checks (2), signed-in read-only checks (10) and all 11 workflows (10 in one run, the author/book/edition cycle in a following run after correcting its step order). Covered: autosave without history, Save draft redirect and identical save, offline resume, recovery after closing the page offline, publish/publish changes/unpublish/schedule/reschedule/return to draft, a schedule coming due, compare and restore, recycling published and scheduled excerpts, directory draft delete, topic/author/book/edition recycle and restore, wrong-word refusal, dependency protection and typed permanent deletion.
+- Defect fixed: **Save draft** did nothing when nothing was waiting to autosave (the browser ignored `requestSubmit` during the original submit event). Regression test added.
+- Defect fixed: publishing reported "scheduled" and offered no public link, because `publish_at` is stamped after the server read its clock. A record stored as `published` now tolerates five minutes of clock difference; schedules do not. Regression tests added.
+- Suite corrections: save click timeout, confirmation listeners detached after use, a 503 no longer reported as an expired session, edition removed before its book is recycled.
+- Cleanup: every run's records were removed by exact identifier (no ledger remains). A read-only search of the excerpt, source and recycle-bin directories and the public home and excerpt pages found no `E2E-` records. Audit rows are retained.
+- After the fixes: `check`, `lint`, `npm test` (199), publication, history and autosave browser tests and `git diff --check` passed.
+- Not covered: second-device concurrency and the sign-out warning (Phase 09); Android visual checks; session sign-out through the suite (`--logout`) not exercised.
+- `project-plan.md` 3.1 removes administrator theme colour, font-family and layout-width customization from Phase 05; `AGENTS.md` reflects the revised scope. Border radius and spacing controls are listed with them as optional future enhancements.
+
 ## Next phase
-Phase 04.6 (revision history) awaits a request.
+Phase 04.8 (bulk selection, recycling and restoration) awaits a request.

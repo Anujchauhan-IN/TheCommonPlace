@@ -8,6 +8,8 @@ export const publicationActions = ['publish_now', 'schedule', 'update_scheduled'
 export const contentActions: readonly PublicationAction[] = ['publish_now', 'schedule', 'update_scheduled', 'publish_changes'];
 export const timedActions: readonly PublicationAction[] = ['schedule', 'reschedule'];
 
+const CLOCK_TOLERANCE_MS = 5 * 60_000;
+
 export interface PublicationRow { status: string; publish_at: string | null; deleted_at: string | null }
 
 /** A due scheduled excerpt is published everywhere, including administration; no job moves it. Mirrors `private.excerpt_effective_state`. */
@@ -15,7 +17,10 @@ export function effectiveState(row: PublicationRow, now: number = Date.now()): E
   if (row.deleted_at) return 'recycled';
   if (row.status === 'published' || row.status === 'scheduled') {
     const time = row.publish_at ? Date.parse(row.publish_at) : Number.NaN;
-    return Number.isFinite(time) && time <= now ? 'published' : 'scheduled';
+    // 'published' is only ever stamped with the database's own current time, which can be slightly ahead of the
+    // reading clock (the request was timed before the call, or clocks differ). A schedule gets no such tolerance.
+    const horizon = row.status === 'published' ? now + CLOCK_TOLERANCE_MS : now;
+    return Number.isFinite(time) && time <= horizon ? 'published' : 'scheduled';
   }
   return row.status === 'unpublished' ? 'unpublished' : 'draft';
 }

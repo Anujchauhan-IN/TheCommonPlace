@@ -4,6 +4,7 @@ import Icon from '../Icon.astro';
 import DraftControls, { type DraftContext } from './DraftControls.astro';
 import InlineAuthorFields from './InlineAuthorFields.astro';
 import PublicationControls, { type PublicationContext } from './PublicationControls.astro';
+import VersionHistoryLink from './VersionHistoryLink.astro';
 import SearchableSourceSelector from './SearchableSourceSelector.astro';
 
 interface Props {
@@ -38,7 +39,7 @@ const topicOptions = offered(options.topics, selectedTopics, unavailable);
   <input type="hidden" name="csrf" value={csrf} />
   {(id || draft) && <input type="hidden" name="revision" value={draft ? draft.base ?? '' : revision ?? ''} />}
   <div class="excerpt-editor__toolbar">
-    <a class="excerpt-editor__drafts-link" href="/admin/excerpts?status=draft"><Icon name="bookmark" size={17}/>Drafts</a>
+    <div class="excerpt-editor__tools"><a class="excerpt-editor__drafts-link" href="/admin/excerpts?status=draft"><Icon name="bookmark" size={17}/>Drafts</a>{id && <VersionHistoryLink id={id} />}</div>
     <div><button type="button" class="admin-secondary-button" data-writing-mode aria-pressed="false"><Icon name="pen" size={18}/><span>Writing mode</span></button><button type="submit" class="admin-primary-action" name="action" value="save">Save draft</button></div>
   </div>
   {draft && <DraftControls {...draft} />}
