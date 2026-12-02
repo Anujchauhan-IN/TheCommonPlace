@@ -13,13 +13,16 @@ describe('anonymous access (read-only)', () => {
   it('sends administration pages to sign-in and refuses the private API', async () => {
     const context = await browser.newContext(VIEWPORT);
     const page = await context.newPage();
-    for (const path of ['/admin', '/admin/excerpts', '/admin/recycle']) {
+    for (const path of ['/admin', '/admin/excerpts', '/admin/recycle', '/admin/export']) {
       await page.goto(url(path));
       expect(new URL(page.url()).pathname).toBe('/admin/login');
     }
     expect(await page.locator('input[name="email"], input[name="password"]').count()).toBe(2);
     const api = await page.goto(url('/api/admin/session'));
     expect(new URL(page.url()).pathname === '/api/admin/session' ? api?.status() : 401).toBe(401);
+    // A posted export request is turned away before any file exists.
+    const posted = await context.request.post(url('/admin/export'), { headers: { origin: url('') }, form: { csrf: 'none' }, maxRedirects: 0 });
+    expect([posted.status(), posted.headers().location, posted.headers()['content-disposition']]).toEqual([303, '/admin/login', undefined]);
     await context.close();
   });
 

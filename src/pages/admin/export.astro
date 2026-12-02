@@ -1,0 +1,28 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import { buildContentExport, exportResponse } from '../../server/content-export';
+import { issueCsrfToken, readFormDataWithinLimit, verifyCsrfToken, verifySameOrigin } from '../../server/security';
+import { createRequestSupabaseClient } from '../../server/supabase';
+
+// Middleware has already required membership, AAL2 and an active administrator session.
+Astro.response.headers.set('Cache-Control','private, no-store');
+const csrf=issueCsrfToken(Astro);
+let message:string|null=null;
+if(Astro.request.method==='POST'){
+  const form=await readFormDataWithinLimit(Astro,4096);
+  const supabase=createRequestSupabaseClient(Astro);
+  if(!form||!verifySameOrigin(Astro)||!verifyCsrfToken(Astro,form.get('csrf'))){Astro.response.status=403;message='The form expired or came from another origin. Reload and try again.';}
+  else if(!supabase){Astro.response.status=503;message='Database access is temporarily unavailable.';}
+  else {
+    const result=await buildContentExport(supabase);
+    if(result.ok)return exportResponse(result);
+    Astro.response.status=503;message=result.message;
+  }
+}
+---
+<AdminLayout title="Export — Administration" heading="Export" csrf={csrf}>
+  {message&&<p class="admin-inline-notice" role="alert">{message}</p>}
+  <p class="history-intro">Download all content and configuration as one JSON file: excerpts, authors, books, editions, topics, their relationships, publication states, working drafts, version history, the recycle bin, pages and settings.</p>
+  <p class="history-intro">The file includes private and unpublished writing, so keep it somewhere safe. Sign-in details, sessions and the activity log are not included. Text saved only on this device is not included. The file cannot be imported here.</p>
+  <form method="post"><input type="hidden" name="csrf" value={csrf}/><button type="submit" class="admin-primary-action">Download export</button></form>
+</AdminLayout>

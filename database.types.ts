@@ -998,6 +998,7 @@ export type Database = {
         Args: { p_draft_revision: number; p_id: string }
         Returns: undefined
       }
+      admin_export_content: { Args: Record<PropertyKey, never>; Returns: Json }
       admin_publish_excerpt: {
         Args: {
           p_action: string

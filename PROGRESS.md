@@ -554,6 +554,8 @@ Operator-confirmed: migration `20261201040410` applied and `database.types.ts` r
 - Phase 04.8, "Select all matching" (within 100, and refusal above it) on each directory and the recycle bin: not exercised end to end.
 - Phase 04.8, bulk recycling of published and scheduled excerpts and restoration without publishing or rescheduling: not exercised end to end.
 - Phase 04.8, Android visual checks of bulk selection and the confirmation modals, including the on-screen keyboard: not performed.
+- Phase 04.9, large-dataset export performance: export a large archive (many excerpts, each with up to 50 revisions and working drafts) and verify completion within the database statement timeout, Worker memory and CPU limits, and file size on a mobile device; not measured.
+- Phase 04.9, live export refusal for signed-in non-administrator and AAL1 sessions, and Android download and opening of the file: not performed.
 
 ## Phase 04.5 publication and scheduling (2 December 2026)
 - Approved plan refinements recorded in `project-plan.md` (version 2.2).
@@ -654,5 +656,19 @@ Operator-confirmed: migration `20261201040410` applied and `database.types.ts` r
 
 **Phase 04.8 is closed.**
 
+## Phase 04.9 structured content export (2 December 2026)
+- Append-only migration `20261202041010_content_export.sql` (**not applied**): `admin_export_content()`, read-only, invoker security, authenticated only; one statement returns all 17 content and configuration tables (including recycled rows, revisions, working drafts and the unused submission/report tables) as one consistent snapshot. Never read: `admin_users`, `admin_sessions`, `admin_activity`, `abuse_limits`, auth data; revision `actor_id` is removed.
+- `/admin/export` (sidebar entry): a CSRF-checked form downloads `commonplace-export-<UTC>.json` (`format`, `schema_version` 1, `exported_at`, `data`), `private, no-store`; no file is produced if anything is missing. No import or automation. Device-only text is not included.
+- A test fails if a public table is neither exported nor deliberately excluded.
+- Verification: `check`, `lint`, `npm test`, `build` and `git diff --check` passed; `phase04_9.sql` passed on local PGlite. Added an export download check to `harness/e2e/02-readonly.e2e.ts`: **not run**. Not exercised: Supabase, Android download, export size or statement timeout on the real data.
+
+### Remote verification (closed)
+- Operator-confirmed: migration `20261202041010` applied, remote SQL verification passed (including denial of anonymous, non-admin, AAL1 and inactive-session calls to the function) and database types regenerated (superseding "not applied" and "not run" above).
+- Authenticated read-only E2E against `npm run dev` and the configured project: 3 passed. The Export page loads; the real download is versioned JSON with 17 sections and `private, no-store`, with no account or session keys, excluded table names, administrator identifier or cookie values (the file was deleted after reading); an anonymous POST is redirected to sign-in with no file.
+- Focused tests: the real middleware and authorization code refuse anonymous, AAL1, non-administrator and inactive sessions before the export page runs (Supabase answers simulated); a database error, timeout or incomplete result creates no file. Those tests, the database-types tests, `check` and `lint` passed.
+- Not covered: signed-in non-admin and AAL1 accounts against the live application (already a Phase 09 item), export performance on large data and Android download.
+
+**Phase 04.9 is closed.**
+
 ## Next phase
-Phase 04.9 (structured content export) awaits a request.
+Phase 04.10 (administration integration and usability refinement) awaits a request.
