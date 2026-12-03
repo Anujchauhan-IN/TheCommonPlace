@@ -1,9 +1,9 @@
 /** What each public detail page needs, and nothing more. */
 import type { APIContext } from 'astro';
 import { createPublicSupabaseClient } from '../server/supabase';
-import { archiveFromRows, loadExcerptSubset, loadPublicArchive, readAll, type PublicArchive } from './content-repository';
+import { archiveFromRows, loadExcerptSubset, loadPublicArchive, readAll, yearLabel, type PublicArchive } from './content-repository';
 import { authorRows, bookRows, parseSearchQuery, searchPublicExcerpts, topicRows, type Listing } from './discovery';
-import { type AuthorFixture, type BookFixture, type ExcerptFixture, type TopicFixture } from './public-fixtures';
+import { type AuthorFixture, type BookFixture, type ExcerptFixture, type TopicFixture } from './public-content';
 
 type Client = NonNullable<ReturnType<typeof createPublicSupabaseClient>>;
 const RELATED = 4;
@@ -75,25 +75,58 @@ function relatedFixtures(archive: PublicArchive, excerpt: ExcerptFixture): Excer
     .slice(0, RELATED).map(({ item }) => item);
 }
 
-export interface ReadingPage { archive: PublicArchive; excerpt: ExcerptFixture; related: { excerpt: ExcerptFixture; archive: PublicArchive }[] }
+/** Details only the reading view needs. */
+export interface ReadingDetails {
+  seoTitle?: string | undefined;
+  seoDescription?: string | undefined;
+  /** The date label of a standalone source, which has no work to carry one. */
+  sourceDate?: string | undefined;
+  /** Edition title, publisher and date, as far as they are recorded. */
+  edition?: string | undefined;
+}
+
+export interface ReadingPage { archive: PublicArchive; excerpt: ExcerptFixture; details: ReadingDetails; related: { excerpt: ExcerptFixture; archive: PublicArchive }[] }
+
+const text = (value: string | null | undefined): string | undefined => value?.trim() || undefined;
+const dateOf = (row: { date_label: string | null; publication_year: number | null }): string | undefined =>
+  text(row.date_label) ?? (row.publication_year === null ? undefined : yearLabel(row.publication_year));
+const failure = (error: { message: string }) => new Error(`Public content query failed: ${error.message}`);
+
+async function readingDetails(client: Client, id: string): Promise<ReadingDetails> {
+  const own = await client.from('excerpts').select('seo_title,seo_description,source_date_label,book_id,edition_id').eq('id', id).single();
+  if (own.error) throw failure(own.error);
+  const found = own.data.edition_id ? await client.from('editions').select('title,publisher,publication_year,date_label').eq('id', own.data.edition_id).maybeSingle() : null;
+  if (found?.error) throw failure(found.error);
+  const edition = found?.data ? [text(found.data.title), text(found.data.publisher), dateOf(found.data)].filter(Boolean).join(', ') : '';
+  return {
+    seoTitle: text(own.data.seo_title), seoDescription: text(own.data.seo_description),
+    sourceDate: own.data.book_id ? undefined : text(own.data.source_date_label),
+    edition: edition || undefined,
+  };
+}
 
 export async function loadReadingPage(context: APIContext, slug: string): Promise<ReadingPage | null> {
   const client = createPublicSupabaseClient(context);
   if (!client) {
     const archive = await loadPublicArchive(context);
     const excerpt = archive.getExcerpt(slug);
-    return excerpt ? { archive, excerpt, related: relatedFixtures(archive, excerpt).map((item) => ({ excerpt: item, archive })) } : null;
+    return excerpt ? { archive, excerpt, details: {}, related: relatedFixtures(archive, excerpt).map((item) => ({ excerpt: item, archive })) } : null;
   }
   const id = await idFor(client, 'excerpts', slug);
   if (!id) return null;
-  const [archive, ids] = await Promise.all([loadExcerptSubset(context, [id], true), relatedIds(client, id)]);
+  const [archive, ids, details] = await Promise.all([loadExcerptSubset(context, [id], true), relatedIds(client, id), readingDetails(client, id)]);
   const excerpt = archive.getExcerptById(id);
   if (!excerpt) return null;
   const others = await loadExcerptSubset(context, ids);
-  return { archive, excerpt, related: others.excerpts.map((item) => ({ excerpt: item, archive: others })) };
+  return { archive, excerpt, details, related: others.excerpts.map((item) => ({ excerpt: item, archive: others })) };
 }
 
-export interface AuthorPage { author: AuthorFixture; works: Pick<BookFixture, 'slug' | 'title'>[]; passages: Listing<ExcerptFixture> }
+export interface AuthorPage {
+  author: AuthorFixture; works: Pick<BookFixture, 'slug' | 'title'>[]; passages: Listing<ExcerptFixture>;
+  biography?: string | undefined;
+  /** Exact years only: a lifespan label means they are approximate or disputed. */
+  birthYear?: number | undefined; deathYear?: number | undefined;
+}
 
 const passagesBy = (context: APIContext, filter: 'author' | 'book' | 'topic', slug: string) =>
   searchPublicExcerpts(context, { ...parseSearchQuery(new URLSearchParams({ page: context.url.searchParams.get('page') ?? '1' })), [filter]: slug });
@@ -109,11 +142,14 @@ export async function loadAuthorPage(context: APIContext, slug: string): Promise
   }
   const id = await idFor(client, 'authors', slug);
   if (!id) return null;
-  const [rows, theirBooks, passages] = await Promise.all([
+  const [rows, theirBooks, passages, own] = await Promise.all([
     authorRows(client, [id]),
     readAll((from, to) => client.from('book_authors').select('book_id', exact).eq('author_id', id).order('book_id').range(from, to)),
     passagesBy(context, 'author', slug),
+    client.from('authors').select('biography,birth_year,death_year,lifespan_label').eq('id', id).single(),
   ]);
+  if (own.error) throw failure(own.error);
+  const exactYears = !text(own.data.lifespan_label);
   const author = archiveFromRows({ ...noRows, authors: rows }).getAuthorById(id);
   if (!author) return null;
   const bookIds = theirBooks.map((row) => row.book_id);
@@ -121,29 +157,50 @@ export async function loadAuthorPage(context: APIContext, slug: string): Promise
   const attributed = bookIds.length ? await readAll((from, to) => client.from('excerpts').select('id,book_id', exact).in('book_id', bookIds).or(`author_id.is.null,author_id.eq.${id}`).order('id').range(from, to)) : [];
   const workIds = [...new Set(attributed.flatMap((row) => row.book_id ?? []))];
   const works = workIds.length ? archiveFromRows({ ...noRows, books: await bookRows(client, workIds) }).books : [];
-  return { author, works, passages };
+  return {
+    author, works, passages, biography: text(own.data.biography),
+    birthYear: exactYears ? own.data.birth_year ?? undefined : undefined,
+    deathYear: exactYears ? own.data.death_year ?? undefined : undefined,
+  };
 }
 
-export interface BookPage { book: BookFixture; authors: AuthorFixture[]; passages: Listing<ExcerptFixture> }
+export interface PublicEdition { title?: string | undefined; translator?: string | undefined; publisher?: string | undefined; date?: string | undefined; sourceUrl?: string | undefined }
+
+export interface BookPage {
+  book: BookFixture; authors: AuthorFixture[]; passages: Listing<ExcerptFixture>;
+  originalTitle?: string | undefined; description?: string | undefined;
+  /** The exact publication year, when no date label qualifies it. */
+  year?: number | undefined;
+  /** Editions cited by a public passage; row-level security hides the rest. */
+  editions: PublicEdition[];
+}
 
 export async function loadBookPage(context: APIContext, slug: string): Promise<BookPage | null> {
   const client = createPublicSupabaseClient(context);
   if (!client) {
     const archive = await loadPublicArchive(context);
     const book = archive.getBook(slug);
-    return book ? { book, authors: archive.getBookAuthors(book), passages: await passagesBy(context, 'book', slug) } : null;
+    return book ? { book, authors: archive.getBookAuthors(book), passages: await passagesBy(context, 'book', slug), editions: [] } : null;
   }
   const id = await idFor(client, 'books', slug);
   if (!id) return null;
-  const [books, bookAuthors, passages] = await Promise.all([
+  const [books, bookAuthors, passages, own, editions] = await Promise.all([
     bookRows(client, [id]),
     readAll((from, to) => client.from('book_authors').select('book_id,author_id,position', exact).eq('book_id', id).order('position').order('author_id').range(from, to)),
     passagesBy(context, 'book', slug),
+    client.from('books').select('original_title,description,publication_year,date_label').eq('id', id).single(),
+    readAll((from, to) => client.from('editions').select('id,title,translator,publisher,publication_year,date_label,source_url', exact).eq('book_id', id).order('publication_year').order('id').range(from, to)),
   ]);
+  if (own.error) throw failure(own.error);
   const authors = bookAuthors.length ? await authorRows(client, bookAuthors.map((row) => row.author_id)) : [];
   const records = archiveFromRows({ ...noRows, books, bookAuthors, authors });
   const book = records.getBookById(id);
-  return book ? { book, authors: records.getBookAuthors(book), passages } : null;
+  return book ? {
+    book, authors: records.getBookAuthors(book), passages,
+    originalTitle: text(own.data.original_title), description: text(own.data.description),
+    year: text(own.data.date_label) ? undefined : own.data.publication_year ?? undefined,
+    editions: editions.map((row) => ({ title: text(row.title), translator: text(row.translator), publisher: text(row.publisher), date: dateOf(row), sourceUrl: text(row.source_url) })),
+  } : null;
 }
 
 export interface TopicPage { topic: TopicFixture; passages: Listing<ExcerptFixture> }

@@ -102,7 +102,9 @@ describe('database-backed homepage repository', () => {
     const repository = await readFile('src/lib/homepage-repository.ts', 'utf8');
     expect(page).toContain("loadHomepageContent(Astro)");
     expect(page).not.toContain('homepage-fixtures');
-    expect(repository).toContain("if (!supabase) return { status: 'ready', source: 'fixtures', content: fixtureContent }");
+    expect(repository).toContain('if (!supabase) return fixtureHomepage();');
+    expect(repository).not.toMatch(/^import \{[^}]*\} from '\.\/homepage-fixtures'/m);
+    expect(repository).toContain("await import('./homepage-fixtures')");
     expect(repository).toContain("supabase.from('homepage_sections')");
     expect(repository).toContain("supabase.from('homepage_selections')");
     expect(repository).toContain("return { status: 'error', source: 'database' }");

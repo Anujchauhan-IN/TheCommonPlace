@@ -3,13 +3,15 @@ import DirectorySearch from '../../components/DirectorySearch.astro';
 import Pagination from '../../components/Pagination.astro';
 import PublicPassage from '../../components/PublicPassage.astro';
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import { pagePath, pageTitle } from '../../lib/seo';
 import { listBooks, parseSearchQuery } from '../../lib/discovery';
 
 const { q, page } = parseSearchQuery(Astro.url.searchParams);
 const results = await listBooks(Astro, q, page).catch(() => null);
 if (!results) Astro.response.status = 503;
+const current = results?.page ?? 1;
 ---
-<BaseLayout title="Bookshelf — The Commonplace">
+<BaseLayout title={pageTitle('Bookshelf', 'The Commonplace', current)} description="A curated selection of source works and their enduring passages." path={pagePath('/books', current)} noindex={q || !results?.total ? 'follow' : false}>
   <header class="page-intro"><p class="eyebrow">Directory</p><h1>Bookshelf</h1><p>A curated selection of source works and their enduring passages.</p></header>
   <DirectorySearch label="Filter books" value={q} placeholder="Book or author" />
   <div data-directory-results>

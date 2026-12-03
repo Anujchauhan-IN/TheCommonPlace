@@ -1,5 +1,10 @@
 /// <reference types="astro/client" />
 
+/** Read on the server only, and fixed when the website is built. */
+interface ImportMetaEnv {
+  readonly SITE_URL?: string;
+}
+
 declare namespace App {
   interface Locals {
     showAdministration: boolean;

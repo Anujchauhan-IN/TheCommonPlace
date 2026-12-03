@@ -2,7 +2,7 @@ import type { APIContext } from 'astro';
 import { z } from 'zod';
 import { createPublicSupabaseClient } from '../server/supabase';
 import { archiveFromRows, loadExcerptSubset, loadPublicArchive, readAll, type PublicArchive, type Rows } from './content-repository';
-import type { AuthorFixture, BookFixture, ExcerptFixture, TopicFixture } from './public-fixtures';
+import type { AuthorFixture, BookFixture, ExcerptFixture, TopicFixture } from './public-content';
 
 export const PAGE_SIZE = 20;
 export const CLASSIFICATIONS = ['quotation', 'passage', 'essay', 'letter', 'speech', 'poem', 'article', 'other'] as const;

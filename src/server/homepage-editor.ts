@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { Database } from '../../database.types';
 import type { PublicArchive } from '../lib/content-repository';
 import type { HomepageSectionConfiguration, HomepageSelection } from '../lib/homepage-repository';
-import { isAttributedTo } from '../lib/public-fixtures';
+import { isAttributedTo } from '../lib/public-content';
 
 type AdminClient = SupabaseClient<Database>;
 type Rpc = (name: string, args: Record<string, unknown>) => PromiseLike<{ error: { code?: string; details?: string | null } | null }>;

@@ -7,9 +7,10 @@ import ReadingTools from '../../components/ReadingTools.astro';
 import TopicLabel from '../../components/TopicLabel.astro';
 import HomepagePlacementStatus from '../../components/admin/HomepagePlacementStatus.astro';
 import BaseLayout from '../../layouts/BaseLayout.astro';
-import { attributedAuthors, authorLine } from '../../lib/public-fixtures';
+import { attributedAuthors, authorLine } from '../../lib/public-content';
 import { citation } from '../../lib/reader';
 import { isPublicAddress, loadReadingPage } from '../../lib/public-pages';
+import { breadcrumbData, configuredOrigin, quotationData, recordPath, summary } from '../../lib/seo';
 import { loadSavedHomepage } from '../../server/homepage-editor';
 import { resolvePublicRedirect } from '../../server/public-redirects';
 import { createRequestSupabaseClient } from '../../server/supabase';
@@ -28,14 +29,28 @@ const adminClient = excerpt?.id && Astro.locals.showAdministration ? createReque
 const homepage = adminClient ? await loadSavedHomepage(adminClient).catch(() => null) : null;
 const title = excerpt?.title?.trim() || null;
 const heading = title ?? (authors.length ? `Passage by ${authorLine(authors)}` : 'Passage');
-// The configured public origin; the request's own origin when none is set.
-const shareUrl = excerpt ? new URL(`/excerpts/${excerpt.slug}`, import.meta.env.SITE_URL || Astro.url.origin).href : '';
-const copyText = excerpt ? citation({ body: excerpt.body, authors: authors.filter((author) => author.slug).map((author) => author.name), work: book?.slug ? book.title : excerpt.sourceTitle, translator: excerpt.translator, url: shareUrl }) : '';
+const details = found?.details ?? {};
+// Without a permanent origin nothing is shared rather than sharing a temporary address.
+const origin = configuredOrigin(Astro.url);
+const path = excerpt ? recordPath('excerpts', excerpt.slug) : undefined;
+const shareUrl = origin && path ? origin + path : '';
+const credited = authors.filter((author) => author.slug);
+const work = book?.slug ? book.title : excerpt?.sourceTitle;
+const copyText = excerpt ? citation({ body: excerpt.body, authors: credited.map((author) => author.name), work, translator: excerpt.translator, url: shareUrl }) : '';
+// Untitled passages are told apart by their opening words.
+const seoName = excerpt ? details.seoTitle ?? title ?? `“${summary(excerpt.body, 60)}”${credited.length ? ` — ${authorLine(credited)}` : ''}` : '';
+const attribution = [credited.length ? authorLine(credited) : '', work ?? ''].filter(Boolean).join(', ');
+const description = excerpt ? details.seoDescription ?? [`“${summary(excerpt.body, 120)}”`, attribution].filter(Boolean).join(' — ') : undefined;
+const crumbs = excerpt ? [{ label: 'Home', href: '/' }, { label: 'Excerpts', href: '/excerpts' }, { label:title??'Passage' }] : [];
+const structuredData = excerpt && path && origin ? [
+  quotationData(origin, { slug: excerpt.slug, title: title ?? undefined, body: excerpt.body, authors, translator: excerpt.translator, work: work ? { title: work, slug: book?.slug || undefined, type: book?.slug ? book.workType : undefined } : undefined }),
+  breadcrumbData(origin, path, crumbs),
+] : [];
 ---
-<BaseLayout title={excerpt ? heading + ' — The Commonplace' : 'Passage not found — The Commonplace'}>
+<BaseLayout title={excerpt ? seoName + ' — The Commonplace' : 'Passage not found — The Commonplace'} description={description} path={path} type="article" structuredData={structuredData}>
   {found && excerpt && book ? (
     <>
-      <Breadcrumbs items={[{ label: 'Home', href: '/' }, { label: 'Excerpts', href: '/excerpts' }, { label:title??'Passage' }]} />
+      <Breadcrumbs items={crumbs} />
       {adminClient && excerpt.id && <HomepagePlacementStatus excerptId={excerpt.id} saved={homepage} published={true} />}
       <article class="reading-view">
         <header>
@@ -44,14 +59,15 @@ const copyText = excerpt ? citation({ body: excerpt.body, authors: authors.filte
           <cite>{book.slug ? <a href={'/books/' + book.slug}>{book.title}</a> : book.title}</cite>
           <dl class="reading-facts">
             {book.publicationLabel && <><dt>First published</dt><dd>{book.publicationLabel}</dd></>}
+            {details.sourceDate && <><dt>Date</dt><dd>{details.sourceDate}</dd></>}
             {excerpt.chapter && <><dt>Section</dt><dd>{excerpt.chapter}</dd></>}
             {excerpt.pageReference && <><dt>Page</dt><dd>{excerpt.pageReference}</dd></>}
-            {excerpt.edition && <><dt>Edition</dt><dd>{excerpt.edition}</dd></>}
+            {(details.edition ?? excerpt.edition) && <><dt>Edition</dt><dd>{details.edition ?? excerpt.edition}</dd></>}
             {excerpt.translator && <><dt>Translator</dt><dd>{excerpt.translator}</dd></>}
           </dl>
           <div class="reading-topics">{excerpt.topicSlugs.map((slug) => { const topic = found.archive.getTopic(slug); return topic && <TopicLabel label={topic.name} href={'/topics/' + topic.slug} />; })}</div>
         </header>
-        <ReadingTools excerptId={excerpt.id} url={shareUrl} title={heading} copyText={copyText} />
+        <ReadingTools excerptId={excerpt.id} url={shareUrl || undefined} title={heading} copyText={copyText} />
         <blockquote class="reading-passage"><PassageText body={excerpt.body} /></blockquote>
         {excerpt.context && <aside class="editorial-context"><h2>Editorial context</h2><p>{excerpt.context}</p></aside>}
         <section class="source-details">

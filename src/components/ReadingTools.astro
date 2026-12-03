@@ -2,7 +2,8 @@
 interface Props {
   /** Absent for development fixtures, which cannot be saved. */
   excerptId?: string | undefined;
-  url: string;
+  /** Absent when there is no permanent address to share. */
+  url?: string | undefined;
   title: string;
   copyText: string;
 }
@@ -18,7 +19,7 @@ const { excerptId, url, title, copyText } = Astro.props;
   </div>
   {excerptId && <button type="button" data-save aria-pressed="false">Save</button>}
   <button type="button" data-copy>Copy</button>
-  <button type="button" data-share>Share</button>
+  {url && <button type="button" data-share>Share</button>}
   <p role="status" data-tool-status></p>
   <textarea data-copy-text readonly rows="8" aria-label="Text to copy" hidden>{copyText}</textarea>
 </div>

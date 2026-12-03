@@ -2,13 +2,15 @@
 import DirectorySearch from '../../components/DirectorySearch.astro';
 import Pagination from '../../components/Pagination.astro';
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import { pagePath, pageTitle } from '../../lib/seo';
 import { listAuthors, parseSearchQuery } from '../../lib/discovery';
 
 const { q, page } = parseSearchQuery(Astro.url.searchParams);
 const results = await listAuthors(Astro, q, page).catch(() => null);
 if (!results) Astro.response.status = 503;
+const current = results?.page ?? 1;
 ---
-<BaseLayout title="Authors — The Commonplace">
+<BaseLayout title={pageTitle('Authors', 'The Commonplace', current)} description="Browse authors represented by passages in the archive." path={pagePath('/authors', current)} noindex={q || !results?.total ? 'follow' : false}>
   <header class="page-intro"><p class="eyebrow">Directory</p><h1>Authors</h1><p>Browse authors represented by passages in the archive.</p></header>
   <DirectorySearch label="Filter authors" value={q} placeholder="Author name" />
   <div data-directory-results>

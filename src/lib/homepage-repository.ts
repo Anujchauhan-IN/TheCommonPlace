@@ -2,15 +2,8 @@ import type { APIContext } from 'astro';
 import { z } from 'zod';
 import { createPublicSupabaseClient } from '../server/supabase';
 import { loadExcerptSubset, type PublicArchive } from './content-repository';
-import {
-  authorSpotlight,
-  bookshelf,
-  featuredPassage,
-  longReading,
-  recentPassages,
-  type PassageFixture,
-} from './homepage-fixtures';
-import { attributedAuthors, authorLine, isAttributedTo, type AuthorFixture, type BookFixture, type ExcerptFixture } from './public-fixtures';
+import type { PassageFixture } from './homepage-fixtures';
+import { attributedAuthors, authorLine, isAttributedTo, type AuthorFixture, type BookFixture, type ExcerptFixture } from './public-content';
 
 export interface HomepageSectionConfiguration {
   id: string;
@@ -45,13 +38,20 @@ export type HomepageLoadResult =
   | { status: 'empty'; source: 'database' }
   | { status: 'error'; source: 'database' };
 
-const fixtureContent: HomepageContent = [
-  { key: 'featured', heading: 'Featured passage', passages: [featuredPassage] },
-  { key: 'long-reading', heading: 'A longer reading', passages: [longReading] },
-  { key: 'author', heading: 'Author spotlight', author: authorSpotlight, passages: authorSpotlight.passages },
-  { key: 'bookshelf', heading: 'From the bookshelf', book: { title: bookshelf.title, slug: bookshelf.slug, author: bookshelf.author }, passages: bookshelf.passages },
-  { key: 'recent', heading: 'Recently added', passages: recentPassages, hasMore: true },
-];
+/** Shown only in development without a database. Production builds drop it, and the fixtures with it. */
+async function fixtureHomepage(): Promise<HomepageLoadResult> {
+  if (import.meta.env.DEV) {
+    const { authorSpotlight, bookshelf, featuredPassage, longReading, recentPassages } = await import('./homepage-fixtures');
+    return { status: 'ready', source: 'fixtures', content: [
+      { key: 'featured', heading: 'Featured passage', passages: [featuredPassage] },
+      { key: 'long-reading', heading: 'A longer reading', passages: [longReading] },
+      { key: 'author', heading: 'Author spotlight', author: authorSpotlight, passages: authorSpotlight.passages },
+      { key: 'bookshelf', heading: 'From the bookshelf', book: { title: bookshelf.title, slug: bookshelf.slug, author: bookshelf.author }, passages: bookshelf.passages },
+      { key: 'recent', heading: 'Recently added', passages: recentPassages, hasMore: true },
+    ] };
+  }
+  return { status: 'error', source: 'database' };
+}
 
 function passageFrom(archive: PublicArchive, excerpt: ExcerptFixture): PassageFixture {
   const author = archive.getExcerptAuthor(excerpt);
@@ -143,7 +143,7 @@ async function loadConfiguration(supabase: PublicClient) {
 /** The next batch of "recently added", leaving out what the visible placements show. */
 export async function loadRecentBatch(context: APIContext, before: RecentCursor): Promise<HomepageLoadResult> {
   const supabase = createPublicSupabaseClient(context);
-  if (!supabase) return { status: 'ready', source: 'fixtures', content: [] };
+  if (!supabase) return import.meta.env.DEV ? { status: 'ready', source: 'fixtures', content: [] } : { status: 'error', source: 'database' };
   try {
     const { sections, selections, chosen } = await loadConfiguration(supabase);
     const recent = sections.find((section) => section.section_key === 'recent');
@@ -170,7 +170,7 @@ export async function loadRecentBatch(context: APIContext, before: RecentCursor)
 
 export async function loadHomepageContent(context: APIContext): Promise<HomepageLoadResult> {
   const supabase = createPublicSupabaseClient(context);
-  if (!supabase) return { status: 'ready', source: 'fixtures', content: fixtureContent };
+  if (!supabase) return fixtureHomepage();
 
   try {
     const { sections, selections, chosen } = await loadConfiguration(supabase);

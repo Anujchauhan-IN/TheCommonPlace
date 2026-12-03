@@ -1,10 +1,10 @@
 ---
 import PassageText from './PassageText.astro';
-import { attributedAuthors, authorLine, getExcerptAuthor, getExcerptBook, type ExcerptFixture } from '../lib/public-fixtures';
+import { attributedAuthors, authorLine, type ExcerptFixture } from '../lib/public-content';
 interface Props { excerpt: ExcerptFixture; showWork?: boolean; }
 const { excerpt, showWork = true } = Astro.props;
-const authors = attributedAuthors(excerpt, excerpt.authorName ? { name: excerpt.authorName, slug: excerpt.authorSlug } : getExcerptAuthor(excerpt));
-const book = excerpt.bookTitle ? { title: excerpt.bookTitle, slug: excerpt.bookSlug } : getExcerptBook(excerpt);
+const authors = attributedAuthors(excerpt, { name: excerpt.authorName ?? 'Unknown author', slug: excerpt.authorSlug });
+const book = { title: excerpt.bookTitle ?? 'Unknown source', slug: excerpt.bookSlug };
 const excerptHref = '/excerpts/' + excerpt.slug;
 ---
 <article class="public-passage"><a class="public-passage__body" href={excerptHref} aria-label={'Open passage by ' + authorLine(authors)}><PassageText body={excerpt.body} /></a><div class="public-passage__meta"><span>{authors.map((author, index) => <>{index > 0 && ', '}{author.slug ? <a href={'/authors/' + author.slug}>{author.name}</a> : author.name}</>)}</span>{showWork && <cite>{book.slug ? <a href={'/books/' + book.slug}>{book.title}</a> : book.title}</cite>}</div><a class="public-passage__open" href={excerptHref}>Open passage <span aria-hidden="true">→</span></a></article>

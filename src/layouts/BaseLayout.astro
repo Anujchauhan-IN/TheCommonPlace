@@ -2,21 +2,33 @@
 import MobileTabBar from '../components/MobileTabBar.astro';
 import PassageText from '../components/PassageText.astro';
 import SiteHeader from '../components/SiteHeader.astro';
+import { configuredOrigin, pagePath, serializeJsonLd, type JsonLd } from '../lib/seo';
 import { loadSiteSettings } from '../lib/site-settings';
 import '../styles/global.css';
 
 interface Props {
   title?: string;
-  description?: string;
-  noindex?: boolean;
+  description?: string | undefined;
+  /** 'follow' keeps a page out of results while its links are still followed. */
+  noindex?: boolean | 'follow';
+  /** The canonical path and page number; the request path without its query when omitted. */
+  path?: string | undefined;
+  type?: 'website' | 'article' | 'profile';
+  /** Built from the configured origin; empty when there is none. */
+  structuredData?: JsonLd[];
 }
 
 const settings = await loadSiteSettings(Astro);
-const { title: pageTitle = 'The Commonplace', description: pageDescription, noindex = false } = Astro.props;
+const { title: pageTitle = 'The Commonplace', description: pageDescription, noindex = false, path, type = 'website', structuredData = [] } = Astro.props;
 // Pages name the default brand; the saved one is substituted here.
 const branded = (value: string) => value.replace(/The Commonplace(?=\.?$)/, () => settings.brand);
 const title = branded(pageTitle);
-const description = pageDescription ? branded(pageDescription) : settings.description;
+const description = pageDescription || settings.description;
+// An error page is never indexed, whatever the page asked for.
+const failed = (Astro.response.status ?? 200) >= 400;
+const robots = noindex === 'follow' && !failed ? 'noindex, follow' : noindex || failed ? 'noindex, nofollow' : null;
+const origin = robots ? null : configuredOrigin(Astro.url);
+const canonical = origin ? origin + (path ?? pagePath(Astro.url.pathname)) : null;
 
 Astro.response.headers.set('Cache-Control', 'no-store');
 Astro.response.headers.set('Vary', 'Cookie');
@@ -31,7 +43,19 @@ const showTabBar = !Astro.url.pathname.startsWith('/admin');
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content={description} />
-    {noindex && <meta name="robots" content="noindex, nofollow" />}
+    {robots && <meta name="robots" content={robots} />}
+    {canonical && <link rel="canonical" href={canonical} />}
+    {!robots && (
+      <>
+        <meta property="og:site_name" content={settings.brand} />
+        <meta property="og:type" content={type} />
+        <meta property="og:title" content={title} />
+        <meta property="og:description" content={description} />
+        {canonical && <meta property="og:url" content={canonical} />}
+        <meta name="twitter:card" content="summary" />
+      </>
+    )}
+    {canonical && structuredData.map((data) => <script is:inline type="application/ld+json" set:html={serializeJsonLd(data)} />)}
     <meta name="theme-color" content="#17382D" />
     <title>{title}</title>
     <script is:inline src="/scripts/theme.js"></script>
@@ -49,6 +73,7 @@ const showTabBar = !Astro.url.pathname.startsWith('/admin');
           <a href="/about">About</a>
           <a href="/editorial-policy">Editorial policy</a>
           <a href="/privacy">Privacy</a>
+          {settings.contactEmail && <a href="/contact">Contact</a>}
         </nav>
       </footer>
     </div>

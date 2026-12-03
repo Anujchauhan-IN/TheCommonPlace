@@ -1,24 +1,24 @@
 # The Commonplace — Progress
 
-Last updated: 2 December 2026
+Last updated: 3 December 2026
 
 ## Current status
-- Current phase: Phase 04.7.1 is complete: authenticated read-only and mutating workflows passed on the device against the real project. Phases 04.4–04.7 functional checks are done apart from the items listed below. Phase 04.8 has not begun
-- Pre-Phase 04.4 changes (books only, inline author creation, excerpt classification and standalone attribution) are implemented and their migration `20261201040310` passed remote verification
-- Authoritative plan: `project-plan.md` (version 2.1; records the approved Phase 04.4 architecture, Phase 08.5 and its service-worker exception; adds the Phase 04.4 and offline workspace requirements and moves edition management into book editing in Phase 04.10; records the completed Phase 04.3 interrupted-refinement requirements and the CSP-compatible script rule; includes the final Phase 04.3 mobile floating Compose action, dashboard/drafts/recycling requirements, Phase 04.5 publication requirements, Phase 04.7 centralized-bin requirements, Phase 05 authoritative homepage-placement workflow and the offline architecture gate)
+- Phases 00–06 and 08 are complete. Phase 07 was removed from the approved scope. Phase 09 has not begun.
+- Authoritative plan: `project-plan.md` (version 3.5).
+- Mandatory Phase 09 items are listed under the "Deferred to Phase 09" headings and in the Phase 08 section.
 - Approved references inspected: `design/homepage-reference.png`, `design/excerpts-reference.png`, `design/authors-reference.png`, `design/books-reference.png`, `design/topic-reference.png`
-- Remote database state: on 1 December 2026 the operator confirmed that migrations through `20261201040310` are applied and that the Phase 04.2, 04.3 and 04.3b rollback verification scripts executed successfully. The agent performed no remote mutation and did not observe the executions
+- Remote database state: the latest migration is `20261203080110`, applied and verified by the operator. Phase 08 added none.
 
 ## Phase checklist
 - [x] Phase 00 — Foundation
 - [x] Phase 01 — Visual system and homepage
 - [x] Phase 02 — Public pages
 - [x] Phase 03 — Database and authentication
-- [ ] Phase 04 — Content administration
-- [ ] Phase 05 — Website administration
+- [x] Phase 04 — Content administration
+- [x] Phase 05 — Website administration
 - [x] Phase 06 — Search and reader utilities
-- [ ] Phase 07 — Reader contact (email only)
-- [ ] Phase 08 — Editorial and SEO readiness
+- Phase 07 — Reader contact: removed from the approved scope
+- [x] Phase 08 — Editorial and SEO readiness
 - [ ] Phase 09 — Comprehensive verification
 - [ ] Phase 10 — Production deployment
 
@@ -822,5 +822,39 @@ Two omissions were found after this verification; see the corrections below.
 - **Hosted co-author spotlight:** through the application on the configured project, choose a non-first co-author in the homepage editor and the placement page, confirm warnings, save and public rendering, then restore the saved homepage.
 - Records for these checks must be isolated test data created with approval; existing content is never deleted.
 
-## Next phase
-Phase 07, reader contact. Not started.
+## Next phase after Phase 06
+Phase 08 (Phase 07 was removed from the approved scope).
+
+## Phase 08 editorial and SEO readiness (3 December 2026) — closed
+- Plan version 3.5: Phase 07 removed from scope; Phase 08 decisions recorded. No migration, dependency, RLS or publication-rule change. Redirect code unchanged.
+- Generated titles, descriptions, canonical URLs, Open Graph and text-only Twitter tags, and JSON-LD (`Quotation`, `ProfilePage`/`Person`, `Book`/`CreativeWork`, `BreadcrumbList`). Saved per-excerpt SEO title and description override generated ones.
+- `/sitemap.xml` (anonymous reads, every listing page, XML-escaped, 503 instead of a partial file) and `/robots.txt`. Errors and administration send `X-Robots-Tag: noindex`.
+- Production uses only a permanent HTTPS `SITE_URL` (fixed at build time). Otherwise canonical, sharing, sitemap and structured-data addresses are omitted, the Share button is hidden and the problem is logged.
+- Fixtures load only in development and tests; shared types moved to `src/lib/public-content.ts`. Production without a database configuration answers 503.
+- Source metadata: author biography, original title, book description, cited editions, edition publisher and date and standalone source dates are now public; BCE and one-sided years display correctly. Admin forms already held every field.
+- Policy pages: footer Contact link when an address is configured; the suggestion notice no longer says "yet". Unused Phase 07 variables removed from `.env.example`.
+- Verification: type check and lint clean; 274 unit tests; 99 browser tests (includes the build); no fixture text in the production bundle; `git diff --check`.
+- Read-only HTTP check of a Node-adapter production build against the configured project (stand-in `SITE_URL`): status codes and tags as expected; all 7 sitemap addresses returned 200, indexable, canonical matching. Run before the browser test file and documents were added; no application code changed afterwards.
+- Not verified: author, book and topic detail pages on the configured project (none public; covered by a browser test with substitute data, so their new database reads have only been type-checked); the Playwright `e2e/` specs; the Cloudflare runtime; external structured-data or social-preview validators.
+- Two test passages are public on the configured project (`/excerpts/test`, `/excerpts/scheduling-test`) and appear in the sitemap. They were not changed.
+- Follow-up (approved): removed the "Suggest" menu item and the `/suggest` page, which now answers 404, and updated the instruction in `AGENTS.md`. The contact page and email are unchanged; no database record, table or migration changed.
+
+### Sitemap performance and large-archive limits
+- Hosted, 2 passages: median 276 ms (7 requests, from the device).
+- Building only (synthetic rows on the device, no database): 5,000 passages, 6,534 addresses, 38 ms, 0.7 MB; 20,000 passages, 26,108 addresses, 63 ms, 2.7 MB.
+- One file holds 50,000 addresses; 40,000 synthetic passages produced 52,208, and the sitemap then answers 503.
+- Each request reads every public excerpt, source and relationship, 1,000 rows per database request: at least 8 requests, more as tables grow (`excerpt_topics` fastest). Nothing is cached.
+- Database time at realistic and large sizes is unmeasured.
+
+### Deferred to Phase 09 from Phase 08 (mandatory before launch)
+- **Populated detail pages:** on the configured project, visit public author, book and topic pages with biographies, original titles, descriptions, editions, co-authors and several pages of passages. Their new database reads have only been type-checked. Check display, metadata, canonical URLs, JSON-LD and sitemap entries.
+- **Overrides and exclusion on real data:** confirm saved SEO title and description overrides, and that draft, future-scheduled, unpublished and recycled content, and sources used only by it, appear in no metadata, structured data or sitemap.
+- **Redirects:** change the slug of an isolated public test record and confirm the 301, the new canonical and sitemap address, and no redirect to non-public content.
+- **Production configuration:** confirm the build has the permanent `SITE_URL`; on a production build with a missing or temporary one, confirm omitted addresses, no Share button, sitemap 503 and the logged error; without database configuration, confirm 503 and no fixtures.
+- **Cloudflare runtime:** repeat status codes, headers, `robots.txt`, sitemap and JSON-LD under the Content Security Policy.
+- **Browser specs:** run the Playwright `e2e/` specs, including the development fixture path, and check the CI result.
+- **External validation:** validate structured data and social previews on the deployed site.
+- **Sitemap performance:** time `/sitemap.xml` on a populated hosted archive and count its database requests against the per-request subrequest limit of the chosen Cloudflare plan.
+- **Sitemap size:** add a sitemap index before the archive can reach 50,000 addresses (needs approval).
+- **Test content:** `/excerpts/test` and `/excerpts/scheduling-test` are public; remove or unpublish them with approval before launch.
+- Records for these checks must be isolated test data created with approval; existing content is never deleted.

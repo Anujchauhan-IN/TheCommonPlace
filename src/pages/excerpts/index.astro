@@ -1,6 +1,9 @@
 ---
 import ExcerptBrowser from '../../components/ExcerptBrowser.astro';
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import { searchRecord } from '../../lib/discovery';
+import { pagePath, pageTitle } from '../../lib/seo';
+import { loadSiteSettings } from '../../lib/site-settings';
 import { loadExcerptBrowser } from '../../server/excerpt-browser';
 
 const browser = await loadExcerptBrowser(Astro, true);
@@ -9,8 +12,12 @@ if (browser.failed) {
   Astro.response.status = 503;
   Astro.response.headers.set('Retry-After', '60');
 }
+const { brand } = await loadSiteSettings(Astro);
+const page = browser.results?.page ?? 1;
+// Filtered and re-sorted views repeat the listing; an empty archive has nothing to index.
+const noindex = Object.values(searchRecord(browser.query)).some(Boolean) || !browser.results?.total;
 ---
-<BaseLayout title="Excerpts — The Commonplace" description="Browse complete published passages in The Commonplace.">
+<BaseLayout title={pageTitle('Excerpts', 'The Commonplace', page)} description={`Browse complete published passages in ${brand}.`} path={pagePath('/excerpts', page)} noindex={noindex ? 'follow' : false}>
   <header class="page-intro"><p class="eyebrow">Archive</p><h1>Excerpts</h1><p>Browse complete passages from literature, philosophy, history, and political thought.</p></header>
   <ExcerptBrowser path="/excerpts" {...browser} />
 </BaseLayout>

@@ -1,15 +1,6 @@
 import type { APIContext } from 'astro';
 import type { Tables } from '../../database.types';
-import {
-  authors as fixtureAuthors,
-  books as fixtureBooks,
-  excerpts as fixtureExcerpts,
-  topics as fixtureTopics,
-  type AuthorFixture,
-  type BookFixture,
-  type ExcerptFixture,
-  type TopicFixture,
-} from './public-fixtures';
+import type { AuthorFixture, BookFixture, ExcerptFixture, TopicFixture } from './public-content';
 import { createPublicSupabaseClient } from '../server/supabase';
 
 export interface PublicArchive {
@@ -54,7 +45,20 @@ function archiveFrom(source: 'fixtures' | 'database', authors: AuthorFixture[], 
   };
 }
 
-export const fixtureArchive = archiveFrom('fixtures', fixtureAuthors, fixtureBooks, fixtureTopics, fixtureExcerpts);
+/** Content for development without a database. Production builds drop this, and the fixtures with it. */
+async function fixtureArchive(): Promise<PublicArchive> {
+  if (import.meta.env.DEV) {
+    const { authors, books, topics, excerpts } = await import('./public-fixtures');
+    // Cards read names from the passage itself, as they do for database content.
+    const named = excerpts.map((excerpt) => ({
+      ...excerpt,
+      authorName: authors.find((item) => item.slug === excerpt.authorSlug)?.name ?? 'Unknown author',
+      bookTitle: books.find((item) => item.slug === excerpt.bookSlug)?.title ?? 'Unknown source',
+    }));
+    return archiveFrom('fixtures', authors, books, topics, named);
+  }
+  throw new Error('Public content query failed: not configured');
+}
 
 // The Data API returns at most this many rows per request; the server may be configured lower.
 const READ_SIZE = 1000;
@@ -86,6 +90,16 @@ export interface Rows {
   editions: Pick<Tables<'editions'>, 'id' | 'title' | 'translator' | 'source_url'>[];
 }
 
+/** Negative stored years are BCE. */
+export const yearLabel = (year: number): string => year < 0 ? `${-year} BCE` : String(year);
+
+/** Only what is recorded: a missing year is never guessed or filled in. */
+function lifespanFromYears(birth: number | null, death: number | null): string | undefined {
+  if (birth !== null && death !== null) return birth < 0 && death < 0 ? `${-birth}–${yearLabel(death)}` : `${yearLabel(birth)}–${yearLabel(death)}`;
+  if (birth !== null) return `born ${yearLabel(birth)}`;
+  return death !== null ? `died ${yearLabel(death)}` : undefined;
+}
+
 /** Keeps the order of the rows it is given. */
 export function archiveFromRows(rows: Rows): PublicArchive {
   const authorById = new Map(rows.authors.map((row) => [row.id, row]));
@@ -97,11 +111,7 @@ export function archiveFromRows(rows: Rows): PublicArchive {
   const topicIds = new Map<string, string[]>();
   for (const row of rows.excerptTopics) topicIds.set(row.excerpt_id, [...(topicIds.get(row.excerpt_id) ?? []), row.topic_id]);
   const authors: AuthorFixture[] = rows.authors.map((row) => {
-    const lifespan = row.lifespan_label ?? (
-      row.birth_year !== null && row.death_year !== null
-        ? `${row.birth_year}–${row.death_year}`
-        : undefined
-    );
+    const lifespan = row.lifespan_label ?? lifespanFromYears(row.birth_year, row.death_year);
     return lifespan
       ? { id: row.id, slug: String(row.slug), name: row.name, lifespan }
       : { id: row.id, slug: String(row.slug), name: row.name };
@@ -111,7 +121,7 @@ export function archiveFromRows(rows: Rows): PublicArchive {
       .map((id) => String(authorById.get(id)?.slug ?? ''))
       .filter(Boolean);
     const publicationLabel = row.date_label ?? (
-      row.publication_year !== null ? String(row.publication_year) : undefined
+      row.publication_year !== null ? yearLabel(row.publication_year) : undefined
     );
     return publicationLabel
       ? { id: row.id, slug: String(row.slug), title: row.title, authorSlugs, workType: row.work_type, publicationLabel }
@@ -138,7 +148,7 @@ export function archiveFromRows(rows: Rows): PublicArchive {
 /** The whole public archive, newest passages first and sources by name. */
 export async function loadPublicArchive(context: APIContext): Promise<PublicArchive> {
   const supabase = createPublicSupabaseClient(context);
-  if (!supabase) return fixtureArchive;
+  if (!supabase) return fixtureArchive();
   const [authors, books, topics, excerpts, bookAuthors, excerptTopics, editions] = await Promise.all([
     readAll((from, to) => supabase.from('authors').select(AUTHOR_COLUMNS, exact).order('name').order('id').range(from, to)),
     readAll((from, to) => supabase.from('books').select(BOOK_COLUMNS, exact).order('title').order('id').range(from, to)),

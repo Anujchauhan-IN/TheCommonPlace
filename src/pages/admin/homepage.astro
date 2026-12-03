@@ -4,7 +4,7 @@ import HomepageSections from '../../components/HomepageSections.astro';
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import { loadPublicArchive, type PublicArchive } from '../../lib/content-repository';
 import { buildDatabaseHomepage } from '../../lib/homepage-repository';
-import { isAttributedTo } from '../../lib/public-fixtures';
+import { isAttributedTo } from '../../lib/public-content';
 import { applyEdit, draftFromForm, excerptLabel, holdsExcerpts, isSpotlight, loadHiddenLabels, loadSavedHomepage, passageWarning, placementOf, PLACEMENT_LIMIT, previewInput, saveHomepage, type DraftSection, type SavedHomepage } from '../../server/homepage-editor';
 import { issueCsrfToken, readFormDataWithinLimit, verifyCsrfToken, verifySameOrigin } from '../../server/security';
 import { createRequestSupabaseClient } from '../../server/supabase';

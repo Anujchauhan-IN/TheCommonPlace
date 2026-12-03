@@ -1,5 +1,6 @@
 import type { MiddlewareHandler } from 'astro';
 import { authorizeAdministrator, requestHasSupabaseAuthCookie, type AdminAuthorization } from './admin-auth';
+import { getSupabaseConfiguration } from './supabase';
 
 const publicAdminPaths = new Set([
   '/admin/login',
@@ -26,11 +27,23 @@ function unavailableResponse(api: boolean): Response {
   return new Response(api ? JSON.stringify({ error: 'upstream', message: 'The server cannot reach the sign-in service. Saving will resume automatically.' }) : UNAVAILABLE_PAGE, { status: 503, headers });
 }
 
+type ContentAvailability = (context: Parameters<MiddlewareHandler>[0]) => boolean;
+
+/** Development may run on fixtures; production has no content other than the database. */
+const publicContentAvailable: ContentAvailability = (context) => import.meta.env.DEV || getSupabaseConfiguration(context) !== null;
+
+function notConfiguredResponse(): Response {
+  const body = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Temporarily unavailable</title></head><body><main><h1>Temporarily unavailable</h1><p>The website cannot reach its content. Try again shortly.</p></main></body></html>';
+  return new Response(body, { status: 503, headers: { 'cache-control': 'no-store', 'retry-after': '60', 'content-type': 'text/html; charset=utf-8' } });
+}
+
 function harden(response: Response, url: URL, isAdmin: boolean): Response {
   response.headers.set('X-Content-Type-Options', 'nosniff');
   response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
   response.headers.set('X-Frame-Options', 'DENY');
   response.headers.set('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.supabase.co; frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
+  // Error responses, and everything administrative, stay out of search results.
+  if (isAdmin || response.status >= 400) response.headers.set('X-Robots-Tag', 'noindex');
   if (url.protocol === 'https:') response.headers.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   if (isAdmin) response.headers.set('Cache-Control', 'private, no-store');
   return response;
@@ -38,6 +51,7 @@ function harden(response: Response, url: URL, isAdmin: boolean): Response {
 
 export function createRequestMiddleware(
   authorize: AdministratorAuthorizer = authorizeAdministrator,
+  contentAvailable: ContentAvailability = publicContentAvailable,
 ): MiddlewareHandler {
   return async (context, next) => {
     const path = context.url.pathname;
@@ -62,6 +76,11 @@ export function createRequestMiddleware(
     } else if (requestNeedsAdministratorNavigation(context.request, path)) {
       const authorization = await authorize(context);
       context.locals.showAdministration = authorization.authorized;
+    }
+
+    if (!isAdmin && !contentAvailable(context)) {
+      console.error('[configuration] PUBLIC_SUPABASE_URL and PUBLIC_SUPABASE_PUBLISHABLE_KEY are required in production.');
+      return harden(notConfiguredResponse(), context.url, false);
     }
 
     return harden(await next(), context.url, isAdmin);

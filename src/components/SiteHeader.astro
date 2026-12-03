@@ -9,7 +9,7 @@ interface Props {
   showAdministration?: boolean;
 }
 
-type IconName = 'search' | 'bookmark' | 'plus' | 'info' | 'arrow';
+type IconName = 'search' | 'bookmark' | 'info' | 'arrow';
 
 const { showAdministration = false } = Astro.props;
 // On a passage, the random link asks for a different one.
@@ -19,7 +19,6 @@ const secondary: { label: string; href: string; icon?: IconName }[] = [
   { label: 'Search', href: '/search', icon: 'search' },
   { label: 'My Commonplace', href: '/saved', icon: 'bookmark' },
   { label: 'Random passage', href: reading ? `/random?not=${reading}` : '/random', icon: 'arrow' },
-  { label: 'Suggest', href: '/suggest', icon: 'plus' },
   { label: 'About', href: '/about', icon: 'info' },
   { label: 'Editorial policy', href: '/editorial-policy', icon: 'info' },
   { label: 'Privacy', href: '/privacy', icon: 'info' },

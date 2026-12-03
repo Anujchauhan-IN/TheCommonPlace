@@ -1,8 +1,8 @@
 ---
 import InfoPage from '../components/InfoPage.astro';
 import BaseLayout from '../layouts/BaseLayout.astro';
-import { loadInfoBody, loadSiteSettings } from '../lib/site-settings';
+import { infoDescription, loadInfoBody, loadSiteSettings } from '../lib/site-settings';
 
 const [settings, body] = await Promise.all([loadSiteSettings(Astro), loadInfoBody(Astro, 'privacy')]);
 ---
-<BaseLayout title="Privacy — The Commonplace"><InfoPage slug="privacy" body={body} settings={settings} /></BaseLayout>
+<BaseLayout title="Privacy — The Commonplace" description={infoDescription('privacy', body, settings.brand)}><InfoPage slug="privacy" body={body} settings={settings} /></BaseLayout>

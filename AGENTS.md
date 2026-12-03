@@ -27,7 +27,7 @@
 ## Product constraints
 - The homepage is a reading destination. Show complete passages; never truncate homepage excerpts or fabricate biographies, dates, sources, or text.
 - No public accounts, comments, likes, follows, rankings, messaging, analytics, ads, service worker or offline editorial workspace, public submission or reporting forms, bulk import, bulk publication or metadata editing, custom navigation, redirect management, maintenance mode, administrator theme, font or width customization, separate search service, Express server, VPS, image storage, external AI API, raw HTML/CSS editing, or general page builder.
-- Reader bookmarks and preferences (light/dark, font size) remain device-local, without import/export. Suggestions and corrections arrive by contact email only.
+- Reader bookmarks and preferences (light/dark, font size) remain device-local, without import/export. There is no reader suggestion or correction workflow; the contact page shows the configured contact email.
 - Preserve autosave, IndexedDB draft recovery and the temporary network-interruption safeguards.
 - Publishing never assigns featured or longer-reading content; homepage placement is explicit.
 - Items in section 16 of `project-plan.md` are optional future enhancements: do not build them without approval; do not remove existing functionality, tables or migrations for them.

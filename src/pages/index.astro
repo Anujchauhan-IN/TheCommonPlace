@@ -16,7 +16,7 @@ if (homepage.status === 'error') {
 const content = homepage.status === 'ready' ? homepage.content : undefined;
 ---
 
-<BaseLayout>
+<BaseLayout path="/" noindex={cursor || homepage.status === 'empty' ? 'follow' : false}>
   {homepage.status === 'empty' && (
     <section class="home-empty" aria-labelledby="home-empty-heading">
       <p class="eyebrow">{brand}</p>

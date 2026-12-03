@@ -6,6 +6,8 @@ import PublicPassage from '../../components/PublicPassage.astro';
 import TopicIcon from '../../components/TopicIcon.astro';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { isPublicAddress, loadTopicPage } from '../../lib/public-pages';
+import { breadcrumbData, configuredOrigin, pageTitle, recordPath, summary } from '../../lib/seo';
+import { loadSiteSettings } from '../../lib/site-settings';
 import { resolvePublicRedirect } from '../../server/public-redirects';
 
 const found = await loadTopicPage(Astro, Astro.params.slug ?? '');
@@ -14,11 +16,17 @@ if (!found) {
   if (target) return Astro.redirect(target, 301);
   Astro.response.status = 404;
 }
+const { brand } = await loadSiteSettings(Astro);
+const origin = configuredOrigin(Astro.url);
+const path = found ? recordPath('topics', found.topic.slug, found.passages.page) : undefined;
+const crumbs = found ? [{ label: 'Topics', href: '/topics' }, { label: found.topic.name }] : [];
+const description = found && summary(found.topic.description || `Passages on ${found.topic.name} in ${brand}.`);
+const structuredData = found && path && origin ? [breadcrumbData(origin, path, crumbs)] : [];
 ---
-<BaseLayout title={found ? found.topic.name + ' — The Commonplace' : 'Topic not found — The Commonplace'}>
+<BaseLayout title={found ? pageTitle(found.topic.name, 'The Commonplace', found.passages.page) : 'Topic not found — The Commonplace'} description={description || undefined} path={path} noindex={found && !found.passages.total ? 'follow' : false} structuredData={structuredData}>
   {found ? (
     <>
-      <Breadcrumbs items={[{ label: 'Topics', href: '/topics' }, { label: found.topic.name }]} />
+      <Breadcrumbs items={crumbs} />
       <header class="topic-profile"><TopicIcon name={found.topic.icon} /><div><p class="eyebrow">Topic</p><h1>{found.topic.name}</h1><p>{found.topic.description}</p></div></header>
       <section class="detail-passages"><h2>Passages on {found.topic.name}</h2>{found.passages.items.length ? <div class="passage-list">{found.passages.items.map((item) => <PublicPassage excerpt={item} />)}</div> : <div class="inline-empty"><h3>No passages yet</h3><p>This topic has no published passages.</p></div>}</section>
       <Pagination current={found.passages.page} total={found.passages.pages} path={Astro.url.pathname} />

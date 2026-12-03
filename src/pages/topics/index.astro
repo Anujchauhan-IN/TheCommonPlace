@@ -3,13 +3,15 @@ import DirectorySearch from '../../components/DirectorySearch.astro';
 import Pagination from '../../components/Pagination.astro';
 import TopicIcon from '../../components/TopicIcon.astro';
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import { pagePath, pageTitle } from '../../lib/seo';
 import { listTopics, parseSearchQuery } from '../../lib/discovery';
 
 const { q, page } = parseSearchQuery(Astro.url.searchParams);
 const results = await listTopics(Astro, q, page).catch(() => null);
 if (!results) Astro.response.status = 503;
+const current = results?.page ?? 1;
 ---
-<BaseLayout title="Topics — The Commonplace">
+<BaseLayout title={pageTitle('Topics', 'The Commonplace', current)} description="Explore passages and writings by subject." path={pagePath('/topics', current)} noindex={q || !results?.total ? 'follow' : false}>
   <header class="page-intro topics-intro"><p class="eyebrow">Topics</p><h1>Browse by Topic</h1><p>Explore passages and writings by subject. Find ideas, arguments, and reflections across enduring themes.</p></header>
   <DirectorySearch label="Filter topics" value={q} placeholder="Topic name" />
   <div data-directory-results>

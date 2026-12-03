@@ -1,6 +1,7 @@
 import type { APIContext } from 'astro';
 import { z } from 'zod';
 import { createPublicSupabaseClient } from '../server/supabase';
+import { summary } from './seo';
 
 export interface SiteSettings {
   brand: string;
@@ -34,6 +35,10 @@ export const infoPage = (slug: InfoSlug, brand: string): { heading: string; buil
   ] },
   contact: { heading: 'Contact', builtIn: [] },
 })[slug];
+
+/** Taken from the text the page shows. */
+export const infoDescription = (slug: InfoSlug, body: string, brand: string): string =>
+  summary(body || infoPage(slug, brand).builtIn[0] || `Contact details for ${brand}.`);
 
 /** Only a well-formed address is ever shown or linked. */
 export const publicEmail = (value: string | null | undefined): string | null => z.email().safeParse(value).data ?? null;

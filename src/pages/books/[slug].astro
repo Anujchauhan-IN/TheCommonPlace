@@ -2,9 +2,12 @@
 import Breadcrumbs from '../../components/Breadcrumbs.astro';
 import EmptyState from '../../components/EmptyState.astro';
 import Pagination from '../../components/Pagination.astro';
+import PassageText from '../../components/PassageText.astro';
 import PublicPassage from '../../components/PublicPassage.astro';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { isPublicAddress, loadBookPage } from '../../lib/public-pages';
+import { bookData, breadcrumbData, configuredOrigin, pageTitle, recordPath, summary } from '../../lib/seo';
+import { loadSiteSettings } from '../../lib/site-settings';
 import { resolvePublicRedirect } from '../../server/public-redirects';
 
 const found = await loadBookPage(Astro, Astro.params.slug ?? '');
@@ -13,12 +16,40 @@ if (!found) {
   if (target) return Astro.redirect(target, 301);
   Astro.response.status = 404;
 }
+const { brand } = await loadSiteSettings(Astro);
+const origin = configuredOrigin(Astro.url);
+const path = found ? recordPath('books', found.book.slug, found.passages.page) : undefined;
+const crumbs = found ? [{ label: 'Books', href: '/books' }, { label: found.book.title }] : [];
+const names = found?.authors.map((author) => author.name).join(', ');
+const description = found && (found.description ? summary(found.description) : summary(`Passages from ${found.book.title}${names ? ` by ${names}` : ''} in ${brand}.`));
+const structuredData = found && path && origin ? [
+  bookData(origin, { slug: found.book.slug, title: found.book.title, type: found.book.workType, authors: found.authors, originalTitle: found.originalTitle, description: found.description, year: found.year }),
+  breadcrumbData(origin, path, crumbs),
+] : [];
 ---
-<BaseLayout title={found ? found.book.title + ' — The Commonplace' : 'Book not found — The Commonplace'}>
+<BaseLayout title={found ? pageTitle(found.book.title, 'The Commonplace', found.passages.page) : 'Book not found — The Commonplace'} description={description || undefined} path={path} noindex={found && !found.passages.total ? 'follow' : false} structuredData={structuredData}>
   {found ? (
     <>
-      <Breadcrumbs items={[{ label: 'Books', href: '/books' }, { label: found.book.title }]} />
+      <Breadcrumbs items={crumbs} />
       <header class="identity-profile book-profile"><p class="eyebrow">Source work</p><div><span><h1>{found.book.title}</h1><p>{found.authors.map((author, index) => <>{index > 0 && ', '}<a href={'/authors/' + author.slug}>{author.name}</a></>)}</p></span>{found.book.publicationLabel && <dl><dt>First published</dt><dd>{found.book.publicationLabel}</dd></dl>}</div></header>
+      {(found.originalTitle || found.description) && (
+        <section class="editorial-context">
+          <h2>About this work</h2>
+          {found.originalTitle && <p>Original title: <cite>{found.originalTitle}</cite></p>}
+          {found.description && <PassageText body={found.description} />}
+        </section>
+      )}
+      {found.editions.length > 0 && (
+        <section class="source-details">
+          <h2>Editions cited</h2>
+          <ul>{found.editions.map((edition) => (
+            <li class="source-details__url">
+              {[edition.title ?? 'Untitled edition', edition.translator && `translated by ${edition.translator}`, edition.publisher, edition.date].filter(Boolean).join(', ')}
+              {edition.sourceUrl && <> · <a href={edition.sourceUrl} rel="noopener noreferrer">Source</a></>}
+            </li>
+          ))}</ul>
+        </section>
+      )}
       <section class="detail-passages"><h2>Passages from this work</h2><div class="passage-list">{found.passages.items.map((item) => <PublicPassage excerpt={item} showWork={false} />)}</div></section>
       <Pagination current={found.passages.page} total={found.passages.pages} path={Astro.url.pathname} />
     </>
