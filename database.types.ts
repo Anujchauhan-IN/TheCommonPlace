@@ -920,6 +920,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      admin_bulk_purge: {
+        Args: { p_confirmation: string; p_items: Json; p_operation_id: string }
+        Returns: number
+      }
       admin_bulk_recycle: {
         Args: { p_items: Json; p_operation_id: string }
         Returns: number
@@ -1390,6 +1394,7 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      admin_save_homepage: { Args: { p_sections: Json }; Returns: undefined }
       admin_save_topic: {
         Args: {
           p_description: string

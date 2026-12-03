@@ -1,4 +1,6 @@
 ---
+import { isCurrentSection, PRIMARY_NAVIGATION } from '../lib/navigation';
+import { loadSiteSettings } from '../lib/site-settings';
 import FloatingComposeAction from './admin/FloatingComposeAction.astro';
 import Icon from './Icon.astro';
 import ThemeToggle from './ThemeToggle.astro';
@@ -11,29 +13,25 @@ type IconName = 'search' | 'bookmark' | 'plus' | 'info';
 
 const { showAdministration = false } = Astro.props;
 
-const primary = [
-  { label: 'Home', href: '/' },
-  { label: 'Excerpts', href: '/excerpts' },
-  { label: 'Authors', href: '/authors' },
-  { label: 'Books', href: '/books' },
-  { label: 'Topics', href: '/topics' },
-];
-
 const secondary: { label: string; href: string; icon?: IconName }[] = [
   { label: 'Search', href: '/search', icon: 'search' },
   { label: 'My Commonplace', href: '/saved', icon: 'bookmark' },
   { label: 'Suggest', href: '/suggest', icon: 'plus' },
   { label: 'About', href: '/about', icon: 'info' },
+  { label: 'Editorial policy', href: '/editorial-policy', icon: 'info' },
+  { label: 'Privacy', href: '/privacy', icon: 'info' },
 ];
+const { brand, contactEmail } = await loadSiteSettings(Astro);
+if (contactEmail) secondary.push({ label: 'Contact', href: '/contact', icon: 'info' });
 
 const path = Astro.url.pathname;
 const showCompose = showAdministration && !path.startsWith('/admin/');
-const isCurrent = (href: string) => href === '/' ? path === '/' : path === href || path.startsWith(href + '/');
+const isCurrent = (href: string) => isCurrentSection(href, path);
 ---
 
 <header class="site-header">
   <div class="masthead-row">
-    <a class="wordmark" href="/" aria-label="The Commonplace home">The Commonplace</a>
+    <a class="wordmark" href="/" aria-label={`${brand} home`}>{brand}</a>
     <div class="header-actions">
       {showCompose && <a class="header-compose" href="/admin/excerpts/new" aria-label="Compose excerpt"><Icon name="pen" size={19}/><span>Compose</span></a>}
       <a class="icon-button" href="/search" aria-label="Search"><Icon name="search" /></a>
@@ -44,10 +42,6 @@ const isCurrent = (href: string) => href === '/' ? path === '/' : path === href 
         </summary>
         <div class="site-menu__panel" id="site-menu-panel" data-menu-panel>
           <nav aria-label="Menu navigation">
-            <p class="menu-group-label menu-primary">Browse</p>
-            <ul class="menu-group menu-primary">
-              {primary.map((item) => <li><a href={item.href} aria-current={isCurrent(item.href) ? 'page' : undefined}>{item.label}</a></li>)}
-            </ul>
             <p class="menu-group-label">Utilities</p>
             <ul class="menu-group menu-secondary">
               {secondary.map((item) => <li><a href={item.href} aria-current={isCurrent(item.href) ? 'page' : undefined}>{item.icon && <Icon name={item.icon} size={20} />}<span>{item.label}</span></a></li>)}
@@ -68,7 +62,7 @@ const isCurrent = (href: string) => href === '/' ? path === '/' : path === href 
     </div>
   </div>
   <nav class="primary-nav" aria-label="Primary navigation">
-    <ul>{primary.map((item) => <li><a href={item.href} aria-current={isCurrent(item.href) ? 'page' : undefined}>{item.label}</a></li>)}</ul>
+    <ul>{PRIMARY_NAVIGATION.map((item) => <li><a href={item.href} aria-current={isCurrent(item.href) ? 'page' : undefined}>{item.label}</a></li>)}</ul>
   </nav>
 </header>
 {showCompose && <FloatingComposeAction />}

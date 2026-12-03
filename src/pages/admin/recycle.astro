@@ -23,8 +23,9 @@ if(Astro.request.method==='POST'){
   const form=await readFormDataWithinLimit(Astro);
   if(!form||!supabase||!verifySameOrigin(Astro)||!verifyCsrfToken(Astro,form.get('csrf'))){Astro.response.status=403;message='The form expired or came from another origin. Reload and try again.';failed=true;}
   else if(form.has('bulk')){
-    const result=await applyBulkAction(supabase,form,adminId,'restore');
-    if(result.ok)return Astro.redirect(`/admin/recycle?${new URLSearchParams({done:`${result.count} ${result.count===1?'record':'records'} restored. Nothing was published.`})}`,303);
+    const action=form.get('bulk')==='purge'?'purge':'restore';
+    const result=await applyBulkAction(supabase,form,adminId,action);
+    if(result.ok)return Astro.redirect(`/admin/recycle?${new URLSearchParams({done:`${result.count} ${result.count===1?'record':'records'} ${action==='purge'?'deleted permanently.':'restored. Nothing was published.'}`})}`,303);
     Astro.response.status=409;message=result.message;failedId=result.recordId;failed=true;
     refusedIds=form.getAll('item').map((value)=>typeof value==='string'?value.split(':')[1]??'':'');
   }

@@ -1,0 +1,23 @@
+---
+import { placementsOf } from '../../server/homepage-placement';
+import type { SavedHomepage } from '../../server/homepage-editor';
+
+interface Props {
+  excerptId: string;
+  /** Null when the placements could not be read. */
+  saved: SavedHomepage | null;
+  published: boolean;
+}
+
+const { excerptId, saved, published } = Astro.props;
+const placements = saved ? placementsOf(saved, excerptId) : [];
+---
+<aside class="homepage-placement" aria-label="Homepage placement">
+  <p>
+    <strong>Homepage:</strong>
+    {!saved ? 'placements could not be loaded.'
+      : placements.length ? placements.map((placement) => `${placement.heading}${placement.hidden ? ' (hidden section)' : ''}${published ? '' : ' (not shown while unpublished)'}`).join(', ')
+      : published ? 'not placed.' : 'not placed. It can be placed once published.'}
+  </p>
+  {saved && (published || placements.length > 0) && <a href={`/admin/excerpts/${excerptId}/placement`}>Change homepage placement</a>}
+</aside>

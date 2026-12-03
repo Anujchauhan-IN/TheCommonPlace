@@ -56,39 +56,45 @@ const visibleExcerpt: ExcerptFixture = {
   publishedOrder: 20,
 };
 
-const sections: HomepageSectionConfiguration[] = [
-  { id: 'featured', section_key: 'featured', heading: 'Featured passage', position: 0, mode: 'manual', rotation: 'daily', item_count: 1, layout_variant: 'standard' },
-  { id: 'subject', section_key: 'subject', heading: 'On a subject', position: 1, mode: 'manual', rotation: 'daily', item_count: 2, layout_variant: 'standard' },
-  { id: 'recent', section_key: 'recent', heading: 'Recently added', position: 2, mode: 'latest', rotation: 'daily', item_count: 10, layout_variant: 'standard' },
-];
+const section = (key: string, position: number, item_count = 1): HomepageSectionConfiguration => ({ id: key, section_key: key, heading: key, position, item_count });
+const sections = [section('recent', 0, 10), section('featured', 1), section('long-reading', 2), section('author', 3), section('bookshelf', 4), section('subject', 5)];
+const row = (section_id: string, position: number, values: Partial<HomepageSelection>): HomepageSelection => ({ section_id, position, excerpt_id: null, author_id: null, book_id: null, topic_id: null, ...values });
+const excerpt = (id: string, publishedOrder: number): ExcerptFixture => ({ ...visibleExcerpt, id, slug: id, publishedOrder });
+const full = () => archiveFrom([author], [book], [topic], [excerpt('one', 1), excerpt('two', 2), excerpt('three', 3), excerpt('four', 4)]);
 
 describe('database-backed homepage repository', () => {
-  it('distinguishes a successful empty database from a query failure state', () => {
-    const emptyArchive = archiveFrom([], [], [], []);
-    expect(databaseHomepageResult(emptyArchive, sections, [])).toEqual({ status: 'empty', source: 'database' });
+  it('distinguishes an empty archive from a page with nothing arranged', () => {
+    expect(databaseHomepageResult(archiveFrom([], [], [], []), sections, [])).toEqual({ status: 'empty', source: 'database' });
+    expect(databaseHomepageResult(full(), [section('featured', 0)], [])).toEqual({ status: 'ready', source: 'database', content: [] });
   });
 
-  it('uses only eligible archive records and falls back safely from an ineligible selection', () => {
-    const archive = archiveFrom([author], [book], [topic], [visibleExcerpt]);
-    const selections: HomepageSelection[] = [
-      { section_id: 'featured', position: 0, excerpt_id: 'unpublished-or-recycled-id', author_id: null, book_id: null, topic_id: null },
-      { section_id: 'subject', position: 0, excerpt_id: null, author_id: null, book_id: null, topic_id: topic.id ?? null },
-    ];
-    const result = databaseHomepageResult(archive, sections, selections, new Date('2026-11-30T00:00:00.000Z'));
-
-    expect(result.status).toBe('ready');
-    if (result.status !== 'ready') return;
-    expect(result.content.featured?.passage.slug).toBe(visibleExcerpt.slug);
-    expect(result.content.subject?.topic.slug).toBe(topic.slug);
-    expect(result.content.subject?.passages.map((passage) => passage.slug)).toEqual([visibleExcerpt.slug]);
-    expect(result.content.recent?.passages.map((passage) => passage.slug)).toEqual([visibleExcerpt.slug]);
+  it('never fills curated sections by itself and has no topic section', () => {
+    expect(buildDatabaseHomepage(full(), sections, [row('subject', 0, { topic_id: 'topic-1' })]).map((item) => item.key)).toEqual(['recent']);
   });
 
-  it('hides configured sections that have no eligible content', () => {
-    const archive = archiveFrom([author], [book], [], [visibleExcerpt]);
-    const content = buildDatabaseHomepage(archive, sections, [], new Date('2026-11-30T00:00:00.000Z'));
-    expect(content.featured).toBeDefined();
-    expect(content.subject).toBeUndefined();
+  it('follows the saved section and passage order, and leaves only shown placements out of recent', () => {
+    const content = buildDatabaseHomepage(full(), sections, [
+      row('featured', 1, { excerpt_id: 'two' }), row('featured', 0, { excerpt_id: 'one' }),
+      row('long-reading', 0, { excerpt_id: 'withdrawn' }),
+      // No author is chosen, so this passage is not shown and stays available to recent.
+      row('author', 1, { excerpt_id: 'three' }),
+    ]);
+    expect(content.map((item) => [item.key, item.passages.map((passage) => passage.slug)])).toEqual([['recent', ['four', 'three']], ['featured', ['one', 'two']]]);
+  });
+
+  it('shows spotlights only with their chosen entity and its own passages', () => {
+    const other = { ...excerpt('other', 9), authorSlug: 'someone-else', bookSlug: 'another-book' };
+    const content = buildDatabaseHomepage(archiveFrom([author], [book], [], [excerpt('one', 1), excerpt('two', 2), other]), sections, [
+      row('author', 0, { author_id: 'author-1' }), row('author', 1, { excerpt_id: 'one' }), row('author', 2, { excerpt_id: 'other' }),
+      row('bookshelf', 0, { book_id: 'book-1' }), row('bookshelf', 1, { excerpt_id: 'two' }),
+    ]);
+    expect(content.map((item) => [item.key, item.passages.map((passage) => passage.slug)])).toEqual([['recent', ['other']], ['author', ['one']], ['bookshelf', ['two']]]);
+    expect(Object.keys(content[1]?.passages[0] ?? {}).sort()).toEqual(['author', 'body', 'slug', 'work']);
+  });
+
+  it('keeps homepage cards to the excerpt and its author', async () => {
+    const component = await readFile('src/components/HomepageSections.astro', 'utf8');
+    expect(component).not.toMatch(/passage\.(title|work|context)|TopicLabel/);
   });
 
   it('keeps literary fixtures out of the configured homepage page path', async () => {

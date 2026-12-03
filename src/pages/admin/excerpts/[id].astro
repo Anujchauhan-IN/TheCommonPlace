@@ -2,6 +2,8 @@
 import VersionHistoryLink from '../../../components/admin/VersionHistoryLink.astro';
 import AdminRecordDetails from '../../../components/admin/AdminRecordDetails.astro';
 import DraftRowActions from '../../../components/admin/DraftRowActions.astro';
+import HomepagePlacementStatus from '../../../components/admin/HomepagePlacementStatus.astro';
+import { loadSavedHomepage } from '../../../server/homepage-editor';
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import { effectiveState, formatIst, publicPath, STATE_LABELS } from '../../../lib/publication/state';
 import { recycleExcerptFromForm, recycleOffer } from '../../../server/recycle-bin';
@@ -42,6 +44,7 @@ const book=find(options.books,shown?.book_id);
 const edition=find(options.editions,shown?.edition_id);
 const topics=(shown?.topic_ids??[]).map((topicId)=>find(options.topics,topicId)).filter((label):label is string=>Boolean(label));
 const state=record?effectiveState(record):'draft';
+const homepage=record&&!record.deleted_at&&supabase?await loadSavedHomepage(supabase).catch(()=>null):null;
 const effectiveStatus=STATE_LABELS[state];
 const visibility=state==='recycled'?'Recycled excerpts are excluded from public content.':state==='published'&&record?.publish_at?`Live on the public site since ${formatIst(record.publish_at)}.`:state==='scheduled'&&record?.publish_at?`Scheduled for ${formatIst(record.publish_at)}. It stays private until then.`:'This excerpt is private and excluded from public pages, search and source directories.';
 const fields=shown?[
@@ -76,4 +79,5 @@ const heading=shown?.title||'Untitled excerpt';
         <button type="submit">Move to recycle bin</button></form></details>}
     {record.status==='draft'&&!record.deleted_at&&<DraftRowActions id={id} title={heading} csrf={csrf} revision={record.revision} draftRevision={loaded.working?.draft??null} summary={String(shown?.body??'').replace(/\s+/g,' ').trim().slice(0,200)} edit={false}/>}
   </AdminRecordDetails>}
+  {record&&!record.deleted_at&&<HomepagePlacementStatus excerptId={id} saved={homepage} published={state==='published'} />}
 </AdminLayout>

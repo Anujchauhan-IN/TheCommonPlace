@@ -1,4 +1,8 @@
 ---
+import InfoPage from '../components/InfoPage.astro';
 import BaseLayout from '../layouts/BaseLayout.astro';
+import { loadInfoBody, loadSiteSettings } from '../lib/site-settings';
+
+const [settings, body] = await Promise.all([loadSiteSettings(Astro), loadInfoBody(Astro, 'privacy')]);
 ---
-<BaseLayout title="Privacy — The Commonplace"><article class="prose-page"><p class="eyebrow">Information</p><h1>Privacy</h1><p>This fixture-backed phase does not collect reader accounts, analytics, advertising identifiers, suggestions, or reports.</p><p>Theme preference is stored on this device. Later bookmark and participation features will document their storage and retention before they are enabled.</p></article></BaseLayout>
+<BaseLayout title="Privacy — The Commonplace"><InfoPage slug="privacy" body={body} settings={settings} /></BaseLayout>

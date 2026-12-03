@@ -1,0 +1,188 @@
+---
+import SearchableSourceSelector from '../../components/admin/SearchableSourceSelector.astro';
+import HomepageSections from '../../components/HomepageSections.astro';
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import { loadPublicArchive, type PublicArchive } from '../../lib/content-repository';
+import { buildDatabaseHomepage } from '../../lib/homepage-repository';
+import { applyEdit, draftFromForm, excerptLabel, holdsExcerpts, isSpotlight, loadHiddenLabels, loadSavedHomepage, passageWarning, placementOf, PLACEMENT_LIMIT, previewInput, saveHomepage, type DraftSection, type SavedHomepage } from '../../server/homepage-editor';
+import { issueCsrfToken, readFormDataWithinLimit, verifyCsrfToken, verifySameOrigin } from '../../server/security';
+import { createRequestSupabaseClient } from '../../server/supabase';
+
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+const csrf = issueCsrfToken(Astro);
+const supabase = createRequestSupabaseClient(Astro);
+const adminId = Astro.locals.administratorId ?? '';
+let message: string | null = Astro.url.searchParams.has('saved') ? 'Homepage published.' : null;
+let failed = false;
+let preview = false;
+let saved: SavedHomepage | null = null;
+let draft: DraftSection[] = [];
+let archive: PublicArchive | null = null;
+let hidden = new Map<string, string>();
+try {
+  if (supabase) {
+    [saved, archive] = await Promise.all([loadSavedHomepage(supabase), loadPublicArchive(Astro)]);
+    draft = saved.sections;
+  }
+} catch {
+  message = 'The homepage settings could not be loaded. Nothing was changed.';
+  failed = true;
+  Astro.response.status = 503;
+}
+
+if (Astro.request.method === 'POST' && supabase && saved) {
+  const form = await readFormDataWithinLimit(Astro);
+  const submitted = form && verifySameOrigin(Astro) && verifyCsrfToken(Astro, form.get('csrf')) && form.get('admin_id') === adminId ? draftFromForm(form, saved) : null;
+  if (!form || !submitted) {
+    Astro.response.status = 403;
+    message = 'The form expired or could not be verified. The saved homepage is shown; nothing was changed.';
+    failed = true;
+  } else {
+    const op = String(form.get('op') ?? 'refresh');
+    draft = submitted;
+    if (op === 'publish' && form.get('confirmed') !== 'yes') {
+      Astro.response.status = 409;
+      message = 'Publishing needs confirmation. Enable JavaScript and try again. Nothing was changed.';
+      failed = true;
+    } else if (op === 'publish') {
+      const result = await saveHomepage(supabase, draft);
+      if (result.ok) return Astro.redirect('/admin/homepage?saved=1', 303);
+      Astro.response.status = 409;
+      message = result.message;
+      failed = true;
+    } else if (op === 'preview') preview = true;
+    else {
+      const edit = applyEdit(draft, saved.retiredIds, op, form);
+      draft = edit.draft;
+      if (edit.refusal) { message = edit.refusal; failed = true; }
+    }
+  }
+}
+if (supabase && archive) hidden = await loadHiddenLabels(supabase, archive, draft);
+
+const shape = (sections: DraftSection[]) => JSON.stringify(sections.map((section) => [section.key, section.enabled, section.entityId, section.excerptIds]));
+const dirty = saved ? shape(draft) !== shape(saved.sections) : false;
+const nameOf = (id: string) => {
+  const excerpt = archive?.getExcerptById(id);
+  return excerpt ? `${excerptLabel(excerpt.title, excerpt.body)} — ${archive?.getExcerptAuthor(excerpt).name}` : hidden.get(id) ?? 'Unavailable record';
+};
+const entityOptions = (section: DraftSection) => {
+  const options = section.key === 'author'
+    ? (archive?.authors ?? []).map((author) => ({ id: author.id ?? '', label: author.name }))
+    : (archive?.books ?? []).map((book) => ({ id: book.id ?? '', label: book.title }));
+  options.sort((a, b) => a.label.localeCompare(b.label));
+  if (section.entityId && !options.some((option) => option.id === section.entityId)) options.unshift({ id: section.entityId, label: `${hidden.get(section.entityId) ?? 'Unavailable record'} (not public)` });
+  return options;
+};
+const entityHidden = (section: DraftSection) => Boolean(section.entityId && !(section.key === 'author' ? archive?.getAuthorById(section.entityId) : archive?.getBookById(section.entityId)));
+const excerptOptions = (section: DraftSection) => (archive?.excerpts ?? [])
+  .filter((excerpt) => section.key === 'author' ? Boolean(section.entityId) && archive?.getAuthorById(section.entityId ?? '')?.slug === excerpt.authorSlug
+    : section.key === 'bookshelf' ? Boolean(section.entityId) && archive?.getBookById(section.entityId ?? '')?.slug === excerpt.bookSlug : true)
+  .sort((a, b) => b.publishedOrder - a.publishedOrder)
+  .map((excerpt) => {
+    const placed = placementOf(draft, saved?.retiredIds ?? [], excerpt.id ?? '');
+    return { id: excerpt.id ?? '', label: `${nameOf(excerpt.id ?? '')}${placed ? ` (in ${placed})` : ''}`, placed: Boolean(placed) };
+  });
+const previewContent = preview && archive ? (({ sections, selections }) => buildDatabaseHomepage(archive, sections, selections))(previewInput(draft)) : null;
+const target = (anchor: string) => `/admin/homepage#${anchor}`;
+---
+<AdminLayout title="Homepage — Administration" heading="Homepage" csrf={csrf}>
+  {message && <p class="admin-inline-notice" role={failed ? 'alert' : 'status'}>{message}</p>}
+  <p class="history-intro">Nothing changes on the website until you publish. Publishing an excerpt never places it here. Removing it from the homepage never unpublishes or deletes it.</p>
+  {dirty && <p class="admin-inline-notice" role="status">You have unpublished homepage changes. They are lost if you leave this page.</p>}
+  {saved && archive && <>
+    <form method="post" action="/admin/homepage" class="homepage-editor">
+      <input type="hidden" name="csrf" value={csrf} />
+      <input type="hidden" name="admin_id" value={adminId} />
+      {/* Pressing Enter must not move or publish anything. */}
+      <button type="submit" name="op" value="refresh" class="sr-only" tabindex="-1" aria-hidden="true">Update</button>
+      <ol class="homepage-editor__sections">
+        {draft.map((section, index) => (
+          <li id={`section-${section.key}`}>
+            <input type="hidden" name="order" value={section.key} />
+            <input type="hidden" name={`revision_${section.key}`} value={section.revision} />
+            <div class="homepage-editor__heading">
+              <h2>{section.heading}</h2>
+              <button type="submit" name="op" value={`section:${section.key}:up`} formaction={target(`section-${section.key}`)} disabled={index === 0} aria-label={`Move section up: ${section.heading}`}>Up</button>
+              <button type="submit" name="op" value={`section:${section.key}:down`} formaction={target(`section-${section.key}`)} disabled={index === draft.length - 1} aria-label={`Move section down: ${section.heading}`}>Down</button>
+            </div>
+            <label class="homepage-editor__visible"><input type="checkbox" name={`enabled_${section.key}`} value="yes" checked={section.enabled} /> Show this section</label>
+            {isSpotlight(section.key) && <>
+              <SearchableSourceSelector kind={section.key === 'author' ? 'author' : 'book'} label={section.key === 'author' ? 'Author' : 'Book'} name={`entity_${section.key}`} options={entityOptions(section)} selected={section.entityId ?? ''} />
+              {entityHidden(section) && <p class="homepage-editor__warning">No published excerpts: the section is hidden on the website.</p>}
+              <button type="submit" name="op" value="refresh" formaction={target(`section-${section.key}`)}>Show passages for this {section.key === 'author' ? 'author' : 'book'}</button>
+            </>}
+            {holdsExcerpts(section.key) ? <>
+              {section.excerptIds.length === 0 ? <p class="homepage-editor__empty">Nothing chosen. An empty section is hidden.</p> : (
+                <ol class="homepage-editor__items">
+                  {section.excerptIds.map((id, position) => {
+                    const warning = passageWarning(archive, section, id);
+                    return (
+                      <li>
+                        <input type="hidden" name={`item_${section.key}`} value={id} />
+                        <span>{nameOf(id)}{warning && <small class="homepage-editor__warning">{warning}</small>}</span>
+                        <button type="submit" name="op" value={`move:${section.key}:${id}:up`} formaction={target(`section-${section.key}`)} disabled={position === 0} aria-label={`Move up: ${nameOf(id)}`}>Up</button>
+                        <button type="submit" name="op" value={`move:${section.key}:${id}:down`} formaction={target(`section-${section.key}`)} disabled={position === section.excerptIds.length - 1} aria-label={`Move down: ${nameOf(id)}`}>Down</button>
+                        <button type="submit" name="op" value={`remove:${section.key}:${id}`} formaction={target(`section-${section.key}`)} aria-label={`Remove from homepage: ${nameOf(id)}`}>Remove</button>
+                      </li>
+                    );
+                  })}
+                </ol>
+              )}
+              {section.excerptIds.length >= PLACEMENT_LIMIT ? <p class="homepage-editor__empty">This section is full ({PLACEMENT_LIMIT}).</p>
+                : isSpotlight(section.key) && !section.entityId ? null : (
+                  <div class="homepage-editor__add">
+                    <SearchableSourceSelector kind="excerpt" label="Excerpt" name={`add_${section.key}`} options={excerptOptions(section)} selected="" takenIds={excerptOptions(section).filter((option) => option.placed).map((option) => option.id)} />
+                    <button type="submit" name="op" value={`add:${section.key}`} formaction={target(`section-${section.key}`)}>Add to {section.heading}</button>
+                  </div>
+                )}
+            </> : <p class="homepage-editor__empty">Lists the latest published excerpts that are not already shown above or below.</p>}
+          </li>
+        ))}
+      </ol>
+      <div class="homepage-editor__actions">
+        <button type="submit" name="op" value="preview" formaction={target('preview')}>Preview</button>
+        <button type="submit" name="op" value="publish" formaction="/admin/homepage" class="admin-primary-action">Publish homepage</button>
+      </div>
+    </form>
+    <form method="get" action="/admin/homepage" data-homepage-reset class="homepage-editor__reset">
+      <button type="submit">Reset to saved homepage</button>
+    </form>
+    {previewContent && (
+      <section id="preview" class="homepage-preview" aria-labelledby="preview-heading">
+        <h2 id="preview-heading">Preview (not published)</h2>
+        {previewContent.length === 0 && <p>No section would be shown.</p>}
+        {/* Inert, so that following a link cannot discard the unpublished changes. */}
+        <div inert><HomepageSections content={previewContent} /></div>
+      </section>
+    )}
+  </>}
+</AdminLayout>
+
+<script>
+  import { confirmDialog, confirmSubmit } from '../../lib/confirm-dialog';
+  const editor = document.querySelector('.homepage-editor');
+  if (editor instanceof HTMLFormElement) {
+    // Only the publish button is held back; the other buttons change nothing and submit as usual.
+    editor.addEventListener('submit', (event) => {
+      const button = event.submitter;
+      if (!(button instanceof HTMLButtonElement) || button.value !== 'publish') return;
+      event.preventDefault();
+      void confirmDialog({ title: 'Publish the homepage?', text: 'The website shows this arrangement immediately. No excerpt is published, unpublished or deleted.', confirm: 'Publish homepage' }).then((yes) => {
+        if (!yes) return;
+        // A scripted submit carries no button, so the choice and its confirmation are added.
+        for (const [name, value] of [['op', 'publish'], ['confirmed', 'yes']]) {
+          const field = document.createElement('input');
+          field.type = 'hidden'; field.name = name ?? ''; field.value = value ?? '';
+          editor.appendChild(field);
+        }
+        button.disabled = true;
+        editor.submit();
+      });
+    });
+    // A page returned from history is as it was before publishing was confirmed.
+    window.addEventListener('pageshow', (event) => { if (event.persisted) window.location.reload(); });
+  }
+  const reset = document.querySelector('[data-homepage-reset]');
+  if (reset instanceof HTMLFormElement) confirmSubmit(reset, () => ({ title: 'Reset the homepage editor?', text: 'Unpublished changes are discarded and the saved homepage is shown again. The website does not change.', confirm: 'Reset' }));
+</script>

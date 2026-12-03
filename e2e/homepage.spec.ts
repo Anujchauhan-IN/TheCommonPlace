@@ -8,7 +8,6 @@ test('renders the complete editorial homepage without passage metadata', async (
   for (const heading of [
     'Featured passage',
     'A longer reading',
-    'On a subject',
     'Author spotlight',
     'From the bookshelf',
     'Recently added',
@@ -17,7 +16,7 @@ test('renders the complete editorial homepage without passage metadata', async (
   }
 
   await expect(page.locator('.recent-list > li')).toHaveCount(10);
-  await expect(page.locator('.passage-link > a')).toHaveCount(17);
+  await expect(page.locator('.passage-link > a')).toHaveCount(15);
   await expect(page.locator('.long-reading__link')).toHaveCount(1);
   await expect(page.locator('.featured-passage .opening-quote')).toHaveText('“');
   await expect(page.getByText('Open passage', { exact: true })).toHaveCount(0);
@@ -68,6 +67,7 @@ test('does not duplicate primary navigation inside the desktop menu', async ({ p
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto('/');
   await page.getByLabel('Open menu').click();
-  await expect(page.locator('.site-menu .menu-primary')).toBeHidden();
+  await expect(page.locator('.mobile-tabbar')).toBeHidden();
+  await expect(page.locator('.site-menu').getByRole('link', { name: 'Excerpts' })).toHaveCount(0);
   await expect(page.locator('.primary-nav').getByRole('link', { name: 'Excerpts' })).toBeVisible();
 });

@@ -167,6 +167,8 @@ button {
   overflow: hidden;
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   border: 0;
 }
 
@@ -546,6 +548,11 @@ main {
   background: var(--surface);
 }
 
+.featured-passage + .featured-passage,
+.long-reading__link + .long-reading__link {
+  border-top: 1px solid var(--rules);
+}
+
 .featured-passage > a {
   padding: 22px 20px 18px;
 }
@@ -902,10 +909,6 @@ main {
     border-bottom-color: var(--masthead-ink);
   }
 
-  .menu-primary {
-    display: none;
-  }
-
   .featured-passage > a {
     padding: 28px 36px 22px;
   }
@@ -1259,46 +1262,39 @@ main {
 }
 
 .directory-search {
-  padding: 15px;
-  margin-bottom: 18px;
-  border: 1px solid var(--rules);
-  background: color-mix(in srgb, var(--surface) 55%, var(--canvas));
-  font-family: var(--sans);
-}
-
-.directory-search label {
-  display: block;
-  margin-bottom: 7px;
-  font-size: 0.76rem;
-  font-weight: 600;
-}
-
-.directory-search div {
   display: flex;
-}
-
-.directory-search input,
-.directory-search button {
   min-height: 44px;
+  align-items: center;
+  gap: 10px;
+  padding-left: 12px;
   border: 1px solid var(--control-border);
-  background: var(--canvas);
-  color: var(--ink);
+  color: var(--muted);
   font-family: var(--sans);
-  font-size: 0.82rem;
 }
 
 .directory-search input {
   min-width: 0;
+  min-height: 44px;
   flex: 1;
-  padding: 8px 12px;
-  border-right: 0;
+  padding: 8px 12px 8px 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: 1rem var(--sans);
 }
 
 .directory-search button {
+  min-height: 44px;
   padding: 8px 15px;
+  border: 0;
   background: var(--action);
   color: var(--canvas);
-  cursor: pointer;
+}
+
+.directory-count {
+  margin: 8px 0 10px;
+  color: var(--muted);
+  font: 0.8rem var(--sans);
 }
 
 .directory-list {
@@ -1695,21 +1691,6 @@ main {
 
   .public-passage__body {
     font-size: 1.28rem;
-  }
-
-  .directory-search {
-    display: flex;
-    align-items: center;
-    gap: 18px;
-  }
-
-  .directory-search label {
-    margin: 0;
-  }
-
-  .directory-search div {
-    min-width: 360px;
-    margin-left: auto;
   }
 }
 
@@ -2354,4 +2335,98 @@ main {
   .admin-page-header { align-items: flex-start; }
   .admin-header-action { width: 44px; padding-inline: 0; font-size: 0; }
   .admin-header-action .icon { width: 18px; }
+}
+
+.homepage-placement {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+  margin: 8px 0 16px;
+  padding: 8px 0;
+  border-block: 1px solid var(--rules);
+  font: 400 0.875rem/1.4 var(--sans);
+}
+
+.homepage-placement p {
+  margin: 0;
+}
+
+.homepage-placement a {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+}
+
+.site-footer__text,
+.prose-page__body,
+.prose-page__contact {
+  overflow-wrap: anywhere;
+}
+
+.prose-page__contact a {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+}
+
+.mobile-tabbar {
+  display: none;
+}
+
+@media (max-width: 639px) {
+  :root { --tabbar-height: 60px; }
+
+  .mobile-tabbar {
+    position: fixed;
+    z-index: 27;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: block;
+    padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    border-top: 1px solid var(--control-border);
+    background: var(--canvas);
+  }
+
+  .mobile-tabbar ul {
+    display: grid;
+    padding: 0;
+    margin: 0;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    list-style: none;
+  }
+
+  .mobile-tabbar a {
+    display: flex;
+    min-height: calc(var(--tabbar-height) - 1px);
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    border-top: 3px solid transparent;
+    color: var(--muted);
+    font: 0.75rem/1.2 var(--sans);
+    text-decoration: none;
+  }
+
+  .mobile-tabbar a[aria-current="page"] {
+    border-top-color: var(--action);
+    color: var(--action);
+    font-weight: 700;
+  }
+
+  /* Nothing may end up underneath the bar: page end, focused controls, anchors or the Compose action. */
+  html:has(.mobile-tabbar) {
+    scroll-padding-bottom: calc(var(--tabbar-height) + env(safe-area-inset-bottom) + 8px);
+  }
+
+  body:has(.mobile-tabbar) {
+    --compose-fab-bottom-offset: var(--tabbar-height);
+  }
+
+  body:has(.mobile-tabbar):not(:has(.floating-compose-action)) {
+    padding-bottom: calc(var(--tabbar-height) + env(safe-area-inset-bottom));
+  }
 }

@@ -2,10 +2,12 @@
 import { z } from 'zod';
 import DeviceDrafts from '../../../../components/admin/DeviceDrafts.astro';
 import ExcerptEditor from '../../../../components/admin/ExcerptEditor.astro';
+import HomepagePlacementStatus from '../../../../components/admin/HomepagePlacementStatus.astro';
 import AdminLayout from '../../../../layouts/AdminLayout.astro';
 import { toSnapshot } from '../../../../lib/autosave/snapshot';
 import { effectiveState } from '../../../../lib/publication/state';
 import { createInlineSource, type InlineKind } from '../../../../server/excerpt-editor-actions';
+import { loadSavedHomepage } from '../../../../server/homepage-editor';
 import { excerptToValues, excerptValuesFromForm, getExcerptOptions, saveExcerpt, type ExcerptOptions, type ExcerptValues } from '../../../../server/excerpt-records';
 import { issueCsrfToken, readFormDataWithinLimit, verifyCsrfToken, verifySameOrigin } from '../../../../server/security';
 import { createRequestSupabaseClient } from '../../../../server/supabase';
@@ -78,11 +80,12 @@ if(Astro.request.method==='POST'&&loaded&&!recycled){
 }
 const draft={adminId,excerptId:id,base:revision,draft:draftRevision,lastMutationId:working?.lastMutationId??null,committed:loaded?.committed??false,locked,isDraft:loaded?.record.status==='draft',unsaved:Astro.request.method==='POST'};
 const state=loaded?effectiveState(loaded.record):'draft';
+const homepage=loaded&&!recycled&&supabase?await loadSavedHomepage(supabase).catch(()=>null):null;
 const publication={state,publishAt:loaded?.record.publish_at??null,slug:loaded?.record.slug??null,base:revision,draft:draftRevision,changes:Boolean(working)};
 ---
 <AdminLayout title="Edit excerpt — Administration" heading={String(values.title||'')||'Edit excerpt'} description={loaded?'Private editorial record.':'Excerpt not found.'} csrf={csrf}>
   {!loaded || recycled ? <>
     <div class="admin-empty-state"><h2>{recycled?'Excerpt in the recycle bin':unreachable?'Connection problem':'Excerpt not found'}</h2><p>{unreachable?'The excerpt could not be loaded. Try again when the connection returns.':'This record is unavailable for editing.'} Any text still on this device is listed below.</p><a href="/admin/excerpts">Return to excerpts</a></div>
     <DeviceDrafts />
-  </> : <ExcerptEditor values={values} options={options} csrf={csrf} id={id} revision={revision} draft={draft} publication={publication} message={message} fieldErrors={fieldErrors} duplicateCount={duplicateCount} inlineMessage={inlineMessage} inlineKind={inlineKind}/>}
+  </> : <><HomepagePlacementStatus excerptId={id} saved={homepage} published={state==='published'} /><ExcerptEditor values={values} options={options} csrf={csrf} id={id} revision={revision} draft={draft} publication={publication} message={message} fieldErrors={fieldErrors} duplicateCount={duplicateCount} inlineMessage={inlineMessage} inlineKind={inlineKind}/></>}
 </AdminLayout>

@@ -1,5 +1,44 @@
 ---
+import Icon from './Icon.astro';
+
 interface Props { label: string; value?: string; placeholder: string; }
 const { label, value = '', placeholder } = Astro.props;
 ---
-<form class="directory-search" method="get"><label for="directory-query">{label}</label><div><input id="directory-query" name="q" type="search" value={value} placeholder={placeholder} maxlength="200" /><button type="submit">Filter</button></div></form>
+<form class="directory-search" method="get" role="search" data-public-directory>
+  <label class="sr-only" for="directory-query">{label}</label>
+  <Icon name="search" size={18} />
+  <input id="directory-query" name="q" type="search" value={value} placeholder={placeholder} maxlength="200" autocomplete="off" />
+  <noscript><button type="submit">Filter</button></noscript>
+  <p class="sr-only" role="status" data-directory-status></p>
+</form>
+
+<script>
+  // Results are replaced in place, so typing keeps the focus and the on-screen keyboard.
+  const form = document.querySelector('[data-public-directory]');
+  const input = form?.querySelector('input[name="q"]');
+  if (form instanceof HTMLFormElement && input instanceof HTMLInputElement) {
+    let timer = 0;
+    let pending: AbortController | null = null;
+    const update = async () => {
+      const address = new URL(window.location.pathname, window.location.origin);
+      if (input.value.trim()) address.searchParams.set('q', input.value.trim());
+      pending?.abort();
+      const request = pending = new AbortController();
+      try {
+        const reply = await fetch(address, { signal: request.signal, headers: { accept: 'text/html' } });
+        const next = reply.ok ? new DOMParser().parseFromString(await reply.text(), 'text/html').querySelector('[data-directory-results]') : null;
+        const current = document.querySelector('[data-directory-results]');
+        if (!next || !current) throw new Error('results_unavailable');
+        current.replaceChildren(...next.childNodes);
+        window.history.replaceState(null, '', address);
+        const status = form.querySelector('[data-directory-status]');
+        if (status) status.textContent = current.querySelector('.directory-count')?.textContent ?? '';
+      } catch {
+        // A newer keystroke replaced this request; anything else falls back to an ordinary page load.
+        if (!request.signal.aborted) window.location.assign(address);
+      }
+    };
+    input.addEventListener('input', () => { window.clearTimeout(timer); timer = window.setTimeout(() => void update(), 300); });
+    form.addEventListener('submit', (event) => { event.preventDefault(); window.clearTimeout(timer); void update(); });
+  }
+</script>

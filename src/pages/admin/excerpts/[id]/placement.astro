@@ -1,0 +1,145 @@
+---
+import { z } from 'zod';
+import AdminLayout from '../../../../layouts/AdminLayout.astro';
+import { loadPublicArchive, type PublicArchive } from '../../../../lib/content-repository';
+import { excerptLabel, HOMEPAGE_KEYS, isSpotlight, loadHiddenLabels, loadSavedHomepage, saveHomepage, type DraftSection, type HomepageKey, type SavedHomepage } from '../../../../server/homepage-editor';
+import { PLACEMENT_KEYS, placementChoices, placementsOf, planPlacement, type PlacedExcerpt } from '../../../../server/homepage-placement';
+import { issueCsrfToken, readFormDataWithinLimit, verifyCsrfToken, verifySameOrigin } from '../../../../server/security';
+import { createRequestSupabaseClient } from '../../../../server/supabase';
+
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+const id = Astro.params.id ?? '';
+const csrf = issueCsrfToken(Astro);
+const supabase = createRequestSupabaseClient(Astro);
+const adminId = Astro.locals.administratorId ?? '';
+const here = `/admin/excerpts/${id}/placement`;
+let message: string | null = Astro.url.searchParams.get('done');
+let failed = false;
+let saved: SavedHomepage | null = null;
+let archive: PublicArchive | null = null;
+let record: { title: string | null; body: string; slug: string } | null = null;
+let unreachable = false;
+try {
+  if (supabase && z.uuid().safeParse(id).success) {
+    const [homepage, publicArchive, excerpt] = await Promise.all([
+      loadSavedHomepage(supabase), loadPublicArchive(Astro),
+      supabase.from('excerpts').select('title,body,slug').eq('id', id).is('deleted_at', null).maybeSingle(),
+    ]);
+    if (excerpt.error) throw new Error('excerpt_unavailable');
+    saved = homepage;
+    archive = publicArchive;
+    record = excerpt.data ? { title: excerpt.data.title, body: excerpt.data.body, slug: String(excerpt.data.slug) } : null;
+  }
+} catch {
+  unreachable = true;
+}
+if (!record) Astro.response.status = unreachable ? 503 : 404;
+
+const live = archive?.getExcerptById(id);
+const excerpt: PlacedExcerpt = {
+  id,
+  published: Boolean(live),
+  authorId: live ? archive?.getAuthor(live.authorSlug)?.id ?? null : null,
+  bookId: live ? archive?.getBook(live.bookSlug)?.id ?? null : null,
+};
+
+if (Astro.request.method === 'POST' && supabase && saved && record) {
+  const form = await readFormDataWithinLimit(Astro);
+  const key = form?.get('key');
+  const action = form?.get('action');
+  const revisions = HOMEPAGE_KEYS.map((name) => z.coerce.number().int().positive().safeParse(form?.get(`revision_${name}`)));
+  if (!form || !verifySameOrigin(Astro) || !verifyCsrfToken(Astro, form.get('csrf')) || form.get('admin_id') !== adminId
+    || !HOMEPAGE_KEYS.includes(key as HomepageKey) || (action !== 'place' && action !== 'remove') || !revisions.every((value) => value.success)) {
+    Astro.response.status = 403;
+    message = 'The form expired or could not be verified. Nothing was changed.';
+    failed = true;
+  } else if (form.get('confirmed') !== 'yes') {
+    Astro.response.status = 409;
+    message = 'A homepage change needs confirmation. Enable JavaScript and try again. Nothing was changed.';
+    failed = true;
+  } else {
+    // The revisions the page showed, so that a change made elsewhere since then refuses this one.
+    const shown: SavedHomepage = { ...saved, sections: saved.sections.map((section) => ({ ...section, revision: revisions[HOMEPAGE_KEYS.indexOf(section.key)]?.data ?? 0 })) };
+    const plan = planPlacement(shown, excerpt, {
+      action, key: key as HomepageKey,
+      replaceId: typeof form.get('replace_id') === 'string' ? String(form.get('replace_id')) : null,
+      replaceSpotlight: form.get('replace_spotlight') === 'yes',
+      move: form.get('move') === 'yes',
+    });
+    const result = plan.ok ? await saveHomepage(supabase, plan.sections) : plan;
+    if (plan.ok && result.ok) return Astro.redirect(`${here}?${new URLSearchParams({ done: plan.done })}`, 303);
+    Astro.response.status = 409;
+    message = result.ok ? null : result.message;
+    failed = true;
+  }
+}
+
+const hidden = supabase && archive && saved ? await loadHiddenLabels(supabase, archive, saved.sections) : new Map<string, string>();
+const passageName = (passageId: string) => {
+  const found = archive?.getExcerptById(passageId);
+  return found ? excerptLabel(found.title, found.body) : `${hidden.get(passageId) ?? 'Unavailable excerpt'} (not published)`;
+};
+const entityName = (section: DraftSection) => section.entityId
+  ? (section.key === 'author' ? archive?.getAuthorById(section.entityId)?.name : archive?.getBookById(section.entityId)?.title) ?? `${hidden.get(section.entityId) ?? 'Unavailable record'} (not public)`
+  : null;
+const placements = saved ? placementsOf(saved, id) : [];
+const targets = saved ? PLACEMENT_KEYS.flatMap((key) => {
+  const section = saved?.sections.find((item) => item.key === key);
+  return section && saved ? [{ section, choices: placementChoices(saved, excerpt, key) }] : [];
+}) : [];
+const heading = record ? excerptLabel(record.title, record.body) : 'Excerpt not found';
+---
+<AdminLayout title="Homepage placement — Administration" heading="Homepage placement" csrf={csrf}>
+  <nav class="admin-breadcrumb placement-crumb" aria-label="Breadcrumb"><a href="/admin/excerpts">Excerpts</a><span>/</span><a href={`/admin/excerpts/${id}`}>{heading}</a></nav>
+  {message && <p class="admin-inline-notice" role={failed ? 'alert' : 'status'}>{message}</p>}
+  {!record || !saved ? <div class="admin-empty-state"><h2>{unreachable ? 'Connection problem' : 'Excerpt not found'}</h2><p>{unreachable ? 'The placements could not be loaded. Nothing was changed.' : 'This excerpt is unavailable or in the recycle bin.'}</p></div> : <>
+    <p class="history-intro">{placements.length ? `Currently in: ${placements.map((placement) => `${placement.heading}${placement.hidden ? ' (hidden section)' : ''}`).join(', ')}.` : 'Not on the homepage.'} {excerpt.published ? 'A change takes effect on the website at once.' : 'This excerpt is not published, so it cannot be newly placed and is not shown.'}</p>
+    <ol class="homepage-editor__sections homepage-editor placement-targets">
+      {targets.map(({ section, choices }) => {
+        const placedHere = section.excerptIds.includes(id);
+        const holding = [isSpotlight(section.key) ? entityName(section) ?? `No ${section.key === 'author' ? 'author' : 'book'} chosen` : null, `${section.excerptIds.length} of 6 passages`, section.enabled ? null : 'hidden section'].filter(Boolean).join(' · ');
+        return (
+          <li id={`section-${section.key}`}>
+            <h2>{section.heading}</h2>
+            <p class="homepage-editor__empty">{holding}</p>
+            {placedHere || !choices.unavailable ? (
+              <form method="post" action={here} data-placement-form data-title={placedHere ? `Remove from ${section.heading}?` : `Place in ${section.heading}?`} data-confirm-label={placedHere ? 'Remove' : 'Place'}>
+                <input type="hidden" name="csrf" value={csrf} />
+                <input type="hidden" name="admin_id" value={adminId} />
+                <input type="hidden" name="key" value={section.key} />
+                <input type="hidden" name="action" value={placedHere ? 'remove' : 'place'} />
+                {saved?.sections.map((item) => <input type="hidden" name={`revision_${item.key}`} value={item.revision} />)}
+                {!placedHere && choices.movesFrom && <label class="homepage-editor__visible"><input type="checkbox" name="move" value="yes" required /> Move it from {choices.movesFrom}</label>}
+                {!placedHere && choices.replacesSpotlight && <>
+                  <label class="homepage-editor__visible"><input type="checkbox" name="replace_spotlight" value="yes" required /> Replace {entityName(section)} and the passages below</label>
+                  {section.excerptIds.length > 0 && <ul class="placement-targets__removed">{section.excerptIds.map((passage) => <li>{passageName(passage)}</li>)}</ul>}
+                </>}
+                {!placedHere && choices.full && <fieldset><legend>This section is full. Replace:</legend>
+                  {section.excerptIds.map((passage) => <label class="homepage-editor__visible"><input type="radio" name="replace_id" value={passage} required /> {passageName(passage)}</label>)}
+                </fieldset>}
+                <button type="submit">{placedHere ? `Remove from ${section.heading}` : `Place in ${section.heading}`}</button>
+              </form>
+            ) : <p class="homepage-editor__empty">{choices.unavailable}</p>}
+          </li>
+        );
+      })}
+    </ol>
+    <p class="admin-public-link"><a href="/admin/homepage">Arrange the whole homepage</a></p>
+    {live && <p class="admin-public-link"><a href={`/excerpts/${record.slug}`}>View public page</a></p>}
+  </>}
+</AdminLayout>
+
+<script>
+  import { confirmSubmit } from '../../../../lib/confirm-dialog';
+  for (const form of document.querySelectorAll<HTMLFormElement>('[data-placement-form]')) {
+    confirmSubmit(form, () => ({
+      title: form.dataset.title ?? 'Change the homepage?',
+      text: 'The website changes at once. No excerpt is published, unpublished or deleted.',
+      confirm: form.dataset.confirmLabel ?? 'Confirm',
+    }), () => {
+      const field = document.createElement('input');
+      field.type = 'hidden'; field.name = 'confirmed'; field.value = 'yes';
+      form.appendChild(field);
+    });
+  }
+</script>

@@ -18,7 +18,8 @@ beforeAll(async () => {
   const content = await container.renderToString(BulkSelection, { locals, request, props: { action: 'recycle', mode: 'page', rows, total: 45, csrf: 'token', checked: false } });
   const inLayout = (slot: string) => container.renderToString(AdminLayout, { props: { title: 'Harness', heading: 'Drafts', csrf: 'x' }, slots: { default: slot }, partial: false, locals, request });
   const purge = await container.renderToString(PurgeRecord, { locals, props: { item: { type: 'topic', id: id(3), label: 'Old topic', revision: 4 }, csrf: 'token', query: '', filter: '' } });
-  harness = await startHarness({ [PATH]: await inLayout(content), '/admin/recycle': await inLayout(purge) });
+  const binned = await container.renderToString(BulkSelection, { locals, request, props: { action: 'restore', mode: 'page', rows: [1, 2].map((n) => ({ value: `topic:${id(n)}:${n}::`, id: id(n), label: `Recycled ${n}` })), total: 2, csrf: 'token', checked: false } });
+  harness = await startHarness({ [PATH]: await inLayout(content), '/admin/recycle': await inLayout(purge), '/admin/bin': await inLayout(binned) });
 });
 afterAll(async () => { await harness?.close(); });
 
@@ -71,6 +72,50 @@ describe('bulk selection in the browser', () => {
     await page.getByRole('button', { name: 'Move to recycle bin' }).tap();
     await expect.poll(() => page.locator('[data-bulk-message]').innerText()).toContain('Unsaved text on this device for: Draft number 2');
     expect(posts).toHaveLength(0);
+    await close();
+  });
+
+  it('deletes the selection only after the count and typed word, and submits once', async () => {
+    const { page, errors, posts, close } = await openPage(harness, '/admin/bin', narrow);
+    // An empty reply leaves the page as it is, which is how it looks while the deletion is in progress.
+    await page.route('**/admin/bin', (route) => route.request().method() === 'POST' ? route.fulfill({ status: 204 }) : route.fallback());
+    const remove = page.getByRole('button', { name: 'Delete selected permanently' });
+    const restore = page.getByRole('button', { name: 'Restore selected' });
+    const dialog = page.locator('dialog.confirm-dialog[open]');
+    expect(await remove.isDisabled()).toBe(true);
+    await page.getByRole('button', { name: 'Select this page' }).tap();
+    expect(await page.evaluate('document.documentElement.scrollWidth')).toBeLessThanOrEqual(320);
+    expect((await remove.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await remove.tap();
+    expect(await dialog.innerText()).toContain('Delete 2 records permanently?');
+    await dialog.locator('input').fill('delete');
+    expect(await dialog.locator('[data-confirm]').isDisabled()).toBe(true);
+    await dialog.locator('[data-cancel]').tap();
+    expect(posts).toHaveLength(0);
+    await remove.tap();
+    await dialog.locator('input').fill('DELETE');
+    const sent = page.waitForRequest((request) => request.method() === 'POST');
+    await dialog.locator('[data-confirm]').click({ noWaitAfter: true });
+    await sent;
+    expect(await remove.isDisabled()).toBe(true);
+    expect(await restore.isDisabled()).toBe(true);
+    // Neither changing the selection nor forcing a second submit sends anything more.
+    await page.evaluate("const form = document.querySelector('.bulk-select'); form.dispatchEvent(new Event('change', { bubbles: true })); form.requestSubmit();");
+    expect(await remove.isDisabled()).toBe(true);
+    expect(await dialog.count()).toBe(0);
+    expect(posts).toHaveLength(1);
+    expect(Object.fromEntries(posts[0] ?? [])).toMatchObject({ bulk: 'purge', confirmation: 'DELETE', confirmed: 'yes' });
+    expect(posts[0]?.getAll('item')).toHaveLength(2);
+    expect(errors).toEqual([]);
+    await close();
+  });
+
+  it('still restores the selection without the typed word', async () => {
+    const { page, posts, submit, close } = await openPage(harness, '/admin/bin', narrow);
+    await page.getByRole('button', { name: 'Select this page' }).tap();
+    await page.getByRole('button', { name: 'Restore selected' }).tap();
+    await submit(() => page.locator('dialog.confirm-dialog[open] [data-confirm]').tap());
+    expect(Object.fromEntries(posts[0] ?? [])).toMatchObject({ bulk: 'restore', confirmation: '' });
     await close();
   });
 

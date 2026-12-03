@@ -120,3 +120,45 @@ describe('administration (read-only)', () => {
     expect(await page.locator('.history-list > li, .admin-empty-state').count()).toBeGreaterThan(0);
   });
 });
+
+describe('homepage placement shortcuts (read-only)', () => {
+  it('shows placements on a published excerpt in all three places', async ({ skip }) => {
+    const { page } = session;
+    await visit(page, '/admin/excerpts?status=live');
+    const href = (await page.locator('main a[href^="/admin/excerpts/"]').evaluateAll((links) => links.map((link) => link.getAttribute('href') ?? ''))).find((value) => /^\/admin\/excerpts\/[0-9a-f-]{36}$/.test(value));
+    if (!href) skip('There is no published excerpt to read.');
+    for (const path of [href!, `${href}/edit`]) {
+      await visit(page, path);
+      expect(await page.locator('.homepage-placement').innerText(), path).toContain('Homepage:');
+      expect(await page.locator('.homepage-placement a').getAttribute('href'), path).toBe(`${href}/placement`);
+    }
+    expect((await visit(page, `${href}/placement`))?.status()).toBe(200);
+    expect(await page.locator('.placement-targets > li').count()).toBe(4);
+    expect(await page.evaluate('document.documentElement.scrollWidth <= innerWidth')).toBe(true);
+    const publicHref = await page.getByRole('link', { name: 'View public page' }).getAttribute('href');
+    await visit(page, publicHref!);
+    expect(await page.locator('.homepage-placement').innerText()).toContain('Homepage:');
+    const anonymousPage = await (await fetch(url(publicHref!), { signal: AbortSignal.timeout(90_000) })).text();
+    expect(anonymousPage).not.toContain('class="homepage-placement"');
+  });
+});
+
+describe('site settings (read-only)', () => {
+  it('loads every section and previews without saving', async () => {
+    const { page } = session;
+    for (const section of ['general', 'about', 'editorial-policy', 'privacy', 'contact']) {
+      expect((await visit(page, `/admin/settings?section=${section}`))?.status(), section).toBe(200);
+      expect(await page.locator('.admin-inline-notice[role="alert"]').count(), section).toBe(0);
+      expect(await page.locator('.settings-form').count(), section).toBe(1);
+      expect(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), section).toBe(true);
+    }
+    await visit(page, '/admin/settings?section=about');
+    const revision = await page.locator('input[name="revision"]').inputValue();
+    await page.locator('textarea[name="body"]').fill('Unsaved preview text');
+    await Promise.all([page.waitForURL(/#preview$/, { timeout: 180_000 }), page.getByRole('button', { name: 'Preview' }).click()]);
+    expect(await page.locator('#preview').innerText()).toContain('Unsaved preview text');
+    await visit(page, '/admin/settings?section=about');
+    expect(await page.locator('input[name="revision"]').inputValue()).toBe(revision);
+    expect(await page.locator('textarea[name="body"]').inputValue()).not.toBe('Unsaved preview text');
+  });
+});

@@ -61,13 +61,4 @@ const date = (value: string) => new Intl.DateTimeFormat('en', { dateStyle: 'medi
       <ol class="admin-recent-draft-list">{recentDrafts.map((draft) => <li><a href={`/admin/excerpts/${draft.id}/edit`}><span><strong>{draft.title || summary(draft.body) || 'Untitled draft'}</strong><small>Edited {date(draft.updatedAt)}</small></span><Icon name="arrow" size={18}/></a></li>)}</ol>
     ) : <p class="admin-inline-notice">No drafts yet. Compose an excerpt to begin.</p>}
   </section>
-
-  <section class="admin-library-links" aria-labelledby="library-heading">
-    <div class="admin-section-heading"><div><h2 id="library-heading">Library</h2><p>Editions are managed inside each book.</p></div></div>
-    <ul>
-      <li><a href="/admin/authors"><Icon name="people" size={20}/><span>Manage authors</span></a></li>
-      <li><a href="/admin/books"><Icon name="book" size={20}/><span>Manage books</span></a></li>
-      <li><a href="/admin/topics"><Icon name="tags" size={20}/><span>Manage topics</span></a></li>
-    </ul>
-  </section>
 </AdminLayout>

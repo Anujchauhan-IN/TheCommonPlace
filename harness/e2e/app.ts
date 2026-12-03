@@ -26,11 +26,17 @@ export async function compose(page: Page, ledger: Ledger, name: string, text: st
 }
 
 export async function saveDraft(page: Page): Promise<void> {
-  await Promise.all([
-    page.waitForURL((address) => address.pathname === '/admin/excerpts' && address.searchParams.get('status') === 'draft', { timeout: 60_000 }),
-    // A save can take longer than the default action timeout on this device; the click waits as long as the redirect.
-    page.locator('.excerpt-editor__toolbar button[value="save"]').click({ timeout: 60_000 }),
-  ]);
+  try {
+    await Promise.all([
+      page.waitForURL((address) => address.pathname === '/admin/excerpts' && address.searchParams.get('status') === 'draft', { timeout: 180_000 }),
+      // A save can take longer than the default action timeout on this device; the click waits as long as the redirect.
+      page.locator('.excerpt-editor__toolbar button[value="save"]').click({ timeout: 180_000 }),
+    ]);
+  } catch (error) {
+    // Says whether the save was refused or only slow.
+    const notices = await page.locator('.admin-inline-notice, [data-draft-status]').allInnerTexts().catch(() => []);
+    throw new Error(`Save draft did not return to Drafts. The page says: ${notices.join(' | ') || 'nothing'}`, { cause: error });
+  }
 }
 
 /** Presses the confirm button of the application's modal. */

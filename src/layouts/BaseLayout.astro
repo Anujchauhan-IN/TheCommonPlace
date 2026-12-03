@@ -1,5 +1,8 @@
 ---
+import MobileTabBar from '../components/MobileTabBar.astro';
+import PassageText from '../components/PassageText.astro';
 import SiteHeader from '../components/SiteHeader.astro';
+import { loadSiteSettings } from '../lib/site-settings';
 import '../styles/global.css';
 
 interface Props {
@@ -8,15 +11,18 @@ interface Props {
   noindex?: boolean;
 }
 
-const {
-  title = 'The Commonplace',
-  description = 'A text-first literary archive of noteworthy passages and substantial readings.',
-  noindex = false,
-} = Astro.props;
+const settings = await loadSiteSettings(Astro);
+const { title: pageTitle = 'The Commonplace', description: pageDescription, noindex = false } = Astro.props;
+// Pages name the default brand; the saved one is substituted here.
+const branded = (value: string) => value.replace(/The Commonplace(?=\.?$)/, () => settings.brand);
+const title = branded(pageTitle);
+const description = pageDescription ? branded(pageDescription) : settings.description;
 
 Astro.response.headers.set('Cache-Control', 'no-store');
 Astro.response.headers.set('Vary', 'Cookie');
 const showAdministration = Astro.locals.showAdministration;
+// The sign-in and recovery pages share this layout; they are not part of public browsing.
+const showTabBar = !Astro.url.pathname.startsWith('/admin');
 ---
 
 <!doctype html>
@@ -37,7 +43,8 @@ const showAdministration = Astro.locals.showAdministration;
       <SiteHeader showAdministration={showAdministration} />
       <main id="main-content"><slot /></main>
       <footer class="site-footer">
-        <p>The Commonplace</p>
+        <p>{settings.brand}</p>
+        {settings.footerText && <PassageText body={settings.footerText} class="site-footer__text" />}
         <nav aria-label="Footer navigation">
           <a href="/about">About</a>
           <a href="/editorial-policy">Editorial policy</a>
@@ -45,5 +52,6 @@ const showAdministration = Astro.locals.showAdministration;
         </nav>
       </footer>
     </div>
+    {showTabBar && <MobileTabBar />}
   </body>
 </html>

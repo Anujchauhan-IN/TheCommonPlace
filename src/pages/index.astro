@@ -1,26 +1,21 @@
 ---
-import ExcerptAction from '../components/ExcerptAction.astro';
-import Icon from '../components/Icon.astro';
-import PassageAttribution from '../components/PassageAttribution.astro';
-import PassageLink from '../components/PassageLink.astro';
-import PassageText from '../components/PassageText.astro';
-import SectionHeading from '../components/SectionHeading.astro';
+import HomepageSections from '../components/HomepageSections.astro';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { loadHomepageContent } from '../lib/homepage-repository';
+import { loadSiteSettings } from '../lib/site-settings';
 
-const homepage = await loadHomepageContent(Astro);
+const [homepage, { brand }] = await Promise.all([loadHomepageContent(Astro), loadSiteSettings(Astro)]);
 if (homepage.status === 'error') {
   Astro.response.status = 503;
   Astro.response.headers.set('Retry-After', '60');
 }
 const content = homepage.status === 'ready' ? homepage.content : undefined;
-const sectionClass = (base: string, layout?: 'standard' | 'stacked') => `${base}${layout === 'stacked' ? ' home-section--stacked' : ''}`;
 ---
 
 <BaseLayout>
   {homepage.status === 'empty' && (
     <section class="home-empty" aria-labelledby="home-empty-heading">
-      <p class="eyebrow">The Commonplace</p>
+      <p class="eyebrow">{brand}</p>
       <h1 id="home-empty-heading">The archive is ready for its first passage.</h1>
       <p>Published readings will appear here as they are added.</p>
     </section>
@@ -34,95 +29,13 @@ const sectionClass = (base: string, layout?: 'standard' | 'stacked') => `${base}
     </section>
   )}
 
-  {content?.featured && (
-    <section class={sectionClass('home-section featured', content.featured.layout)} aria-labelledby="featured-heading">
-      <SectionHeading id="featured-heading" title={content.featured.heading} />
-      <PassageLink
-        href={`/excerpts/${content.featured.passage.slug}`}
-        body={content.featured.passage.body}
-        author={content.featured.passage.author}
-        class="featured-passage"
-        textClass="featured-passage__text"
-        openingQuote={true}
-      />
+  {content?.length === 0 && (
+    <section class="home-empty" aria-labelledby="home-quiet-heading">
+      <p class="eyebrow">{brand}</p>
+      <h1 id="home-quiet-heading">Nothing is arranged on this page just now.</h1>
+      <p><a href="/excerpts">Browse all excerpts</a></p>
     </section>
   )}
 
-  {content?.longReading && (
-    <section class={sectionClass('home-section long-reading', content.longReading.layout)} aria-labelledby="long-reading-heading">
-      <SectionHeading id="long-reading-heading" title={content.longReading.heading} />
-      <a class="long-reading__link" href={`/excerpts/${content.longReading.passage.slug}`} aria-label={`Read ${content.longReading.passage.title ?? content.longReading.passage.work} by ${content.longReading.passage.author}`}>
-        <article class="reading-column">
-          <h3><Icon name="book" size={34} />{content.longReading.passage.title ?? content.longReading.passage.work}</h3>
-          <PassageText body={content.longReading.passage.body} class="long-reading__text" />
-          <PassageAttribution author={content.longReading.passage.author} />
-        </article>
-      </a>
-    </section>
-  )}
-
-  {content?.subject && (
-    <section class={sectionClass('home-section subject-section', content.subject.layout)} aria-labelledby="subject-heading">
-      <SectionHeading id="subject-heading" title={content.subject.heading} />
-      <div class="subject-identity">
-        <p>Selected passages on</p>
-        <a href={`/topics/${content.subject.topic.slug}`}>{content.subject.topic.name}<Icon name="arrow" /></a>
-      </div>
-      <div class="subject-grid">
-        {content.subject.passages.map((passage) => (
-          <PassageLink href={`/excerpts/${passage.slug}`} body={passage.body} author={passage.author} class="railed-passage subject-passage" />
-        ))}
-      </div>
-    </section>
-  )}
-
-  {content?.author && (
-    <section class={sectionClass('home-section author-section', content.author.layout)} aria-labelledby="author-heading">
-      <SectionHeading id="author-heading" title={content.author.heading} />
-      <a class="identity-banner" href={`/authors/${content.author.author.slug}`}>
-        <span class="identity-banner__label">Selected author</span>
-        <strong>{content.author.author.name}</strong>
-        <Icon name="arrow" size={30} />
-      </a>
-      <div class="author-passages">
-        {content.author.passages.map((passage) => (
-          <PassageLink href={`/excerpts/${passage.slug}`} body={passage.body} author={passage.author} class="railed-passage author-passage" />
-        ))}
-      </div>
-    </section>
-  )}
-
-  {content?.bookshelf && (
-    <section class={sectionClass('home-section bookshelf-section', content.bookshelf.layout)} aria-labelledby="bookshelf-heading">
-      <SectionHeading id="bookshelf-heading" title={content.bookshelf.heading} />
-      <div class="bookshelf-composition">
-        <a class="book-identity" href={`/books/${content.bookshelf.book.slug}`}>
-          <span>Selected book</span>
-          <strong>{content.bookshelf.book.title}</strong>
-          <p>{content.bookshelf.book.author}</p>
-          <Icon name="arrow" size={28} />
-        </a>
-        <div class="book-passages">
-          {content.bookshelf.passages.map((passage) => (
-            <PassageLink href={`/excerpts/${passage.slug}`} body={passage.body} author={passage.author} class="book-passage" />
-          ))}
-        </div>
-      </div>
-    </section>
-  )}
-
-  {content?.recent && (
-    <section class={sectionClass('home-section recent-section', content.recent.layout)} aria-labelledby="recent-heading">
-      <SectionHeading id="recent-heading" title={content.recent.heading} />
-      <ol class="recent-list">
-        {content.recent.passages.map((passage) => (
-          <li><PassageLink href={`/excerpts/${passage.slug}`} body={passage.body} author={passage.author} class="recent-passage" /></li>
-        ))}
-      </ol>
-      <div class="recent-more">
-        {content.recent.hasMore && <a class="button-link" href="/excerpts?page=2">Load 10 more</a>}
-        <ExcerptAction href="/excerpts" label="Browse all excerpts" />
-      </div>
-    </section>
-  )}
+  {content && <HomepageSections content={content} />}
 </BaseLayout>

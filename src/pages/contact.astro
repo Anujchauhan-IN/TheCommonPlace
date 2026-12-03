@@ -1,4 +1,8 @@
 ---
+import InfoPage from '../components/InfoPage.astro';
 import BaseLayout from '../layouts/BaseLayout.astro';
+import { loadInfoBody, loadSiteSettings } from '../lib/site-settings';
+
+const [settings, body] = await Promise.all([loadSiteSettings(Astro), loadInfoBody(Astro, 'contact')]);
 ---
-<BaseLayout title="Contact — The Commonplace"><article class="prose-page"><p class="eyebrow">Information</p><h1>Contact</h1><p>No public contact address has been configured.</p><p>The contact link remains absent from site navigation until the administrator provides real contact information.</p></article></BaseLayout>
+<BaseLayout title="Contact — The Commonplace"><InfoPage slug="contact" body={body} settings={settings} /></BaseLayout>

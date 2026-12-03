@@ -1,0 +1,21 @@
+---
+import { infoPage, type InfoSlug, type SiteSettings } from '../lib/site-settings';
+import PassageText from './PassageText.astro';
+
+interface Props {
+  slug: InfoSlug;
+  body: string;
+  settings: SiteSettings;
+}
+
+const { slug, body, settings } = Astro.props;
+const { heading, builtIn } = infoPage(slug, settings.brand);
+---
+<article class="prose-page">
+  <p class="eyebrow">Information</p>
+  <h1>{heading}</h1>
+  {body ? <PassageText body={body} class="prose-page__body" /> : builtIn.map((paragraph) => <p>{paragraph}</p>)}
+  {slug === 'contact' && (settings.contactEmail
+    ? <p class="prose-page__contact"><a href={`mailto:${settings.contactEmail}`}>{settings.contactEmail}</a></p>
+    : <p>No public contact address has been configured.</p>)}
+</article>

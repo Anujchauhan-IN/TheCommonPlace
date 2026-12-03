@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import type { Database, Enums, Tables } from '../../database.types';
+import { slugRedirectsElsewhere } from './redirected-slug';
 
 export const sourceCollections = ['authors', 'books', 'editions', 'topics'] as const;
 export type SourceCollection = (typeof sourceCollections)[number];
@@ -233,7 +234,7 @@ async function availableSlug(client:AdminClient,collection:'authors'|'books'|'to
   for(let suffix=1;suffix<1000;suffix++){
     const candidate=suffix===1?base:`${base}-${suffix}`;
     let query=client.from(collection).select('id').eq('slug',candidate); if(id)query=query.neq('id',id);
-    const {data,error}=await query.limit(1); if(error)throw new Error(error.message); if(!data.length)return candidate;
+    const {data,error}=await query.limit(1); if(error)throw new Error(error.message); if(!data.length&&!await slugRedirectsElsewhere(client,collection,candidate,id))return candidate;
     if(requested) throw new Error('slug_conflict');
   }
   throw new Error('slug_conflict');

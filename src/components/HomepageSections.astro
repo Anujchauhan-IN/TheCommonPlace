@@ -1,0 +1,77 @@
+---
+import type { HomepageContent } from '../lib/homepage-repository';
+import ExcerptAction from './ExcerptAction.astro';
+import Icon from './Icon.astro';
+import PassageAttribution from './PassageAttribution.astro';
+import PassageLink from './PassageLink.astro';
+import PassageText from './PassageText.astro';
+import SectionHeading from './SectionHeading.astro';
+
+interface Props { content: HomepageContent }
+
+const { content } = Astro.props;
+---
+{content.map((section) => section.key === 'featured' ? (
+  <section class="home-section featured" aria-labelledby="featured-heading">
+    <SectionHeading id="featured-heading" title={section.heading} />
+    {section.passages.map((passage) => (
+      <PassageLink href={`/excerpts/${passage.slug}`} body={passage.body} author={passage.author} class="featured-passage" textClass="featured-passage__text" openingQuote={true} />
+    ))}
+  </section>
+) : section.key === 'long-reading' ? (
+  <section class="home-section long-reading" aria-labelledby="long-reading-heading">
+    <SectionHeading id="long-reading-heading" title={section.heading} />
+    {section.passages.map((passage) => (
+      <a class="long-reading__link" href={`/excerpts/${passage.slug}`} aria-label={`Read passage by ${passage.author}`}>
+        <article class="reading-column">
+          <PassageText body={passage.body} class="long-reading__text" />
+          <PassageAttribution author={passage.author} />
+        </article>
+      </a>
+    ))}
+  </section>
+) : section.key === 'author' ? (
+  <section class="home-section author-section" aria-labelledby="author-heading">
+    <SectionHeading id="author-heading" title={section.heading} />
+    <a class="identity-banner" href={`/authors/${section.author.slug}`}>
+      <span class="identity-banner__label">Selected author</span>
+      <strong>{section.author.name}</strong>
+      <Icon name="arrow" size={30} />
+    </a>
+    <div class="author-passages">
+      {section.passages.map((passage) => (
+        <PassageLink href={`/excerpts/${passage.slug}`} body={passage.body} author={passage.author} class="railed-passage author-passage" />
+      ))}
+    </div>
+  </section>
+) : section.key === 'bookshelf' ? (
+  <section class="home-section bookshelf-section" aria-labelledby="bookshelf-heading">
+    <SectionHeading id="bookshelf-heading" title={section.heading} />
+    <div class="bookshelf-composition">
+      <a class="book-identity" href={`/books/${section.book.slug}`}>
+        <span>Selected book</span>
+        <strong>{section.book.title}</strong>
+        <p>{section.book.author}</p>
+        <Icon name="arrow" size={28} />
+      </a>
+      <div class="book-passages">
+        {section.passages.map((passage) => (
+          <PassageLink href={`/excerpts/${passage.slug}`} body={passage.body} author={passage.author} class="book-passage" />
+        ))}
+      </div>
+    </div>
+  </section>
+) : (
+  <section class="home-section recent-section" aria-labelledby="recent-heading">
+    <SectionHeading id="recent-heading" title={section.heading} />
+    <ol class="recent-list">
+      {section.passages.map((passage) => (
+        <li><PassageLink href={`/excerpts/${passage.slug}`} body={passage.body} author={passage.author} class="recent-passage" /></li>
+      ))}
+    </ol>
+    <div class="recent-more">
+      {section.hasMore && <a class="button-link" href="/excerpts?page=2">Load 10 more</a>}
+      <ExcerptAction href="/excerpts" label="Browse all excerpts" />
+    </div>
+  </section>
+))}

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { Database, Enums, Tables } from '../../database.types';
 import { plainNewlines, toSnapshot } from '../lib/autosave/snapshot';
 import { effectiveState, type EffectiveState } from '../lib/publication/state';
+import { slugRedirectsElsewhere } from './redirected-slug';
 
 type AdminClient = SupabaseClient<Database>;
 type RpcResult = { data: unknown; error: { code?: string; message: string } | null };
@@ -153,7 +154,7 @@ export async function availableSlug(client: AdminClient, requested: string, titl
     if (id) lookup = lookup.neq('id', id);
     const { data, error } = await lookup.limit(1);
     if (error) throw new Error(error.message);
-    if (!data.length) return candidate;
+    if (!data.length && !await slugRedirectsElsewhere(client, 'excerpts', candidate, id)) return candidate;
     if (requested) throw new Error('slug_conflict');
   }
   throw new Error('slug_conflict');

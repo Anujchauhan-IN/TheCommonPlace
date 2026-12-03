@@ -692,5 +692,84 @@ Operator-confirmed: migration `20261201040410` applied and `database.types.ts` r
 - Phase 04.10, Android: edition create/edit/recycle/restore, edition selection and inline creation, selector overlays, sort and filter controls, navigation menu, collapsed sections.
 - Phase 04.10, excerpt recycle redirect in the mutating E2E.
 
+## Phase 05.1 homepage management and slug redirects (2 December 2026) — closed
+- Approved decisions are in `project-plan.md` 3.2. Subphases: 05.1 (this), 05.2 placement shortcuts, 05.3 site settings, 05.4 mobile navigation and directory controls.
+- Append-only migration `20261202050110_homepage_and_redirects.sql` (**not applied**): refuses to apply over duplicate placements; unique one-placement index; `admin_save_homepage`; shared redirect rule and slug triggers on excerpts, authors, books and topics. No table, column or row change.
+- `/admin/homepage` (Management): content, order, visibility, unsaved preview, atomic publish, reset to saved; works without JavaScript except the reset confirmation. The public homepage shows only saved choices (no fallback, no topic section; cards are excerpt and author).
+- Until the migration is applied the editor can preview but not publish, and no new redirect rules exist. The public homepage already shows only Recently added unless selections exist.
+- Redirects are followed only to a public target; slug generation skips addresses that redirect elsewhere.
+- Redirect history limitations (accepted; no column records when a source was first public):
+  - An author, book or topic whose published excerpts were all unlinked or permanently deleted before its first rename is not recognised as previously public, so that rename creates no redirect.
+  - A former address stays reserved even if its record is later permanently deleted: no other record can take that slug, and the old link returns 404.
+  - Slug changes made before migration `20261202050110` have no redirect unless one was already recorded; history is not reconstructed from revisions.
+  - There is no manual redirect management, so a reserved or unwanted redirect can only be removed in the database.
+- Verification: `check`, `lint`, `npm test` (226), `build`, browser tests (80, including the homepage editor at 320px) and `git diff --check` passed. All migrations, all rollback scripts including `phase05_1.sql`, and the precheck ran on local PGlite with a stubbed auth schema.
+- Run order: `supabase/tests/phase05_1_precheck.sql`, the migration, then `.verification/phase05_1-ready.sql`; regenerate `database.types.ts`.
+- Not run: Supabase, authenticated E2E, Playwright `e2e/` specs (updated for the removed section), Android.
+
+### Remote verification and closing items
+- Operator-confirmed: migration `20261202050110` applied, remote SQL verification passed and database types regenerated (superseding "not applied" above).
+- Added a confirmation modal before publishing the homepage (the server refuses an unconfirmed publish, so publishing needs JavaScript) and removed the dashboard's Library section; navigation and management pages are unchanged.
+- Focused checks passed: `check`, `lint`, homepage, dashboard and E2E-guard tests, build and the homepage browser test (4).
+- Authenticated mutating E2E, run `p051-a1` against `npm run dev` and the configured project: 6 passed (preview and reset, ordering, visibility, duplicate and stale-save refusal, unpublished-content handling, redirects for excerpts, authors, books and topics, refusal of a redirected address). The saved homepage was restored; a read-only check found it as before (nothing selected, default order, all shown) and no test excerpt, author, book or topic.
+- Three earlier attempts of that run failed on this device before passing: Supabase DNS lookups intermittently fail (`EAI_AGAIN`) under load. Each was cleaned up by exact identifier. The test now retries page loads, saves and publication; one console check was corrected. No application defect was found.
+- Five test redirect rows have no interface for removal: run `.verification/phase05_1-e2e-cleanup.sql` (exact identifiers).
+- Not covered: Android visual checks and the Playwright `e2e/` specs (Phase 09).
+
+**Phase 05.1 is closed.**
+
+## Phase 05.2 homepage placement shortcuts (2 December 2026)
+- No schema or database change; placements are saved with `admin_save_homepage`.
+- The excerpt editor, the admin excerpt page and (for a verified administrator only) the public excerpt page show current placements and link to `/admin/excerpts/<id>/placement`.
+- That page places in or removes from featured, longer reading, author spotlight or bookshelf. Moving, replacing a passage in a full section and replacing a spotlight each need an explicit choice, then a confirmation (needs JavaScript). Only published excerpts can be newly placed; a saved unpublished placement can be removed. Nothing is published or deleted.
+- Verification: `check`, `lint`, focused unit tests, build, placement and homepage browser tests (6, 320px), one authenticated read-only E2E check of all three entry points, and `git diff --check`.
+- Approved authenticated mutating E2E (`harness/e2e/05-placement.e2e.ts`), run `p052-a2`: 5 passed (add with cancel and confirm, status on admin, editor and public pages, full-section replacement, move, spotlight replacement, removal including an unpublished excerpt; replaced and removed excerpts stayed published). Homepage restored and no test records left. Run `p052-a1` was cut off in setup by the session ending and was fully cleaned up.
+- A read-only check found no test redirect rows remaining, so the 05.1 cleanup is complete.
+- Not covered: Android (Phase 09).
+
+**Phase 05.2 is closed.**
+
+## Phase 05.3 site settings
+
+- Administrators edit brand name, description, footer text, contact email and the About, editorial policy, privacy and contact texts at `/admin/settings`, with unsaved preview, confirmed reset and confirmed save.
+- No migration. Each save is one revision-checked, single-row update under the existing RLS policies; a stale form changes nothing. This replaces the earlier proposal for a new database function.
+- Limitation: the `admin_activity` entry is written after the save, not in the same transaction; the page says if it fails.
+- The public layout, header, homepage eyebrows and information pages use the saved values. Blank values show the built-in text; the Contact menu link and address appear only when an email is saved. Page headings are fixed.
+- The built-in privacy text now describes actual practice (no reader accounts, analytics or tracking; no cookies on public reading; theme choice in local storage; hosting logs; administrator sign-in, cookies, activity log and device drafts). Development wording removed from public pages. Revisit this text when bookmarks, hosting or contact features change.
+- **Known limitation, non-atomic activity logging:** a settings save and its `admin_activity` entry are two separate statements. If the second fails, the change stands without an audit entry; the page reports this, and nothing retries. A database function would be needed to make them atomic.
+- Verified: type check, lint, 236 unit tests, 320px browser test, authenticated read-only check, `phase05_3.sql` locally and against the configured project (operator).
+- Approved mutating E2E (`harness/e2e/06-settings.e2e.ts`), run `p053-a1`: 5 passed (preview, reset with cancel and confirm, save with cancel and confirm, public rendering, blank-page fallback, stale-save refusal, contact link shown and hidden). Settings and pages restored, confirmed identical by public read. Revision numbers advanced and the run's activity entries remain.
+
+**Phase 05.3 is closed.**
+
+## Phase 05.4 mobile navigation and directory controls
+
+- Below 640px a fixed bottom bar offers Home, Excerpts, Authors, Books and Topics, marking detail pages too. Content, focused controls and the floating Compose action stay above it. Wider screens keep the header navigation; administration and sign-in pages have no bar.
+- The hamburger no longer repeats primary destinations and now includes Editorial policy and Privacy.
+- Authors, Books and Topics have a compact search that filters as you type, in place, with a result count; Topics search is new. Excerpts keeps its two sort links. No new sort options, excerpt text search or database-backed search (Phase 06).
+
+## Phase 05 consolidated verification
+
+- Type check and lint clean; 236 unit tests; 87 browser tests (includes the build; after one focus-style fix the two affected files were rerun); read-only run of the navigation against the running app (`harness/e2e/07-navigation.e2e.ts`).
+- Not repeated, already passed in their subphases: homepage, redirect, placement and settings mutating E2E; Phase 05 SQL verification.
+- Limits: only excerpts had published content, so author, book and topic detail pages were not visited live (active state is covered by the component test and shared logic). The Playwright specs in `e2e/` were not run. No physical Android or screen-reader check (Phase 09).
+
+**Phase 05.4 is closed. Phase 05 is complete.**
+
+## Bulk permanent deletion (before Phase 06)
+
+- Recycle bin selection now offers Delete selected permanently beside Restore selected: themed confirmation with the count and typed DELETE, buttons disabled while in progress, list reloaded and selection cleared on success, selection kept on refusal. Plan version 3.3.
+- Append-only migration `20261203060110_bulk_purge.sql` (**not applied**): `admin_bulk_purge`, invoker security, authenticated only, 1–100 records, one transaction. Approved because separate single deletions could not be atomic. It calls `admin_purge_recycled` for each record in the order excerpt, edition, book, author, topic.
+- All records are locked first in identifier order (as bulk restore does). The operation identifier is bound to the administrator and the exact selection; reuse otherwise is refused.
+- A lost reply is reported as unconfirmed, not as "nothing deleted".
+- Verified: type check, lint, focused unit tests, bulk browser tests, `supabase/tests/phase05_bulk_purge.sql` and all earlier SQL scripts on local PGlite (the new script fails when the ordering or either identifier binding is removed).
+- Operator applied `20261203060110`, ran the rollback verification against the configured project (passed) and regenerated `database.types.ts`; type check passes.
+- Approved mutating E2E (`harness/e2e/08-bulk-purge.e2e.ts`), run `p055-a2`, temporary records only: 3 passed (select, deselect, cancel, select all matching; whole refusal when a record was restored meanwhile; one batch of all five record types deleted, list reloaded with no selection, a book outside the selection untouched). No test records remain. Run `p055-a1` stopped in setup on a wrong test assumption and cleaned up fully.
+- **How far dependencies can arise:** a source cannot be recycled while any excerpt or edition, recycled or not, still references it, and no save accepts a recycled source. So the interface does not put a record and its dependency in the bin together; delete the referencing record first, then recycle the source. The deletion order and dependency refusal in `admin_bulk_purge` are safeguards against states reached by races or direct SQL.
+- Dependency refusal and rollback after earlier deletions are therefore verified by the SQL script only (local and configured project), not end to end.
+- Simultaneous purge, restore and retry from separate sessions is **mandatory Phase 09 verification** (recorded in the plan).
+
+**Bulk permanent deletion is closed.**
+
 ## Next phase
-Phase 05, on the operator's instruction. Not started.
+Phase 06, search and reader utilities. Not started.

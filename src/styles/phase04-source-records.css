@@ -24,11 +24,6 @@
 /* Phase 04.10: navigation groups, library links, previews and directory filters. */
 .admin-nav-group>p{margin:0;padding:10px 12px 2px;color:var(--muted);font:600 .62rem/1.3 var(--sans);letter-spacing:.08em;text-transform:uppercase}
 .admin-nav-group+.admin-nav-group{margin-top:4px;border-top:1px solid var(--rules)}
-.admin-library-links{margin-top:28px}
-.admin-library-links ul{padding:0;margin:0;list-style:none}
-.admin-library-links li{border-bottom:1px solid var(--rules)}
-.admin-library-links a{display:flex;min-height:48px;align-items:center;gap:11px;color:var(--ink);font:600 .8rem/1.3 var(--sans);text-decoration:none}
-.admin-library-links a:hover span{text-decoration:underline}
 details.admin-record-preview{padding-block:0 4px}
 .admin-record-preview>summary{display:flex;min-height:44px;align-items:center;color:var(--action);font:600 .72rem/1.3 var(--sans);cursor:pointer}
 .admin-record-preview[open]{padding-bottom:18px}
@@ -39,3 +34,11 @@ details.admin-record-preview{padding-block:0 4px}
 .excerpt-editor__metadata:has(.source-selector[open]){z-index:26}
 .admin-record-form .admin-add-related .source-control__chevron{border:0;background:transparent;color:var(--muted)}
 .admin-record-form .admin-add-related .source-control__clear{border:1px solid var(--control-border);border-left:0;background:transparent;color:var(--action)}
+.homepage-editor__sections,.homepage-editor__items{margin:0;padding:0;list-style:none}.homepage-editor__sections>li{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding:14px 0;border-top:1px solid var(--rules)}.homepage-editor__heading{display:flex;align-items:center;gap:8px}.homepage-editor__heading h2{flex:1;margin:0;font-size:1.1rem}
+.homepage-editor button,.homepage-editor__reset button{min-height:44px;min-width:44px;padding:0 12px;border:1px solid var(--control-border);border-radius:4px;background:transparent;color:inherit;font:600 .85rem var(--sans);cursor:pointer}.homepage-editor button:disabled{opacity:.45;cursor:default}.homepage-editor button.admin-primary-action{border-color:var(--action);background:var(--action);color:var(--canvas)}.homepage-editor button.sr-only{min-height:1px;min-width:1px;padding:0;border:0}
+.homepage-editor__visible{display:flex;align-items:center;gap:8px;min-height:44px}.homepage-editor__items>li{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--rules)}.homepage-editor__items span{flex:1 1 100%;min-width:0;overflow-wrap:anywhere}.homepage-editor__warning{display:block;margin:0;font:600 .8rem/1.4 var(--sans)}.homepage-editor__empty{margin:0;color:var(--muted);font-size:.9rem}.homepage-editor__add{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;justify-items:start}.homepage-editor__add .source-picker{justify-self:stretch}
+.homepage-editor__actions{display:flex;flex-wrap:wrap;gap:8px;padding:14px 0;border-top:1px solid var(--rules)}.homepage-editor__reset{margin:0}.homepage-preview{margin-top:24px;border-top:2px solid var(--rules);padding-top:12px}
+.placement-targets h2{margin:0;font-size:1.1rem}.placement-targets form{display:grid;gap:8px;justify-items:start;margin:0}.placement-targets fieldset{margin:0;padding:0;border:0;min-width:0}.placement-targets label{overflow-wrap:anywhere}.placement-targets__removed{margin:0;overflow-wrap:anywhere}
+.placement-crumb a:last-child{min-width:0;overflow-wrap:anywhere}
+.settings-sections{display:flex;flex-wrap:wrap;gap:4px 14px;border-bottom:1px solid var(--rules)}.settings-sections a{display:inline-flex;min-height:44px;align-items:center;color:var(--action)}.settings-sections a[aria-current=page]{font-weight:700;text-decoration:underline}
+.settings-form{display:grid;gap:12px;padding-top:14px}.settings-form label{display:grid;gap:5px;font:600 .85rem var(--sans)}.settings-form input,.settings-form textarea{box-sizing:border-box;width:100%;min-height:44px;padding:9px 10px;border:1px solid var(--control-border);border-radius:4px;background:transparent;color:inherit;font:400 1rem/1.5 var(--serif)}.settings-form textarea{resize:vertical}.settings-preview{overflow-wrap:anywhere}.settings-preview__brand{font-size:1.6rem;font-weight:600}

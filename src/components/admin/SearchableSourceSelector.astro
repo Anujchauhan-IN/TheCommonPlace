@@ -3,7 +3,7 @@ import Icon from '../Icon.astro';
 
 interface Option { id: string; label: string; bookId?: string; authorIds?: string[] }
 interface Props {
-  kind: 'author'|'book'|'edition'|'topic';
+  kind: 'author'|'book'|'edition'|'topic'|'excerpt';
   label: string;
   name: string;
   options: Option[];

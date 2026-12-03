@@ -1,0 +1,11 @@
+---
+import { isCurrentSection, PRIMARY_NAVIGATION } from '../lib/navigation';
+import Icon from './Icon.astro';
+
+const path = Astro.url.pathname;
+---
+<nav class="mobile-tabbar" aria-label="Primary navigation">
+  <ul>
+    {PRIMARY_NAVIGATION.map((item) => <li><a href={item.href} aria-current={isCurrentSection(item.href, path) ? 'page' : undefined}><Icon name={item.icon} size={22} /><span>{item.label}</span></a></li>)}
+  </ul>
+</nav>
