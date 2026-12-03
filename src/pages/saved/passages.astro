@@ -1,0 +1,24 @@
+---
+/** Current content for up to 20 saved identifiers. Withdrawn passages are simply absent. */
+import { z } from 'zod';
+import PublicPassage from '../../components/PublicPassage.astro';
+import { loadExcerptSubset } from '../../lib/content-repository';
+import { createPublicSupabaseClient } from '../../server/supabase';
+
+export const partial = true;
+
+Astro.response.headers.set('Cache-Control', 'no-store');
+Astro.response.headers.set('X-Robots-Tag', 'noindex');
+const ids = z.array(z.uuid()).min(1).max(20).safeParse((Astro.url.searchParams.get('ids') ?? '').split(','));
+if (!ids.success) return new Response('Invalid request', { status: 400, headers: { 'cache-control': 'no-store' } });
+const archive = createPublicSupabaseClient(Astro) ? await loadExcerptSubset(Astro, [...new Set(ids.data)]).catch(() => null) : null;
+if (!archive) return new Response('Unavailable', { status: 503, headers: { 'cache-control': 'no-store', 'retry-after': '60' } });
+---
+<div data-saved-result>
+  {archive.excerpts.map((excerpt) => (
+    <div class="saved__item" data-saved-id={excerpt.id}>
+      <PublicPassage excerpt={excerpt} />
+      <button type="button" class="saved__remove" data-remove={excerpt.id}>Remove</button>
+    </div>
+  ))}
+</div>

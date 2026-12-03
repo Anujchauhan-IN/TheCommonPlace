@@ -1,0 +1,102 @@
+---
+interface Props {
+  /** Absent for development fixtures, which cannot be saved. */
+  excerptId?: string | undefined;
+  url: string;
+  title: string;
+  copyText: string;
+}
+
+const { excerptId, url, title, copyText } = Astro.props;
+---
+
+<div class="reading-tools" data-reading-tools data-excerpt-id={excerptId} data-share-url={url} data-share-title={title} hidden>
+  <div class="reading-tools__size" role="group" aria-label="Reading text size">
+    <button type="button" data-size-step="-1" aria-label="Smaller text">A−</button>
+    <span data-size-value aria-live="polite"></span>
+    <button type="button" data-size-step="1" aria-label="Larger text">A+</button>
+  </div>
+  {excerptId && <button type="button" data-save aria-pressed="false">Save</button>}
+  <button type="button" data-copy>Copy</button>
+  <button type="button" data-share>Share</button>
+  <p role="status" data-tool-status></p>
+  <textarea data-copy-text readonly rows="8" aria-label="Text to copy" hidden>{copyText}</textarea>
+</div>
+
+<script>
+  import { addBookmark, deviceStorage, FONT_SIZES, readBookmarks, readFontSize, removeBookmarks, saveFontSize } from '../lib/reader';
+
+  const tools = document.querySelector<HTMLElement>('[data-reading-tools]');
+  if (tools) {
+    const store = deviceStorage();
+    const status = tools.querySelector<HTMLElement>('[data-tool-status]');
+    const text = tools.querySelector<HTMLTextAreaElement>('[data-copy-text]');
+    const say = (message: string) => { if (status) status.textContent = message; };
+
+    let size = readFontSize(store);
+    const steps = [...tools.querySelectorAll<HTMLButtonElement>('[data-size-step]')];
+    const showSize = () => {
+      document.documentElement.dataset.readingSize = String(size);
+      const value = tools.querySelector('[data-size-value]');
+      if (value) value.textContent = `${size}px`;
+      for (const step of steps) step.disabled = size === FONT_SIZES[Number(step.dataset.sizeStep) < 0 ? 0 : FONT_SIZES.length - 1];
+    };
+    for (const step of steps) step.addEventListener('click', () => {
+      const index = FONT_SIZES.findIndex((item) => item === size) + Number(step.dataset.sizeStep);
+      size = FONT_SIZES[index] ?? size;
+      showSize();
+      say(saveFontSize(store, size) ? '' : 'This browser did not keep the text size.');
+    });
+    showSize();
+
+    const id = tools.dataset.excerptId;
+    const save = tools.querySelector<HTMLButtonElement>('[data-save]');
+    const showSaved = () => {
+      const saved = Boolean(id && readBookmarks(store)?.includes(id));
+      save?.setAttribute('aria-pressed', String(saved));
+      if (save) save.textContent = saved ? 'Saved' : 'Save';
+    };
+    save?.addEventListener('click', () => {
+      if (!id) return;
+      if (save.getAttribute('aria-pressed') === 'true') {
+        say(removeBookmarks(store, [id]) ? 'Removed from My Commonplace.' : 'This browser did not allow the change.');
+      } else {
+        const result = addBookmark(store, id);
+        say(result === 'saved' ? 'Saved on this device.' : result === 'full' ? 'My Commonplace is full. Remove a saved passage first.' : 'This browser did not allow saving.');
+      }
+      showSaved();
+    });
+    showSaved();
+    window.addEventListener('storage', showSaved);
+
+    const copy = async (value: string, done: string) => {
+      try {
+        await navigator.clipboard.writeText(value);
+        if (text) text.hidden = true;
+        say(done);
+      } catch {
+        // Clipboard access can be refused; the reader can still copy the selected text by hand.
+        if (text) { text.value = value; text.hidden = false; text.focus(); text.select(); }
+        say('Copying was not allowed. The text is selected so you can copy it.');
+      }
+    };
+    const full = text?.value ?? '';
+    tools.querySelector('[data-copy]')?.addEventListener('click', () => void copy(full, 'Copied with attribution.'));
+    tools.querySelector('[data-share]')?.addEventListener('click', () => void (async () => {
+      const url = tools.dataset.shareUrl ?? window.location.href;
+      if (typeof navigator.share === 'function') {
+        try {
+          await navigator.share({ title: tools.dataset.shareTitle ?? document.title, url });
+          say('');
+          return;
+        } catch (error) {
+          // The reader closed the share sheet.
+          if (error instanceof DOMException && error.name === 'AbortError') return;
+        }
+      }
+      await copy(url, 'Link copied.');
+    })());
+
+    tools.hidden = false;
+  }
+</script>

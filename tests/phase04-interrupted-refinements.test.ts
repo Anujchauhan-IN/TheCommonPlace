@@ -55,7 +55,7 @@ describe('Phase 04.3 interrupted refinement completion',()=>{
 
   it('distinguishes empty public directories from unsuccessful searches',()=>{
     for(const [path,empty,miss] of [['src/pages/authors/index.astro','No published authors yet','No matching authors'],['src/pages/books/index.astro','No published books yet','No matching books']] as const){const page=read(path);expect(page).toContain(empty);expect(page).toContain(miss);}
-    expect(read('src/pages/excerpts/index.astro')).toContain('No published passages yet');
+    expect(read('src/components/ExcerptBrowser.astro')).toContain('No published passages yet');
     expect(read('src/pages/topics/index.astro')).toContain('No published topics yet');
   });
 

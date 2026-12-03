@@ -1,6 +1,31 @@
 ---
-import BaseLayout from '../../layouts/BaseLayout.astro'; import DirectorySearch from '../../components/DirectorySearch.astro'; import Pagination from '../../components/Pagination.astro'; import { loadPublicArchive } from '../../lib/content-repository';
-const { authors, getExcerptsByAuthor }=await loadPublicArchive(Astro);
-const q=(Astro.url.searchParams.get('q')??'').trim().slice(0,200); const requested=Number.parseInt(Astro.url.searchParams.get('page')??'1',10); const filtered=authors.filter((item)=>!q||item.name.toLocaleLowerCase().includes(q.toLocaleLowerCase())).sort((a,b)=>a.name.localeCompare(b.name)); const size=8; const total=Math.max(1,Math.ceil(filtered.length/size)); const page=Number.isFinite(requested)?Math.min(Math.max(requested,1),total):1; const visible=filtered.slice((page-1)*size,page*size);
+import DirectorySearch from '../../components/DirectorySearch.astro';
+import Pagination from '../../components/Pagination.astro';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { listAuthors, parseSearchQuery } from '../../lib/discovery';
+
+const { q, page } = parseSearchQuery(Astro.url.searchParams);
+const results = await listAuthors(Astro, q, page).catch(() => null);
+if (!results) Astro.response.status = 503;
 ---
-<BaseLayout title="Authors — The Commonplace"><header class="page-intro"><p class="eyebrow">Directory</p><h1>Authors</h1><p>Browse authors represented by passages in the archive.</p></header><DirectorySearch label="Filter authors" value={q} placeholder="Author name" /><div data-directory-results><p class="directory-count">{filtered.length} {filtered.length===1?'author':'authors'}</p>{visible.length ? <ol class="directory-list author-directory">{visible.map((author)=><li><a href={'/authors/'+author.slug}><span><strong>{author.name}</strong>{author.lifespan&&<small>{author.lifespan}</small>}</span><span>{getExcerptsByAuthor(author.slug).length} {getExcerptsByAuthor(author.slug).length===1?'passage':'passages'} →</span></a></li>)}</ol>:q?<div class="inline-empty"><h2>No matching authors</h2><p>Try a different name.</p><a href="/authors">Clear filter</a></div>:<div class="inline-empty"><h2>No published authors yet</h2><p>Authors appear here after an eligible passage associated with them is published.</p></div>}<Pagination current={page} total={total} path="/authors" query={{q:q||undefined}} /></div></BaseLayout>
+<BaseLayout title="Authors — The Commonplace">
+  <header class="page-intro"><p class="eyebrow">Directory</p><h1>Authors</h1><p>Browse authors represented by passages in the archive.</p></header>
+  <DirectorySearch label="Filter authors" value={q} placeholder="Author name" />
+  <div data-directory-results>
+    {!results ? (
+      <div class="inline-empty" role="alert"><h2>Authors could not be loaded</h2><p>This is temporary. Try again shortly.</p></div>
+    ) : (
+      <>
+        <p class="directory-count">{results.total} {results.total === 1 ? 'author' : 'authors'}</p>
+        {results.items.length ? (
+          <ol class="directory-list author-directory">{results.items.map(({ author, count }) => <li><a href={'/authors/' + author.slug}><span><strong>{author.name}</strong>{author.lifespan && <small>{author.lifespan}</small>}</span><span>{count} {count === 1 ? 'passage' : 'passages'} →</span></a></li>)}</ol>
+        ) : q ? (
+          <div class="inline-empty"><h2>No matching authors</h2><p>Try a different name.</p><a href="/authors">Clear filter</a></div>
+        ) : (
+          <div class="inline-empty"><h2>No published authors yet</h2><p>Authors appear here after an eligible passage associated with them is published.</p></div>
+        )}
+        <Pagination current={results.page} total={results.pages} path="/authors" query={{ q: q || undefined }} />
+      </>
+    )}
+  </div>
+</BaseLayout>

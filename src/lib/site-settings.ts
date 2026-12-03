@@ -25,7 +25,9 @@ export const infoPage = (slug: InfoSlug, brand: string): { heading: string; buil
   'editorial-policy': { heading: 'Editorial policy', builtIn: ['Passages are selected and published by the administrator. Attribution and available source details are shown without inventing missing metadata.', 'The archive preserves paragraph breaks and source wording in plain text.'] },
   privacy: { heading: 'Privacy', builtIn: [
     `You can read ${brand} without an account. The website has no reader accounts, analytics, advertising or tracking, and reading its public pages sets no cookies. Its fonts and scripts are served by the website itself.`,
-    'If you change the colour theme, that choice is kept in your browser\'s local storage. It stays on your device and is not sent to us. Clearing your browser data removes it.',
+    'Your colour theme, reading text size and saved passages are kept in your browser\'s local storage. The theme and text size stay on your device. For saved passages only an identifier for each is stored, and clearing your browser data removes all of these.',
+    'Opening My Commonplace sends the identifiers of your saved passages to this website so that it can show their current text. We do not store them or link them to you, but they are part of the requested address, so hosting logs may record them.',
+    'Copy and Share use your device\'s own clipboard and sharing features, and only when you choose them.',
     'The services that host the website and its database process each request in order to answer it, and may keep technical logs such as IP address, time, requested page and browser type.',
     'Signing in is only for the administrator. It uses an email address, a password and a second verification step, handled by our authentication provider. It sets cookies that keep the administrator signed in and protect forms; the website records administrative sessions and actions; and unsaved writing may be kept in the administrator\'s own browser.',
     'If a contact address is published here and you write to it, your address and message are received by email and used to read and answer you.',

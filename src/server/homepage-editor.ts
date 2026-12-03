@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { Database } from '../../database.types';
 import type { PublicArchive } from '../lib/content-repository';
 import type { HomepageSectionConfiguration, HomepageSelection } from '../lib/homepage-repository';
+import { isAttributedTo } from '../lib/public-fixtures';
 
 type AdminClient = SupabaseClient<Database>;
 type Rpc = (name: string, args: Record<string, unknown>) => PromiseLike<{ error: { code?: string; details?: string | null } | null }>;
@@ -127,7 +128,7 @@ export function previewInput(draft: DraftSection[]): { sections: HomepageSection
 export function passageWarning(archive: PublicArchive, section: DraftSection, excerptId: string): string | null {
   const excerpt = archive.getExcerptById(excerptId);
   if (!excerpt) return 'Not published: hidden on the website until it is published again.';
-  if (section.key === 'author' && (!section.entityId || archive.getAuthorById(section.entityId)?.slug !== excerpt.authorSlug)) return 'Not by the selected author: not shown.';
+  if (section.key === 'author' && (!section.entityId || !isAttributedTo(excerpt, archive.getAuthorById(section.entityId)?.slug))) return 'Not by the selected author: not shown.';
   if (section.key === 'bookshelf' && (!section.entityId || archive.getBookById(section.entityId)?.slug !== excerpt.bookSlug)) return 'Not from the selected book: not shown.';
   return null;
 }

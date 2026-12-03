@@ -7,9 +7,10 @@ import PassageLink from './PassageLink.astro';
 import PassageText from './PassageText.astro';
 import SectionHeading from './SectionHeading.astro';
 
-interface Props { content: HomepageContent }
+/** `loadMore` offers older passages in place; the administration preview leaves it off. */
+interface Props { content: HomepageContent; loadMore?: boolean }
 
-const { content } = Astro.props;
+const { content, loadMore = false } = Astro.props;
 ---
 {content.map((section) => section.key === 'featured' ? (
   <section class="home-section featured" aria-labelledby="featured-heading">
@@ -70,8 +71,44 @@ const { content } = Astro.props;
       ))}
     </ol>
     <div class="recent-more">
-      {section.hasMore && <a class="button-link" href="/excerpts?page=2">Load 10 more</a>}
+      {section.hasMore && (loadMore && section.next
+        ? <a class="button-link" href={`/?before=${encodeURIComponent(section.next)}`} data-load-more>Load more</a>
+        : <a class="button-link" href="/excerpts">More recent passages</a>)}
       <ExcerptAction href="/excerpts" label="Browse all excerpts" />
     </div>
+    <p class="sr-only" role="status" data-load-status></p>
   </section>
 ))}
+
+<script>
+  // Without this script the same link opens the older passages as a page of their own.
+  const more = document.querySelector<HTMLAnchorElement>('a[data-load-more]');
+  const list = document.querySelector('.recent-list');
+  const status = document.querySelector('[data-load-status]');
+  let loading = false;
+  more?.addEventListener('click', (event) => {
+    if (!list || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    if (loading) return;
+    loading = true;
+    if (status) status.textContent = 'Loading more passages…';
+    void (async () => {
+      try {
+        const reply = await fetch(more.href, { headers: { accept: 'text/html' } });
+        const next = reply.ok ? new DOMParser().parseFromString(await reply.text(), 'text/html').querySelector('[data-recent-batch]') : null;
+        if (!next) throw new Error('batch_unavailable');
+        const shown = new Set([...list.querySelectorAll('a')].map((link) => link.getAttribute('href')));
+        const added = [...next.querySelectorAll('.recent-list > li')].filter((item) => !shown.has(item.querySelector('a')?.getAttribute('href') ?? null));
+        for (const item of added) list.appendChild(item);
+        added[0]?.querySelector('a')?.focus({ preventScroll: true });
+        const following = next.querySelector('a[data-load-more]')?.getAttribute('href');
+        if (following) more.setAttribute('href', following);
+        else more.remove();
+        if (status) status.textContent = added.length ? `${added.length} more ${added.length === 1 ? 'passage' : 'passages'} loaded.` : 'No older passages.';
+        loading = false;
+      } catch {
+        window.location.assign(more.href);
+      }
+    })();
+  });
+</script>

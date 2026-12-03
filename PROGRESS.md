@@ -16,7 +16,7 @@ Last updated: 2 December 2026
 - [x] Phase 03 — Database and authentication
 - [ ] Phase 04 — Content administration
 - [ ] Phase 05 — Website administration
-- [ ] Phase 06 — Search and reader utilities
+- [x] Phase 06 — Search and reader utilities
 - [ ] Phase 07 — Reader contact (email only)
 - [ ] Phase 08 — Editorial and SEO readiness
 - [ ] Phase 09 — Comprehensive verification
@@ -771,5 +771,56 @@ Operator-confirmed: migration `20261201040410` applied and `database.types.ts` r
 
 **Bulk permanent deletion is closed.**
 
+## Phase 06.1 search, filtering and pagination (3 December 2026) — closed
+- Plan version 3.4 records the approved Phase 06 decisions.
+- Append-only migration `20261203070110_public_search.sql` (applied by the operator, who also passed `phase06_1.sql` on the configured project and regenerated `database.types.ts`): `excerpt_search` (tsvector and names, GIN and trigram indexes, public-read RLS), refresh triggers (the only definer functions), and invoker functions `search_excerpts`, `search_directory` and `random_excerpt` (used from 06.2). `database.types.ts` is hand-extended until regenerated. The index is excluded from content export.
+- `/search` and `/excerpts` share one filter form with collapsed filters, quoted phrases, partial names, four sorts and 20 per page. Directories search and page in the database.
+- Public reads page through every row; standalone source titles are shown; a co-authored passage is listed under each of its authors, though attribution still names the first.
+- Verified: type check, lint, 247 unit tests, 91 browser tests (includes the build), all 16 SQL scripts on local PGlite, and five deliberate defects each detected by `phase06_1.sql`.
+- Measured on local PGlite (Android), 5,000 synthetic passages, anonymous: browse about 50 ms, keyword 120 to 150 ms, partial author 150 to 200 ms, book directory 60 to 140 ms, author directory 550 to 740 ms.
+- **Measured limitation:** anonymous queries do not use the GIN indexes under RLS (confirmed with sequential scans disabled; the owner role does use them). Reading the authors table alone took about 480 ms at that size because of the existing `authors_public_read` policy.
+- Closing changes: every attributed author is shown in the work's order; the homepage and detail pages load only their own records; detail pages are paged at 20; the homepage's "Load 10 more" link (which skipped passages once pages held 20) is now "More recent passages".
+- Read-only E2E on the configured project (`harness/e2e/09-discovery.e2e.ts`): 2 passed. Only 2 passages and no public authors, books or topics exist, so author, book and topic detail pages, partial names and author filters were not exercised there.
+- Hosted medians (7 runs, anonymous, same tiny archive): REST baseline 171 ms; search 117 to 122 ms; directories 82 to 129 ms. These say nothing about larger archives. RLS unchanged.
+
+## Phase 06.2 reader utilities (3 December 2026) — closed
+- Reading view: text size (16 to 24px, default now 18px), save, copy with known attribution only, share with copy fallback, page reference and source URL (the edition's when the excerpt has none).
+- `/saved` reads identifiers from this browser and fetches 20 at a time from `/saved/passages`. `/random` is linked from the menu, `/excerpts` and `/search`; only the menu link on a passage excludes that passage.
+- Theme preference is preserved beside the new `fontSize`. Built-in privacy text updated; no saved privacy text overrode it on 3 December 2026.
+
+## Phase 06 consolidated verification
+- Type check and lint clean; 254 unit tests; 95 browser tests (includes the build); read-only E2E 09 and 10 (2 and 2 passed); `git diff --check`. SQL scripts not repeated (migration unchanged).
+- Not covered: Android share sheet and on-device clipboard, screen reader, Firefox and WebKit, the Playwright `e2e/` specs, co-authored and standalone-source records on the configured project (unit tests only).
+
+Two omissions were found after this verification; see the corrections below.
+
+## Scalability and Phase 09 items from Phase 06
+- Anonymous search does not use the GIN indexes under RLS, so it scans the search table.
+- `authors_public_read` is the slow part of author listing (about 480 ms for 300 authors and 5,000 passages on local PGlite). Re-measure on a populated hosted archive; changing the policy needs approval.
+- `/search` and `/excerpts` load every public author, book and topic as filter options.
+- Author pages read the identifiers of all of that author's passages in their own works to list the works.
+- Related passages are chosen from the newest 20 of each relation, so an older, closer match can be missed.
+- Admin homepage and placement pages still load the whole public archive.
+- Page-number paging can shift when content is published while a reader pages through.
+- Directory searches and refresh triggers have not been tested under concurrent edits (include with the Phase 09 concurrency checks).
+
+## Phase 06 corrections (3 December 2026) — closed
+- "Recently added" loads older passages in place, 10 at a time. Paging is keyed on publication time and identifier, so publishing meanwhile causes no repeats or skips. Without JavaScript the same link opens `/?before=…`. Visible placements stay excluded; a placement changed while a reader is paging can still alter what the later batches leave out.
+- The author spotlight accepts any co-author; an explicit excerpt author still replaces the work's authors. Placing from an excerpt keeps a spotlight already on one of its co-authors, otherwise uses the first author and asks before replacing, as before.
+- Append-only migration `20261203080110_spotlight_coauthors.sql` (applied by the operator), needed because `admin_save_homepage` itself compared only the first author. It replaces that function with two checks changed; no table, policy, grant or data change, and generated types are unaffected.
+- Verified (focused): type check, lint, build, recent-paging, homepage and placement unit tests, 8 browser tests, `phase06_3.sql` and `phase05_1.sql` on local PGlite (`phase06_3.sql` fails against the previous function), and a read-only check of the paging filter against the configured project (2 public passages).
+- Operator-confirmed: migration applied and rollback verification passed on the configured project with zero leftover rows.
+- Not run: multi-batch paging and co-author spotlight saving through the application on the configured project (Phase 09).
+
+**Phase 06 is closed.**
+
+## Deferred to Phase 09 from Phase 06 (mandatory before launch)
+- **Realistic dataset verification:** repeat search, filter, sort, paging, related-passage, "load more" and reader checks on a populated archive with co-authored works, standalone source titles, translators, BCE and unknown years, and more than one batch of recent passages.
+- **Populated directory testing:** authors, books and topics directories and detail pages with enough records for several pages, including co-authors.
+- **Search scalability checks:** measure hosted search, directory and homepage times at realistic and large sizes, including the unused GIN indexes under RLS and the `authors_public_read` cost; changing a policy or the architecture needs approval.
+- **Multi-batch homepage pagination:** on the configured project with more than two batches of recent passages, check "Load more" and the `/?before=` fallback without JavaScript for order, repeats and gaps, including publication while a reader is paging.
+- **Hosted co-author spotlight:** through the application on the configured project, choose a non-first co-author in the homepage editor and the placement page, confirm warnings, save and public rendering, then restore the saved homepage.
+- Records for these checks must be isolated test data created with approval; existing content is never deleted.
+
 ## Next phase
-Phase 06, search and reader utilities. Not started.
+Phase 07, reader contact. Not started.

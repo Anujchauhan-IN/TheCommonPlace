@@ -1,13 +1,16 @@
 ---
+import ExcerptBrowser from '../../components/ExcerptBrowser.astro';
 import BaseLayout from '../../layouts/BaseLayout.astro';
-import PublicPassage from '../../components/PublicPassage.astro';
-import Pagination from '../../components/Pagination.astro';
-import { loadPublicArchive } from '../../lib/content-repository';
-const { excerpts, getExcerptAuthor } = await loadPublicArchive(Astro);
-const sort = Astro.url.searchParams.get('sort') === 'author' ? 'author' : 'recent';
-const requestedPage = Number.parseInt(Astro.url.searchParams.get('page') ?? '1', 10);
-const sorted = [...excerpts].sort((a,b) => sort === 'author' ? getExcerptAuthor(a).name.localeCompare(getExcerptAuthor(b).name) || a.slug.localeCompare(b.slug) : b.publishedOrder - a.publishedOrder);
-const pageSize = 10; const totalPages = Math.max(1, Math.ceil(sorted.length / pageSize)); const page = Number.isFinite(requestedPage) ? Math.min(Math.max(requestedPage, 1), totalPages) : 1;
-const visible = sorted.slice((page - 1) * pageSize, page * pageSize);
+import { loadExcerptBrowser } from '../../server/excerpt-browser';
+
+const browser = await loadExcerptBrowser(Astro, true);
+if (browser instanceof Response) return browser;
+if (browser.failed) {
+  Astro.response.status = 503;
+  Astro.response.headers.set('Retry-After', '60');
+}
 ---
-<BaseLayout title="Excerpts — The Commonplace" description="Browse complete published passages in The Commonplace."><header class="page-intro"><p class="eyebrow">Archive</p><h1>Excerpts</h1><p>Browse complete passages from literature, philosophy, history, and political thought.</p></header><nav class="sort-links" aria-label="Sort excerpts"><span>Sort by</span><a href="/excerpts" aria-current={sort === 'recent' ? 'page' : undefined}>Recently added</a><a href="/excerpts?sort=author" aria-current={sort === 'author' ? 'page' : undefined}>Author</a></nav>{visible.length ? <div class="passage-list">{visible.map((excerpt) => <PublicPassage excerpt={excerpt} />)}</div> : <div class="inline-empty"><h2>No published passages yet</h2><p>Passages appear here once they are published.</p></div>}<Pagination current={page} total={totalPages} path="/excerpts" query={{ sort: sort === 'author' ? sort : undefined }} /></BaseLayout>
+<BaseLayout title="Excerpts — The Commonplace" description="Browse complete published passages in The Commonplace.">
+  <header class="page-intro"><p class="eyebrow">Archive</p><h1>Excerpts</h1><p>Browse complete passages from literature, philosophy, history, and political thought.</p></header>
+  <ExcerptBrowser path="/excerpts" {...browser} />
+</BaseLayout>

@@ -1,4 +1,16 @@
 ---
-import BaseLayout from '../layouts/BaseLayout.astro'; import EmptyState from '../components/EmptyState.astro';
+import ExcerptBrowser from '../components/ExcerptBrowser.astro';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { loadExcerptBrowser } from '../server/excerpt-browser';
+
+const browser = await loadExcerptBrowser(Astro, false);
+if (browser instanceof Response) return browser;
+if (browser.failed) {
+  Astro.response.status = 503;
+  Astro.response.headers.set('Retry-After', '60');
+}
 ---
-<BaseLayout title="Search — The Commonplace" noindex={true}><EmptyState title="Search is not available yet" message="You can browse passages by excerpt, author, book or topic."><a class="button-link" href="/excerpts">Browse excerpts</a></EmptyState></BaseLayout>
+<BaseLayout title="Search — The Commonplace" noindex={true}>
+  <header class="page-intro"><p class="eyebrow">Archive</p><h1>Search</h1></header>
+  <ExcerptBrowser path="/search" {...browser} />
+</BaseLayout>

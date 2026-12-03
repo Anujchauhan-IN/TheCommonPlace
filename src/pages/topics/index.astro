@@ -1,6 +1,32 @@
 ---
-import BaseLayout from '../../layouts/BaseLayout.astro'; import DirectorySearch from '../../components/DirectorySearch.astro'; import TopicIcon from '../../components/TopicIcon.astro'; import { loadPublicArchive } from '../../lib/content-repository';
-const { topics,getExcerptsByTopic }=await loadPublicArchive(Astro);
-const q=(Astro.url.searchParams.get('q')??'').trim().slice(0,200); const filtered=topics.filter((topic)=>!q||topic.name.toLocaleLowerCase().includes(q.toLocaleLowerCase()));
+import DirectorySearch from '../../components/DirectorySearch.astro';
+import Pagination from '../../components/Pagination.astro';
+import TopicIcon from '../../components/TopicIcon.astro';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { listTopics, parseSearchQuery } from '../../lib/discovery';
+
+const { q, page } = parseSearchQuery(Astro.url.searchParams);
+const results = await listTopics(Astro, q, page).catch(() => null);
+if (!results) Astro.response.status = 503;
 ---
-<BaseLayout title="Topics — The Commonplace"><header class="page-intro topics-intro"><p class="eyebrow">Topics</p><h1>Browse by Topic</h1><p>Explore passages and writings by subject. Find ideas, arguments, and reflections across enduring themes.</p></header><DirectorySearch label="Filter topics" value={q} placeholder="Topic name" /><div data-directory-results><p class="directory-count">{filtered.length} {filtered.length===1?'topic':'topics'}</p>{filtered.length===0&&(q?<div class="inline-empty"><h2>No matching topics</h2><p>Try a different name.</p><a href="/topics">Clear filter</a></div>:<div class="inline-empty"><h2>No published topics yet</h2><p>Topics appear here after an eligible passage assigned to them is published.</p></div>)}<div class="topic-directory">{filtered.map((topic)=>{const count=getExcerptsByTopic(topic.slug).length;return <a href={'/topics/'+topic.slug}><TopicIcon name={topic.icon}/><span><strong>{topic.name}</strong><small>{count} {count===1?'excerpt':'excerpts'}</small></span><span aria-hidden="true">→</span></a>})}</div></div><aside class="directory-callout"><span><strong>Can’t find a topic?</strong><small>Browse every passage or explore by author or book.</small></span><a href="/excerpts">All excerpts →</a></aside></BaseLayout>
+<BaseLayout title="Topics — The Commonplace">
+  <header class="page-intro topics-intro"><p class="eyebrow">Topics</p><h1>Browse by Topic</h1><p>Explore passages and writings by subject. Find ideas, arguments, and reflections across enduring themes.</p></header>
+  <DirectorySearch label="Filter topics" value={q} placeholder="Topic name" />
+  <div data-directory-results>
+    {!results ? (
+      <div class="inline-empty" role="alert"><h2>Topics could not be loaded</h2><p>This is temporary. Try again shortly.</p></div>
+    ) : (
+      <>
+        <p class="directory-count">{results.total} {results.total === 1 ? 'topic' : 'topics'}</p>
+        {results.total === 0 && (q ? (
+          <div class="inline-empty"><h2>No matching topics</h2><p>Try a different name.</p><a href="/topics">Clear filter</a></div>
+        ) : (
+          <div class="inline-empty"><h2>No published topics yet</h2><p>Topics appear here after an eligible passage assigned to them is published.</p></div>
+        ))}
+        <div class="topic-directory">{results.items.map(({ topic, count }) => <a href={'/topics/' + topic.slug}><TopicIcon name={topic.icon} /><span><strong>{topic.name}</strong><small>{count} {count === 1 ? 'excerpt' : 'excerpts'}</small></span><span aria-hidden="true">→</span></a>)}</div>
+        <Pagination current={results.page} total={results.pages} path="/topics" query={{ q: q || undefined }} />
+      </>
+    )}
+  </div>
+  <aside class="directory-callout"><span><strong>Can’t find a topic?</strong><small>Browse every passage or explore by author or book.</small></span><a href="/excerpts">All excerpts →</a></aside>
+</BaseLayout>

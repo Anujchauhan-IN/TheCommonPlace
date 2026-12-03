@@ -6,7 +6,7 @@
 
   const readPreferences = () => {
     try {
-      return JSON.parse(localStorage.getItem(key) || '{}');
+      return JSON.parse(localStorage.getItem(key) || '{}') || {};
     } catch {
       return {};
     }
@@ -15,6 +15,10 @@
   const preferences = readPreferences();
   if (preferences.theme === 'light' || preferences.theme === 'dark') {
     root.dataset.theme = preferences.theme;
+  }
+  // Applied before first paint; the reading view's control writes the same preference.
+  if ([16, 18, 20, 22, 24].includes(preferences.fontSize)) {
+    root.dataset.readingSize = String(preferences.fontSize);
   }
 
   const isDark = () => root.dataset.theme === 'dark' ||

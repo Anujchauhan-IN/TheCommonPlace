@@ -1,6 +1,29 @@
 ---
-import BaseLayout from '../../layouts/BaseLayout.astro'; import Breadcrumbs from '../../components/Breadcrumbs.astro'; import PublicPassage from '../../components/PublicPassage.astro'; import TopicIcon from '../../components/TopicIcon.astro'; import EmptyState from '../../components/EmptyState.astro'; import { loadPublicArchive } from '../../lib/content-repository'; import { resolvePublicRedirect } from '../../server/public-redirects';
-const { getTopic,getExcerptsByTopic }=await loadPublicArchive(Astro);
-const topic=getTopic(Astro.params.slug??''); if(!topic){const target=await resolvePublicRedirect(Astro,Astro.url.pathname,(slug)=>Boolean(getTopic(slug)));if(target)return Astro.redirect(target,301);Astro.response.status=404;} const passages=topic?getExcerptsByTopic(topic.slug):[];
+import Breadcrumbs from '../../components/Breadcrumbs.astro';
+import EmptyState from '../../components/EmptyState.astro';
+import Pagination from '../../components/Pagination.astro';
+import PublicPassage from '../../components/PublicPassage.astro';
+import TopicIcon from '../../components/TopicIcon.astro';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { isPublicAddress, loadTopicPage } from '../../lib/public-pages';
+import { resolvePublicRedirect } from '../../server/public-redirects';
+
+const found = await loadTopicPage(Astro, Astro.params.slug ?? '');
+if (!found) {
+  const target = await resolvePublicRedirect(Astro, Astro.url.pathname, (slug) => isPublicAddress(Astro, 'topics', slug));
+  if (target) return Astro.redirect(target, 301);
+  Astro.response.status = 404;
+}
 ---
-<BaseLayout title={topic?topic.name+' — The Commonplace':'Topic not found — The Commonplace'}>{topic?<><Breadcrumbs items={[{label:'Topics',href:'/topics'},{label:topic.name}]}/><header class="topic-profile"><TopicIcon name={topic.icon}/><div><p class="eyebrow">Topic</p><h1>{topic.name}</h1><p>{topic.description}</p></div></header><section class="detail-passages"><h2>Passages on {topic.name}</h2>{passages.length?<div class="passage-list">{passages.map((item)=><PublicPassage excerpt={item}/>)}</div>:<div class="inline-empty"><h3>No passages yet</h3><p>This topic has no published passages in the fixture archive.</p></div>}</section></>:<EmptyState title="Topic not found" message="The requested topic is unavailable or the address is incorrect."><a class="button-link" href="/topics">Browse topics</a></EmptyState>}</BaseLayout>
+<BaseLayout title={found ? found.topic.name + ' — The Commonplace' : 'Topic not found — The Commonplace'}>
+  {found ? (
+    <>
+      <Breadcrumbs items={[{ label: 'Topics', href: '/topics' }, { label: found.topic.name }]} />
+      <header class="topic-profile"><TopicIcon name={found.topic.icon} /><div><p class="eyebrow">Topic</p><h1>{found.topic.name}</h1><p>{found.topic.description}</p></div></header>
+      <section class="detail-passages"><h2>Passages on {found.topic.name}</h2>{found.passages.items.length ? <div class="passage-list">{found.passages.items.map((item) => <PublicPassage excerpt={item} />)}</div> : <div class="inline-empty"><h3>No passages yet</h3><p>This topic has no published passages.</p></div>}</section>
+      <Pagination current={found.passages.page} total={found.passages.pages} path={Astro.url.pathname} />
+    </>
+  ) : (
+    <EmptyState title="Topic not found" message="The requested topic is unavailable or the address is incorrect."><a class="button-link" href="/topics">Browse topics</a></EmptyState>
+  )}
+</BaseLayout>

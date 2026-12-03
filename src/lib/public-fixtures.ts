@@ -20,16 +20,32 @@ export interface ExcerptFixture {
   title?: string;
   body: string;
   authorSlug: string;
+  authorSlugs?: string[];
+  /** Every attributed author, in the work's order. */
+  authors?: Attribution[];
   authorName?: string;
   bookSlug: string;
   bookTitle?: string;
+  sourceTitle?: string;
+  pageReference?: string;
+  sourceUrl?: string;
   topicSlugs: string[];
   chapter?: string;
   edition?: string;
   translator?: string;
   context?: string;
   publishedOrder: number;
+  /** The stored publication time, kept at full precision for paging. */
+  publishedAt?: string;
 }
+
+export interface Attribution { slug: string; name: string }
+
+export const attributedAuthors = (excerpt: ExcerptFixture, fallback: Attribution): Attribution[] => excerpt.authors?.length ? excerpt.authors : [fallback];
+/** True for the explicit author, or otherwise for any author of the work. */
+export const isAttributedTo = (excerpt: ExcerptFixture, authorSlug: string | undefined): boolean =>
+  Boolean(authorSlug) && (excerpt.authorSlugs ?? [excerpt.authorSlug]).includes(authorSlug as string);
+export const authorLine = (authors: Attribution[]): string => authors.map((author) => author.name).join(', ');
 
 export interface TopicFixture {
   id?: string;

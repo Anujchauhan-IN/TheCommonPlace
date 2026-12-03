@@ -1,4 +1,5 @@
 import type { APIContext } from 'astro';
+import type { Tables } from '../../database.types';
 import {
   authors as fixtureAuthors,
   books as fixtureBooks,
@@ -45,38 +46,57 @@ function archiveFrom(source: 'fixtures' | 'database', authors: AuthorFixture[], 
     getTopicById: (id) => topics.find((item) => item.id === id),
     getExcerptById: (id) => excerpts.find((item) => item.id === id),
     getExcerptAuthor: (excerpt) => getAuthor(excerpt.authorSlug) ?? { slug: '', name: 'Unknown author' },
-    getExcerptBook: (excerpt) => getBook(excerpt.bookSlug) ?? { slug: '', title: 'Unknown source', authorSlugs: [], workType: 'other' },
+    getExcerptBook: (excerpt) => getBook(excerpt.bookSlug) ?? { slug: '', title: excerpt.bookTitle ?? 'Unknown source', authorSlugs: [], workType: 'other' },
     getBookAuthors: (book) => book.authorSlugs.map((slug) => getAuthor(slug)).filter((item): item is AuthorFixture => Boolean(item)),
-    getExcerptsByAuthor: (slug) => excerpts.filter((item) => item.authorSlug === slug),
+    getExcerptsByAuthor: (slug) => excerpts.filter((item) => (item.authorSlugs ?? [item.authorSlug]).includes(slug)),
     getExcerptsByBook: (slug) => excerpts.filter((item) => item.bookSlug === slug),
     getExcerptsByTopic: (slug) => excerpts.filter((item) => item.topicSlugs.includes(slug)),
   };
 }
 
-const fixtureArchive = archiveFrom('fixtures', fixtureAuthors, fixtureBooks, fixtureTopics, fixtureExcerpts);
+export const fixtureArchive = archiveFrom('fixtures', fixtureAuthors, fixtureBooks, fixtureTopics, fixtureExcerpts);
 
-export async function loadPublicArchive(context: APIContext): Promise<PublicArchive> {
-  const supabase = createPublicSupabaseClient(context);
-  if (!supabase) return fixtureArchive;
-  const [authorsResult, booksResult, topicsResult, excerptsResult, bookAuthorsResult, excerptTopicsResult, editionsResult] = await Promise.all([
-    supabase.from('authors').select('id,name,slug,birth_year,death_year,lifespan_label'),
-    supabase.from('books').select('id,title,slug,work_type,publication_year,date_label'),
-    supabase.from('topics').select('id,name,slug,description'),
-    supabase.from('excerpts').select('id,slug,title,body,author_id,book_id,edition_id,context,chapter,page_reference,publish_at'),
-    supabase.from('book_authors').select('book_id,author_id,position'),
-    supabase.from('excerpt_topics').select('excerpt_id,topic_id'),
-    supabase.from('editions').select('id,title,translator'),
-  ]);
-  const failure = [authorsResult, booksResult, topicsResult, excerptsResult, bookAuthorsResult, excerptTopicsResult, editionsResult].find((result) => result.error);
-  if (failure?.error) throw new Error(`Public content query failed: ${failure.error.message}`);
-  const authorById = new Map((authorsResult.data ?? []).map((row) => [row.id, row]));
-  const topicById = new Map((topicsResult.data ?? []).map((row) => [row.id, row]));
-  const editionById = new Map((editionsResult.data ?? []).map((row) => [row.id, row]));
+// The Data API returns at most this many rows per request; the server may be configured lower.
+const READ_SIZE = 1000;
+
+/** Reads every matching row, so a large archive is never cut off. Queries need a unique order and an exact count. */
+export async function readAll<T>(read: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null; count: number | null }>): Promise<T[]> {
+  const rows: T[] = [];
+  for (;;) {
+    const { data, error, count } = await read(rows.length, rows.length + READ_SIZE - 1);
+    if (error) throw new Error(`Public content query failed: ${error.message}`);
+    rows.push(...(data ?? []));
+    if (!data?.length || (count !== null && rows.length >= count)) return rows;
+  }
+}
+
+const exact = { count: 'exact' } as const;
+const AUTHOR_COLUMNS = 'id,name,slug,birth_year,death_year,lifespan_label';
+const BOOK_COLUMNS = 'id,title,slug,work_type,publication_year,date_label';
+const TOPIC_COLUMNS = 'id,name,slug,description';
+const EXCERPT_COLUMNS = 'id,slug,title,body,author_id,book_id,edition_id,source_title,context,chapter,page_reference,source_url,publish_at';
+
+export interface Rows {
+  authors: Pick<Tables<'authors'>, 'id' | 'name' | 'slug' | 'birth_year' | 'death_year' | 'lifespan_label'>[];
+  books: Pick<Tables<'books'>, 'id' | 'title' | 'slug' | 'work_type' | 'publication_year' | 'date_label'>[];
+  topics: Pick<Tables<'topics'>, 'id' | 'name' | 'slug' | 'description'>[];
+  excerpts: Pick<Tables<'excerpts'>, 'id' | 'slug' | 'title' | 'body' | 'author_id' | 'book_id' | 'edition_id' | 'source_title' | 'context' | 'chapter' | 'page_reference' | 'source_url' | 'publish_at'>[];
+  bookAuthors: Pick<Tables<'book_authors'>, 'book_id' | 'author_id' | 'position'>[];
+  excerptTopics: Pick<Tables<'excerpt_topics'>, 'excerpt_id' | 'topic_id'>[];
+  editions: Pick<Tables<'editions'>, 'id' | 'title' | 'translator' | 'source_url'>[];
+}
+
+/** Keeps the order of the rows it is given. */
+export function archiveFromRows(rows: Rows): PublicArchive {
+  const authorById = new Map(rows.authors.map((row) => [row.id, row]));
+  const bookById = new Map(rows.books.map((row) => [row.id, row]));
+  const topicById = new Map(rows.topics.map((row) => [row.id, row]));
+  const editionById = new Map(rows.editions.map((row) => [row.id, row]));
   const bookAuthorIds = new Map<string, string[]>();
-  for (const row of [...(bookAuthorsResult.data ?? [])].sort((a, b) => a.position - b.position)) bookAuthorIds.set(row.book_id, [...(bookAuthorIds.get(row.book_id) ?? []), row.author_id]);
+  for (const row of [...rows.bookAuthors].sort((a, b) => a.position - b.position)) bookAuthorIds.set(row.book_id, [...(bookAuthorIds.get(row.book_id) ?? []), row.author_id]);
   const topicIds = new Map<string, string[]>();
-  for (const row of excerptTopicsResult.data ?? []) topicIds.set(row.excerpt_id, [...(topicIds.get(row.excerpt_id) ?? []), row.topic_id]);
-  const authors: AuthorFixture[] = (authorsResult.data ?? []).map((row) => {
+  for (const row of rows.excerptTopics) topicIds.set(row.excerpt_id, [...(topicIds.get(row.excerpt_id) ?? []), row.topic_id]);
+  const authors: AuthorFixture[] = rows.authors.map((row) => {
     const lifespan = row.lifespan_label ?? (
       row.birth_year !== null && row.death_year !== null
         ? `${row.birth_year}–${row.death_year}`
@@ -86,7 +106,7 @@ export async function loadPublicArchive(context: APIContext): Promise<PublicArch
       ? { id: row.id, slug: String(row.slug), name: row.name, lifespan }
       : { id: row.id, slug: String(row.slug), name: row.name };
   });
-  const books: BookFixture[] = (booksResult.data ?? []).map((row) => {
+  const books: BookFixture[] = rows.books.map((row) => {
     const authorSlugs = (bookAuthorIds.get(row.id) ?? [])
       .map((id) => String(authorById.get(id)?.slug ?? ''))
       .filter(Boolean);
@@ -97,16 +117,61 @@ export async function loadPublicArchive(context: APIContext): Promise<PublicArch
       ? { id: row.id, slug: String(row.slug), title: row.title, authorSlugs, workType: row.work_type, publicationLabel }
       : { id: row.id, slug: String(row.slug), title: row.title, authorSlugs, workType: row.work_type };
   });
-  const topics: TopicFixture[] = (topicsResult.data ?? []).map((row) => ({ id: row.id, slug: String(row.slug), name: row.name, description: row.description ?? '', icon: 'knowledge' }));
-  const excerpts: ExcerptFixture[] = (excerptsResult.data ?? []).map((row, index) => {
+  const topics: TopicFixture[] = rows.topics.map((row) => ({ id: row.id, slug: String(row.slug), name: row.name, description: row.description ?? '', icon: 'knowledge' }));
+  const excerpts: ExcerptFixture[] = rows.excerpts.map((row, index) => {
     const edition = row.edition_id ? editionById.get(row.edition_id) : undefined;
-    const effectiveAuthorId = row.author_id ?? (row.book_id ? bookAuthorIds.get(row.book_id)?.[0] : undefined);
-    const effectiveAuthor = effectiveAuthorId ? authorById.get(effectiveAuthorId) : undefined;
+    const authorIds = row.author_id ? [row.author_id] : (row.book_id ? bookAuthorIds.get(row.book_id) ?? [] : []);
+    const effectiveAuthor = authorIds[0] ? authorById.get(authorIds[0]) : undefined;
     const authorSlug = effectiveAuthor ? String(effectiveAuthor.slug) : '';
+    const attributed = authorIds.flatMap((id) => { const author = authorById.get(id); return author ? [{ slug: String(author.slug), name: author.name }] : []; });
+    const authorSlugs = attributed.map((author) => author.slug);
     const topicSlugs = (topicIds.get(row.id) ?? []).map((id) => String(topicById.get(id)?.slug ?? '')).filter(Boolean);
-    const bookRow = row.book_id ? (booksResult.data ?? []).find((book) => book.id === row.book_id) : undefined;
-    const base = { id: row.id, slug: String(row.slug), body: row.body, authorSlug, authorName: effectiveAuthor?.name ?? 'Unknown author', bookSlug: bookRow ? String(bookRow.slug) : '', bookTitle: bookRow?.title ?? 'Unknown source', topicSlugs, publishedOrder: Date.parse(row.publish_at ?? '') || -index };
-    return { ...base, ...(row.title ? { title: row.title } : {}), ...(row.context ? { context: row.context } : {}), ...(row.chapter ? { chapter: row.chapter } : {}), ...(edition?.title ? { edition: edition.title } : {}), ...(edition?.translator ? { translator: edition.translator } : {}) };
+    const bookRow = row.book_id ? bookById.get(row.book_id) : undefined;
+    // A standalone source title attributes a passage that has no work.
+    const bookTitle = bookRow?.title ?? (row.book_id ? undefined : row.source_title?.trim()) ?? 'Unknown source';
+    const base = { id: row.id, slug: String(row.slug), body: row.body, authorSlug, authorSlugs, authors: attributed, authorName: effectiveAuthor?.name ?? 'Unknown author', bookSlug: bookRow ? String(bookRow.slug) : '', bookTitle: bookTitle || 'Unknown source', topicSlugs, publishedOrder: Date.parse(row.publish_at ?? '') || -index, ...(row.publish_at ? { publishedAt: row.publish_at } : {}) };
+    return { ...base, ...(row.title ? { title: row.title } : {}), ...(row.context ? { context: row.context } : {}), ...(row.chapter ? { chapter: row.chapter } : {}), ...(edition?.title ? { edition: edition.title } : {}), ...(edition?.translator ? { translator: edition.translator } : {}), ...(!row.book_id && row.source_title?.trim() ? { sourceTitle: row.source_title.trim() } : {}), ...(row.page_reference ? { pageReference: row.page_reference } : {}), ...(row.source_url || edition?.source_url ? { sourceUrl: row.source_url || edition?.source_url || '' } : {}) };
   });
   return archiveFrom('database', authors, books, topics, excerpts);
+}
+
+/** The whole public archive, newest passages first and sources by name. */
+export async function loadPublicArchive(context: APIContext): Promise<PublicArchive> {
+  const supabase = createPublicSupabaseClient(context);
+  if (!supabase) return fixtureArchive;
+  const [authors, books, topics, excerpts, bookAuthors, excerptTopics, editions] = await Promise.all([
+    readAll((from, to) => supabase.from('authors').select(AUTHOR_COLUMNS, exact).order('name').order('id').range(from, to)),
+    readAll((from, to) => supabase.from('books').select(BOOK_COLUMNS, exact).order('title').order('id').range(from, to)),
+    readAll((from, to) => supabase.from('topics').select(TOPIC_COLUMNS, exact).order('name').order('id').range(from, to)),
+    readAll((from, to) => supabase.from('excerpts').select(EXCERPT_COLUMNS, exact).order('publish_at', { ascending: false }).order('id', { ascending: false }).range(from, to)),
+    readAll((from, to) => supabase.from('book_authors').select('book_id,author_id,position', exact).order('book_id').order('author_id').range(from, to)),
+    readAll((from, to) => supabase.from('excerpt_topics').select('excerpt_id,topic_id', exact).order('excerpt_id').order('topic_id').range(from, to)),
+    readAll((from, to) => supabase.from('editions').select('id,title,translator,source_url', exact).order('id').range(from, to)),
+  ]);
+  return archiveFromRows({ authors, books, topics, excerpts, bookAuthors, excerptTopics, editions });
+}
+
+/** Only the named passages, in the order given, with the sources needed to attribute them. */
+export async function loadExcerptSubset(context: APIContext, ids: string[], withTopics = false): Promise<PublicArchive> {
+  const supabase = createPublicSupabaseClient(context);
+  if (!supabase) throw new Error('Public content query failed: not configured');
+  const empty: Rows = { authors: [], books: [], topics: [], excerpts: [], bookAuthors: [], excerptTopics: [], editions: [] };
+  if (!ids.length) return archiveFromRows(empty);
+  const found = await readAll((from, to) => supabase.from('excerpts').select(EXCERPT_COLUMNS, exact).in('id', ids).order('id').range(from, to));
+  // A passage withdrawn since it was listed is simply absent.
+  const excerpts = ids.flatMap((id) => found.find((row) => row.id === id) ?? []);
+  const unique = (values: (string | null)[]) => [...new Set(values.filter((value): value is string => value !== null))];
+  const bookIds = unique(excerpts.map((row) => row.book_id));
+  const editionIds = unique(excerpts.map((row) => row.edition_id));
+  const [books, bookAuthors, editions] = await Promise.all([
+    bookIds.length ? readAll((from, to) => supabase.from('books').select(BOOK_COLUMNS, exact).in('id', bookIds).order('id').range(from, to)) : [],
+    bookIds.length ? readAll((from, to) => supabase.from('book_authors').select('book_id,author_id,position', exact).in('book_id', bookIds).order('book_id').order('author_id').range(from, to)) : [],
+    editionIds.length ? readAll((from, to) => supabase.from('editions').select('id,title,translator,source_url', exact).in('id', editionIds).order('id').range(from, to)) : [],
+  ]);
+  const authorIds = unique([...excerpts.map((row) => row.author_id), ...bookAuthors.map((row) => row.author_id)]);
+  const authors = authorIds.length ? await readAll((from, to) => supabase.from('authors').select(AUTHOR_COLUMNS, exact).in('id', authorIds).order('id').range(from, to)) : [];
+  const excerptTopics = withTopics ? await readAll((from, to) => supabase.from('excerpt_topics').select('excerpt_id,topic_id', exact).in('excerpt_id', ids).order('excerpt_id').order('topic_id').range(from, to)) : [];
+  const topicIds = unique(excerptTopics.map((row) => row.topic_id));
+  const topics = topicIds.length ? await readAll((from, to) => supabase.from('topics').select(TOPIC_COLUMNS, exact).in('id', topicIds).order('name').order('id').range(from, to)) : [];
+  return archiveFromRows({ authors, books, topics, excerpts, bookAuthors, excerptTopics, editions });
 }

@@ -1,10 +1,14 @@
 ---
 import HomepageSections from '../components/HomepageSections.astro';
 import BaseLayout from '../layouts/BaseLayout.astro';
-import { loadHomepageContent } from '../lib/homepage-repository';
+import { loadHomepageContent, loadRecentBatch, parseRecentCursor } from '../lib/homepage-repository';
 import { loadSiteSettings } from '../lib/site-settings';
 
-const [homepage, { brand }] = await Promise.all([loadHomepageContent(Astro), loadSiteSettings(Astro)]);
+// `?before=` is the crawlable page of older "recently added" passages.
+const before = Astro.url.searchParams.get('before');
+const cursor = before === null ? null : parseRecentCursor(before);
+if (before !== null && !cursor) return Astro.redirect('/', 302);
+const [homepage, { brand }] = await Promise.all([cursor ? loadRecentBatch(Astro, cursor) : loadHomepageContent(Astro), loadSiteSettings(Astro)]);
 if (homepage.status === 'error') {
   Astro.response.status = 503;
   Astro.response.headers.set('Retry-After', '60');
@@ -29,7 +33,15 @@ const content = homepage.status === 'ready' ? homepage.content : undefined;
     </section>
   )}
 
-  {content?.length === 0 && (
+  {cursor && content && (
+    <div data-recent-batch>
+      <h1 class="sr-only">Earlier passages</h1>
+      <p><a class="button-link" href="/">Back to the latest</a></p>
+      {content.length ? <HomepageSections content={content} loadMore={true} /> : <p>There are no older passages.</p>}
+    </div>
+  )}
+
+  {!cursor && content?.length === 0 && (
     <section class="home-empty" aria-labelledby="home-quiet-heading">
       <p class="eyebrow">{brand}</p>
       <h1 id="home-quiet-heading">Nothing is arranged on this page just now.</h1>
@@ -37,5 +49,5 @@ const content = homepage.status === 'ready' ? homepage.content : undefined;
     </section>
   )}
 
-  {content && <HomepageSections content={content} />}
+  {!cursor && content && <HomepageSections content={content} loadMore={true} />}
 </BaseLayout>

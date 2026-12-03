@@ -11,8 +11,8 @@ export const EXPORT_TABLES = [
   'authors', 'books', 'book_authors', 'editions', 'topics', 'excerpts', 'excerpt_topics', 'excerpt_working_drafts', 'content_revisions',
   'homepage_sections', 'homepage_selections', 'site_settings', 'navigation_items', 'pages', 'redirects', 'submissions', 'content_reports',
 ] as const;
-/** Accounts, sessions, the activity log and rate-limit keys never leave the database. */
-export const NEVER_EXPORTED = ['admin_users', 'admin_sessions', 'admin_activity', 'abuse_limits'] as const;
+/** Accounts, sessions, the activity log and rate-limit keys never leave the database; the search index is rebuilt from content. */
+export const NEVER_EXPORTED = ['admin_users', 'admin_sessions', 'admin_activity', 'abuse_limits', 'excerpt_search'] as const;
 
 const rows = z.array(z.record(z.string(), z.unknown()));
 const dataSchema = z.strictObject(Object.fromEntries(EXPORT_TABLES.map((name) => [name, rows])));

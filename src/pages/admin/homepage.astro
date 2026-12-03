@@ -4,6 +4,7 @@ import HomepageSections from '../../components/HomepageSections.astro';
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import { loadPublicArchive, type PublicArchive } from '../../lib/content-repository';
 import { buildDatabaseHomepage } from '../../lib/homepage-repository';
+import { isAttributedTo } from '../../lib/public-fixtures';
 import { applyEdit, draftFromForm, excerptLabel, holdsExcerpts, isSpotlight, loadHiddenLabels, loadSavedHomepage, passageWarning, placementOf, PLACEMENT_LIMIT, previewInput, saveHomepage, type DraftSection, type SavedHomepage } from '../../server/homepage-editor';
 import { issueCsrfToken, readFormDataWithinLimit, verifyCsrfToken, verifySameOrigin } from '../../server/security';
 import { createRequestSupabaseClient } from '../../server/supabase';
@@ -76,7 +77,7 @@ const entityOptions = (section: DraftSection) => {
 };
 const entityHidden = (section: DraftSection) => Boolean(section.entityId && !(section.key === 'author' ? archive?.getAuthorById(section.entityId) : archive?.getBookById(section.entityId)));
 const excerptOptions = (section: DraftSection) => (archive?.excerpts ?? [])
-  .filter((excerpt) => section.key === 'author' ? Boolean(section.entityId) && archive?.getAuthorById(section.entityId ?? '')?.slug === excerpt.authorSlug
+  .filter((excerpt) => section.key === 'author' ? Boolean(section.entityId) && isAttributedTo(excerpt, archive?.getAuthorById(section.entityId ?? '')?.slug)
     : section.key === 'bookshelf' ? Boolean(section.entityId) && archive?.getBookById(section.entityId ?? '')?.slug === excerpt.bookSlug : true)
   .sort((a, b) => b.publishedOrder - a.publishedOrder)
   .map((excerpt) => {

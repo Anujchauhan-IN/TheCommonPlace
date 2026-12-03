@@ -7,7 +7,10 @@ export interface PlacedExcerpt {
   id: string;
   /** Only published excerpts can be newly placed. */
   published: boolean;
+  /** The first attributed author. */
   authorId: string | null;
+  /** Every attributed author, in the work's order. */
+  coauthorIds?: string[];
   bookId: string | null;
 }
 
@@ -20,7 +23,11 @@ export function placementsOf(saved: SavedHomepage, excerptId: string): Placement
   return found;
 }
 
-export const entityFor = (key: HomepageKey, excerpt: PlacedExcerpt): string | null => key === 'author' ? excerpt.authorId : key === 'bookshelf' ? excerpt.bookId : null;
+/** A spotlight already on one of the co-authors keeps that author; otherwise the first is used. */
+export const entityFor = (key: HomepageKey, excerpt: PlacedExcerpt, current: string | null): string | null => {
+  if (key === 'author') return current && excerpt.coauthorIds?.includes(current) ? current : excerpt.authorId;
+  return key === 'bookshelf' ? excerpt.bookId : null;
+};
 
 export interface PlacementChoices {
   /** Why this section cannot take the excerpt at all. */
@@ -40,7 +47,7 @@ export function placementChoices(saved: SavedHomepage, excerpt: PlacedExcerpt, k
   if (section.excerptIds.includes(excerpt.id)) return { ...none, unavailable: 'Already placed here.' };
   if (!excerpt.published) return { ...none, unavailable: 'Only a published excerpt can be placed.' };
   if (saved.retiredIds.includes(excerpt.id)) return { ...none, unavailable: 'It is still held by the retired topic section.' };
-  const entity = entityFor(key, excerpt);
+  const entity = entityFor(key, excerpt, section.entityId);
   if (isSpotlight(key) && !entity) return { ...none, unavailable: key === 'author' ? 'This excerpt has no author.' : 'This excerpt has no book.' };
   const replacesSpotlight = isSpotlight(key) && section.entityId !== null && section.entityId !== entity;
   return {
@@ -84,7 +91,7 @@ export function planPlacement(saved: SavedHomepage, excerpt: PlacedExcerpt, requ
     ok: true,
     done: `Placed in ${section.heading}.${section.enabled ? '' : ' That section is hidden at present.'}`,
     sections: edit((item) => item.key === section.key
-      ? { ...item, entityId: entityFor(item.key, excerpt), excerptIds: next }
+      ? { ...item, entityId: entityFor(item.key, excerpt, item.entityId), excerptIds: next }
       : { ...item, excerptIds: item.excerptIds.filter((id) => id !== excerpt.id) }),
   };
 }

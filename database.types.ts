@@ -398,6 +398,33 @@ export type Database = {
           },
         ]
       }
+      excerpt_search: {
+        Row: {
+          document: unknown
+          excerpt_id: string
+          names: string
+        }
+        ComputedFields: never
+        Insert: {
+          document: unknown
+          excerpt_id: string
+          names: string
+        }
+        Update: {
+          document?: unknown
+          excerpt_id?: string
+          names?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "excerpt_search_excerpt_id_fkey"
+            columns: ["excerpt_id"]
+            isOneToOne: true
+            referencedRelation: "excerpts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       excerpt_topics: {
         Row: {
           excerpt_id: string
@@ -1500,9 +1527,29 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: string
       }
+      random_excerpt: { Args: { p_exclude?: string }; Returns: string }
       revoke_admin_session: {
         Args: Record<PropertyKey, never>
         Returns: undefined
+      }
+      search_directory: {
+        Args: { p_kind: string; p_page?: number; p_q?: string; p_size?: number }
+        Returns: Json
+      }
+      search_excerpts: {
+        Args: {
+          p_author?: string
+          p_book?: string
+          p_classification?: string
+          p_from?: number
+          p_page?: number
+          p_q?: string
+          p_size?: number
+          p_sort?: string
+          p_to?: number
+          p_topic?: string
+        }
+        Returns: Json
       }
       touch_admin_session: {
         Args: Record<PropertyKey, never>

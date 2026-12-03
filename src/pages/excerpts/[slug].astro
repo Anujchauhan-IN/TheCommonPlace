@@ -1,12 +1,74 @@
 ---
-import BaseLayout from '../../layouts/BaseLayout.astro'; import Breadcrumbs from '../../components/Breadcrumbs.astro'; import PassageText from '../../components/PassageText.astro'; import PublicPassage from '../../components/PublicPassage.astro'; import TopicLabel from '../../components/TopicLabel.astro'; import EmptyState from '../../components/EmptyState.astro'; import { loadPublicArchive } from '../../lib/content-repository'; import { resolvePublicRedirect } from '../../server/public-redirects'; import HomepagePlacementStatus from '../../components/admin/HomepagePlacementStatus.astro'; import { loadSavedHomepage } from '../../server/homepage-editor'; import { createRequestSupabaseClient } from '../../server/supabase';
-const { excerpts,getExcerpt,getExcerptAuthor,getExcerptBook,getTopic }=await loadPublicArchive(Astro);
-const excerpt=getExcerpt(Astro.params.slug??''); if(!excerpt){const target=await resolvePublicRedirect(Astro,Astro.url.pathname,(slug)=>Boolean(getExcerpt(slug)));if(target)return Astro.redirect(target,301);Astro.response.status=404;}
-const author=excerpt?getExcerptAuthor(excerpt):undefined; const book=excerpt?getExcerptBook(excerpt):undefined; const related=excerpt?excerpts.filter((item)=>item.slug!==excerpt.slug).map((item)=>({item,score:item.topicSlugs.filter((slug)=>excerpt.topicSlugs.includes(slug)).length+(item.bookSlug===excerpt.bookSlug?2:0)+(item.authorSlug===excerpt.authorSlug?1:0)})).filter(({score})=>score>0).sort((a,b)=>b.score-a.score||b.item.publishedOrder-a.item.publishedOrder).slice(0,4).map(({item})=>item):[];
+import Breadcrumbs from '../../components/Breadcrumbs.astro';
+import EmptyState from '../../components/EmptyState.astro';
+import PassageText from '../../components/PassageText.astro';
+import PublicPassage from '../../components/PublicPassage.astro';
+import ReadingTools from '../../components/ReadingTools.astro';
+import TopicLabel from '../../components/TopicLabel.astro';
+import HomepagePlacementStatus from '../../components/admin/HomepagePlacementStatus.astro';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { attributedAuthors, authorLine } from '../../lib/public-fixtures';
+import { citation } from '../../lib/reader';
+import { isPublicAddress, loadReadingPage } from '../../lib/public-pages';
+import { loadSavedHomepage } from '../../server/homepage-editor';
+import { resolvePublicRedirect } from '../../server/public-redirects';
+import { createRequestSupabaseClient } from '../../server/supabase';
+
+const found = await loadReadingPage(Astro, Astro.params.slug ?? '');
+if (!found) {
+  const target = await resolvePublicRedirect(Astro, Astro.url.pathname, (slug) => isPublicAddress(Astro, 'excerpts', slug));
+  if (target) return Astro.redirect(target, 301);
+  Astro.response.status = 404;
+}
+const excerpt = found?.excerpt;
+const authors = found ? attributedAuthors(found.excerpt, found.archive.getExcerptAuthor(found.excerpt)) : [];
+const book = found?.archive.getExcerptBook(found.excerpt);
 // Only a verified administrator's request reads the saved placements, including those readers cannot see.
-const adminClient=excerpt?.id&&Astro.locals.showAdministration?createRequestSupabaseClient(Astro):null;
-const homepage=adminClient?await loadSavedHomepage(adminClient).catch(()=>null):null;
-const title=excerpt?.title?.trim()||null;
-const heading=title??(author?`Passage by ${author.name}`:'Passage');
+const adminClient = excerpt?.id && Astro.locals.showAdministration ? createRequestSupabaseClient(Astro) : null;
+const homepage = adminClient ? await loadSavedHomepage(adminClient).catch(() => null) : null;
+const title = excerpt?.title?.trim() || null;
+const heading = title ?? (authors.length ? `Passage by ${authorLine(authors)}` : 'Passage');
+// The configured public origin; the request's own origin when none is set.
+const shareUrl = excerpt ? new URL(`/excerpts/${excerpt.slug}`, import.meta.env.SITE_URL || Astro.url.origin).href : '';
+const copyText = excerpt ? citation({ body: excerpt.body, authors: authors.filter((author) => author.slug).map((author) => author.name), work: book?.slug ? book.title : excerpt.sourceTitle, translator: excerpt.translator, url: shareUrl }) : '';
 ---
-<BaseLayout title={excerpt?heading+' — The Commonplace':'Passage not found — The Commonplace'}>{excerpt&&author&&book?<><Breadcrumbs items={[{label:'Home',href:'/'},{label:'Excerpts',href:'/excerpts'},{label:title??'Passage'}]} />{adminClient&&excerpt.id&&<HomepagePlacementStatus excerptId={excerpt.id} saved={homepage} published={true} />}<article class="reading-view"><header>{title?<h1>{title}</h1>:<h1 class="sr-only">{heading}</h1>}<a class="reading-view__author" href={'/authors/'+author.slug}>{author.name}</a><cite><a href={'/books/'+book.slug}>{book.title}</a></cite><dl class="reading-facts">{book.publicationLabel&&<><dt>First published</dt><dd>{book.publicationLabel}</dd></>}{excerpt.chapter&&<><dt>Section</dt><dd>{excerpt.chapter}</dd></>}{excerpt.edition&&<><dt>Edition</dt><dd>{excerpt.edition}</dd></>}{excerpt.translator&&<><dt>Translator</dt><dd>{excerpt.translator}</dd></>}</dl><div class="reading-topics">{excerpt.topicSlugs.map((slug)=>{const topic=getTopic(slug);return topic&&<TopicLabel label={topic.name} href={'/topics/'+topic.slug}/>})}</div></header><blockquote class="reading-passage"><PassageText body={excerpt.body}/></blockquote>{excerpt.context&&<aside class="editorial-context"><h2>Editorial context</h2><p>{excerpt.context}</p></aside>}<section class="source-details"><h2>Source details</h2><dl><dt>Author</dt><dd><a href={'/authors/'+author.slug}>{author.name}</a></dd><dt>Work</dt><dd><cite><a href={'/books/'+book.slug}>{book.title}</a></cite></dd>{excerpt.chapter&&<><dt>Section</dt><dd>{excerpt.chapter}</dd></>}</dl></section></article>{related.length>0&&<section class="related-passages"><h2>Related passages</h2><div class="passage-list">{related.map((item)=><PublicPassage excerpt={item}/>)}</div></section>}</>:<EmptyState title="Passage not found" message="The requested passage is unavailable or the address is incorrect."><a class="button-link" href="/excerpts">Browse excerpts</a></EmptyState>}</BaseLayout>
+<BaseLayout title={excerpt ? heading + ' — The Commonplace' : 'Passage not found — The Commonplace'}>
+  {found && excerpt && book ? (
+    <>
+      <Breadcrumbs items={[{ label: 'Home', href: '/' }, { label: 'Excerpts', href: '/excerpts' }, { label:title??'Passage' }]} />
+      {adminClient && excerpt.id && <HomepagePlacementStatus excerptId={excerpt.id} saved={homepage} published={true} />}
+      <article class="reading-view">
+        <header>
+          {title ? <h1>{title}</h1> : <h1 class="sr-only">{heading}</h1>}
+          {authors.map((author) => author.slug ? <a class="reading-view__author" href={'/authors/' + author.slug}>{author.name}</a> : <span class="reading-view__author">{author.name}</span>)}
+          <cite>{book.slug ? <a href={'/books/' + book.slug}>{book.title}</a> : book.title}</cite>
+          <dl class="reading-facts">
+            {book.publicationLabel && <><dt>First published</dt><dd>{book.publicationLabel}</dd></>}
+            {excerpt.chapter && <><dt>Section</dt><dd>{excerpt.chapter}</dd></>}
+            {excerpt.pageReference && <><dt>Page</dt><dd>{excerpt.pageReference}</dd></>}
+            {excerpt.edition && <><dt>Edition</dt><dd>{excerpt.edition}</dd></>}
+            {excerpt.translator && <><dt>Translator</dt><dd>{excerpt.translator}</dd></>}
+          </dl>
+          <div class="reading-topics">{excerpt.topicSlugs.map((slug) => { const topic = found.archive.getTopic(slug); return topic && <TopicLabel label={topic.name} href={'/topics/' + topic.slug} />; })}</div>
+        </header>
+        <ReadingTools excerptId={excerpt.id} url={shareUrl} title={heading} copyText={copyText} />
+        <blockquote class="reading-passage"><PassageText body={excerpt.body} /></blockquote>
+        {excerpt.context && <aside class="editorial-context"><h2>Editorial context</h2><p>{excerpt.context}</p></aside>}
+        <section class="source-details">
+          <h2>Source details</h2>
+          <dl>
+            <dt>{authors.length > 1 ? 'Authors' : 'Author'}</dt>
+            <dd>{authors.map((author, index) => <>{index > 0 && ', '}{author.slug ? <a href={'/authors/' + author.slug}>{author.name}</a> : author.name}</>)}</dd>
+            <dt>Work</dt><dd><cite>{book.slug ? <a href={'/books/' + book.slug}>{book.title}</a> : book.title}</cite></dd>
+            {excerpt.chapter && <><dt>Section</dt><dd>{excerpt.chapter}</dd></>}
+            {excerpt.pageReference && <><dt>Page</dt><dd>{excerpt.pageReference}</dd></>}
+            {excerpt.sourceUrl && <><dt>Source</dt><dd class="source-details__url"><a href={excerpt.sourceUrl} rel="noopener noreferrer">{excerpt.sourceUrl}</a></dd></>}
+          </dl>
+        </section>
+      </article>
+      {found.related.length > 0 && <section class="related-passages"><h2>Related passages</h2><div class="passage-list">{found.related.map((item) => <PublicPassage excerpt={item.excerpt} />)}</div></section>}
+    </>
+  ) : (
+    <EmptyState title="Passage not found" message="The requested passage is unavailable or the address is incorrect."><a class="button-link" href="/excerpts">Browse excerpts</a></EmptyState>
+  )}
+</BaseLayout>

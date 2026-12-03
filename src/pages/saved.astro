@@ -1,4 +1,85 @@
 ---
-import BaseLayout from '../layouts/BaseLayout.astro'; import EmptyState from '../components/EmptyState.astro';
+import BaseLayout from '../layouts/BaseLayout.astro';
 ---
-<BaseLayout title="My Commonplace — The Commonplace" noindex={true}><EmptyState title="No saved passages" message="Saving passages is not available yet."><a class="button-link" href="/excerpts">Find a passage</a></EmptyState></BaseLayout>
+<BaseLayout title="My Commonplace — The Commonplace" noindex={true}>
+  <header class="page-intro"><p class="eyebrow">On this device</p><h1>My Commonplace</h1><p>Passages you save stay in this browser. Clearing browser data removes them.</p></header>
+  <noscript><div class="inline-empty"><h2>JavaScript is needed</h2><p>Saved passages are kept by your browser and can only be shown with JavaScript.</p></div></noscript>
+  <section class="saved" data-saved hidden>
+    <p class="directory-count" role="status" data-saved-status></p>
+    <div class="inline-empty" data-saved-empty hidden><h2>No saved passages</h2><p>Use Save on a passage to keep it here.</p><a href="/excerpts">Find a passage</a></div>
+    <div class="inline-empty" data-saved-missing hidden><p></p><button type="button" class="button-link">Remove unavailable</button></div>
+    <button type="button" class="button-link" data-saved-retry hidden>Try again</button>
+    <div class="passage-list" data-saved-list></div>
+    <nav class="pagination" aria-label="Pagination" data-saved-pages hidden><button type="button" data-step="-1">Previous</button><span></span><button type="button" data-step="1">Next</button></nav>
+  </section>
+</BaseLayout>
+
+<script>
+  import { deviceStorage, readBookmarks, removeBookmarks } from '../lib/reader';
+
+  const SIZE = 20;
+  const root = document.querySelector<HTMLElement>('[data-saved]');
+  if (root) {
+    const store = deviceStorage();
+    const part = <T extends Element = HTMLElement>(selector: string) => root.querySelector(selector) as T;
+    const status = part('[data-saved-status]');
+    const list = part('[data-saved-list]');
+    const empty = part('[data-saved-empty]');
+    const missing = part('[data-saved-missing]');
+    const retry = part<HTMLButtonElement>('[data-saved-retry]');
+    const pages = part('[data-saved-pages]');
+    const [previous, next] = [...pages.querySelectorAll('button')];
+    let page = 1;
+    let unavailable: string[] = [];
+    let request = 0;
+
+    const show = async () => {
+      const current = ++request;
+      const ids = readBookmarks(store);
+      empty.hidden = missing.hidden = retry.hidden = pages.hidden = true;
+      list.replaceChildren();
+      if (!ids) { status.textContent = 'This browser does not allow saved passages to be read.'; return; }
+      if (!ids.length) { status.textContent = ''; empty.hidden = false; return; }
+      const total = Math.ceil(ids.length / SIZE);
+      page = Math.min(Math.max(page, 1), total);
+      const wanted = ids.slice((page - 1) * SIZE, page * SIZE);
+      status.textContent = 'Loading saved passages…';
+      pages.hidden = total < 2;
+      pages.querySelector('span')!.textContent = `Page ${page} of ${total}`;
+      previous!.disabled = page === 1;
+      next!.disabled = page === total;
+      try {
+        const reply = await fetch(`/saved/passages?ids=${wanted.join(',')}`, { headers: { accept: 'text/html' }, credentials: 'omit' });
+        const found = reply.ok ? new DOMParser().parseFromString(await reply.text(), 'text/html').querySelector('[data-saved-result]') : null;
+        if (current !== request) return;
+        if (!found) throw new Error('unavailable');
+        const items = [...found.children];
+        const present = new Set(items.map((item) => item.getAttribute('data-saved-id')));
+        list.replaceChildren(...items);
+        unavailable = wanted.filter((id) => !present.has(id));
+        status.textContent = `${ids.length} saved ${ids.length === 1 ? 'passage' : 'passages'}`;
+        missing.hidden = !unavailable.length;
+        missing.querySelector('p')!.textContent = `${unavailable.length} saved ${unavailable.length === 1 ? 'passage is' : 'passages are'} not currently available.`;
+      } catch {
+        if (current !== request) return;
+        // A failure says nothing about whether the passages still exist.
+        status.textContent = 'Saved passages could not be loaded. They are still saved on this device.';
+        retry.hidden = false;
+      }
+    };
+    const remove = (ids: string[]) => {
+      if (removeBookmarks(store, ids)) void show();
+      else status.textContent = 'This browser did not allow the change.';
+    };
+    list.addEventListener('click', (event) => {
+      const button = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('button[data-remove]') : null;
+      if (button?.dataset.remove) remove([button.dataset.remove]);
+    });
+    missing.querySelector('button')!.addEventListener('click', () => remove(unavailable));
+    retry.addEventListener('click', () => void show());
+    for (const button of [previous!, next!]) button.addEventListener('click', () => { page += Number(button.dataset.step); void show(); });
+    window.addEventListener('storage', () => void show());
+    root.hidden = false;
+    void show();
+  }
+</script>

@@ -36,10 +36,12 @@ try {
 if (!record) Astro.response.status = unreachable ? 503 : 404;
 
 const live = archive?.getExcerptById(id);
+const authorIds = live ? (live.authorSlugs ?? [live.authorSlug]).flatMap((slug) => archive?.getAuthor(slug)?.id ?? []) : [];
 const excerpt: PlacedExcerpt = {
   id,
   published: Boolean(live),
-  authorId: live ? archive?.getAuthor(live.authorSlug)?.id ?? null : null,
+  authorId: authorIds[0] ?? null,
+  coauthorIds: authorIds,
   bookId: live ? archive?.getBook(live.bookSlug)?.id ?? null : null,
 };
 

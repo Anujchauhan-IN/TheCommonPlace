@@ -1,0 +1,80 @@
+---
+import { CLASSIFICATIONS, effectiveSort, filterCount, searchHref, searchRecord, type FilterOptions, type Listing, type SearchQuery, type Sort } from '../lib/discovery';
+import type { ExcerptFixture } from '../lib/public-fixtures';
+import Pagination from './Pagination.astro';
+import PublicPassage from './PublicPassage.astro';
+
+interface Props {
+  path: '/search' | '/excerpts';
+  query: SearchQuery;
+  options: FilterOptions;
+  /** Null when nothing was asked yet. */
+  results: Listing<ExcerptFixture> | null;
+  failed: boolean;
+}
+
+const { path, query, options, results, failed } = Astro.props;
+const record = searchRecord(query);
+const sort = effectiveSort(query);
+const active = filterCount(query);
+const asked = Boolean(query.q) || active > 0;
+const sorts: [Sort, string][] = [...(query.q ? [['relevance', 'Relevance'] as [Sort, string]] : []), ['newest', 'Recently added'], ['oldest', 'Oldest first'], ['author', 'Author']];
+const sortHref = (value: Sort) => searchHref(path, { ...record, sort: value === (query.q ? 'relevance' : 'newest') ? undefined : value });
+const selects = [
+  { name: 'author', label: 'Author', value: query.author, options: options.authors },
+  { name: 'book', label: 'Book', value: query.book, options: options.books },
+  { name: 'topic', label: 'Topic', value: query.topic, options: options.topics },
+  { name: 'type', label: 'Type', value: query.type, options: CLASSIFICATIONS.map((value) => ({ slug: value, name: value[0]?.toUpperCase() + value.slice(1) })) },
+];
+---
+
+<form class="excerpt-search" method="get" action={path} role="search">
+  <div class="directory-search">
+    <label class="sr-only" for="excerpt-query">Search passages</label>
+    <input id="excerpt-query" name="q" type="search" value={query.q} placeholder="Words, &quot;a phrase&quot;, author or book" maxlength="200" />
+    <button type="submit">Search</button>
+  </div>
+  {record.sort && <input type="hidden" name="sort" value={record.sort} />}
+  <details class="excerpt-filters">
+    <summary>Filters{active > 0 && ` (${active} active)`}</summary>
+    <div class="excerpt-filters__fields">
+      {selects.map((select) => (
+        <label>{select.label}
+          <select name={select.name}>
+            <option value="">Any</option>
+            {select.value && !select.options.some((option) => option.slug === select.value) && <option value={select.value} selected>Unavailable choice</option>}
+            {select.options.map((option) => <option value={option.slug} selected={option.slug === select.value}>{option.name}</option>)}
+          </select>
+        </label>
+      ))}
+      <label>From year<input name="from" type="number" min="-10000" max="9999" value={query.from} aria-describedby="year-help" /></label>
+      <label>To year<input name="to" type="number" min="-10000" max="9999" value={query.to} aria-describedby="year-help" /></label>
+    </div>
+    <p id="year-help">Years are the work's first publication. Use a negative year for BCE.</p>
+    <div class="excerpt-filters__actions">
+      <button class="button-link" type="submit">Apply filters</button>
+      {active > 0 && <a href={searchHref(path, { q: record.q, sort: record.sort })}>Clear filters</a>}
+    </div>
+  </details>
+</form>
+
+<p class="excerpt-random"><a href="/random" rel="nofollow">Read a random passage</a></p>
+
+{failed ? (
+  <div class="inline-empty" role="alert"><h2>Passages could not be loaded</h2><p>This is temporary. Try again shortly.</p></div>
+) : !results ? (
+  <div class="inline-empty"><h2>Search the archive</h2><p>Enter words, a phrase in quotation marks, or part of an author or book name, or choose a filter.</p><a href="/excerpts">Browse all excerpts</a></div>
+) : (
+  <>
+    <nav class="sort-links" aria-label="Sort passages"><span>Sort by</span>{sorts.map(([value, label]) => <a href={sortHref(value)} aria-current={sort === value ? 'page' : undefined}>{label}</a>)}</nav>
+    <p class="directory-count">{results.total} {results.total === 1 ? 'passage' : 'passages'}</p>
+    {results.items.length ? (
+      <div class="passage-list">{results.items.map((excerpt) => <PublicPassage excerpt={excerpt} />)}</div>
+    ) : asked ? (
+      <div class="inline-empty"><h2>No matching passages</h2><p>Try fewer words or filters.</p><a href={path}>Clear search</a></div>
+    ) : (
+      <div class="inline-empty"><h2>No published passages yet</h2><p>Passages appear here once they are published.</p></div>
+    )}
+    <Pagination current={results.page} total={results.pages} path={path} query={record} />
+  </>
+)}

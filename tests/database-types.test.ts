@@ -13,6 +13,7 @@ const tableNames = [
   'content_reports',
   'content_revisions',
   'editions',
+  'excerpt_search',
   'excerpt_topics',
   'excerpt_working_drafts',
   'excerpts',
@@ -34,7 +35,7 @@ const supabaseClientSource = readFileSync(new URL('../src/server/supabase.ts', i
 describe('authoritative Supabase database types', () => {
   it('contains the complete Phase 03 public schema', () => {
     expect(includesEveryTable).toBe(true);
-    expect(tableNames).toHaveLength(21);
+    expect(tableNames).toHaveLength(22);
   });
 
   it('contains the administrator session RPC contracts', () => {
