@@ -10,6 +10,8 @@ vi.mock('../src/server/supabase', () => ({ createPublicSupabaseClient: () => nul
 const SAVED = '00000000-0000-4000-8000-000000000001';
 const GONE = '00000000-0000-4000-8000-000000000002';
 let harness: Harness;
+// A leading line break, indentation, markup characters and a trailing space must all arrive unchanged.
+const EXACT = '\n  “First” line & <second>;\n    indented…\n\nA new paragraph. ';
 
 beforeAll(async () => {
   const container = await AstroContainer.create();
@@ -17,10 +19,12 @@ beforeAll(async () => {
   const slug = 'where-i-lived-and-what-i-lived-for';
   const reading = await container.renderToString(ReadingPage, { partial: false, locals, params: { slug }, request: new Request(`http://harness/excerpts/${slug}`) });
   const tools = await container.renderToString(ReadingTools, { props: { excerptId: SAVED, url: 'https://example.test/excerpts/a', title: 'A', copyText: 'Body\n\nhttps://example.test/excerpts/a' } });
+  const exact = (await container.renderToString(ReadingTools, { props: { title: 'A', copyText: EXACT } })).replace(/<script[\s\S]*?<\/script>/g, '');
   // Fixtures have no identifiers, so the saved control is exercised on its own.
   harness = await startHarness({
     [`/excerpts/${slug}`]: reading,
     '/tools': reading.replace(/<div class="reading-tools"[\s\S]*?<\/textarea>\s*<\/div>/, () => tools.replace(/<script[\s\S]*?<\/script>/g, '')),
+    '/exact': reading.replace(/<div class="reading-tools"[\s\S]*?<\/textarea>\s*<\/div>/, () => exact),
     '/saved': await container.renderToString(SavedPage, { partial: false, locals, request: new Request('http://harness/saved') }),
   });
 });
@@ -54,12 +58,12 @@ describe('reading tools', () => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     const save = page.locator('[data-save]');
     await save.click();
-    expect([await save.getAttribute('aria-pressed'), await save.innerText()]).toEqual(['true', 'Saved']);
+    expect([await save.getAttribute('aria-pressed'), await save.getAttribute('aria-label')]).toEqual(['true', 'Saved']);
     expect(await page.evaluate("localStorage.getItem('commonplace:v1:bookmarks')")).toBe(JSON.stringify([SAVED]));
     await save.click();
     expect(await page.evaluate("localStorage.getItem('commonplace:v1:bookmarks')")).toBe('[]');
     await page.locator('[data-copy]').click();
-    await page.getByText('Copied with attribution.').waitFor();
+    await page.locator('[data-copy][data-copied]').waitFor();
     expect(await page.evaluate('navigator.clipboard.readText()')).toBe('Body\n\nhttps://example.test/excerpts/a');
     await page.evaluate('Object.defineProperty(navigator, "share", { value: undefined, configurable: true })');
     await page.locator('[data-share]').click();
@@ -67,6 +71,47 @@ describe('reading tools', () => {
     await page.evaluate('Object.defineProperty(navigator, "share", { value: async (data) => { window.shared = data; }, configurable: true })');
     await page.locator('[data-share]').click();
     await page.waitForFunction('window.shared?.url === "https://example.test/excerpts/a"');
+    expect(errors).toEqual([]);
+    await close();
+  });
+
+  it('copies the passage exactly, confirms on the button for about 1.5 seconds and survives repeated taps', async () => {
+    const { page, context, errors, close } = await openPage(harness, '/exact', narrow);
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    const button = page.locator('[data-copy]');
+    const icons = () => button.evaluate((element) => [...element.querySelectorAll('span')].map((span) => getComputedStyle(span).display !== 'none'));
+    const announced = page.locator('[data-copy-status]');
+    expect(await icons()).toEqual([true, false]);
+    await button.focus();
+    await page.keyboard.press('Enter');
+    await page.locator('[data-copy][data-copied]').waitFor();
+    expect(await page.evaluate('navigator.clipboard.readText()')).toBe(EXACT);
+    expect(await icons()).toEqual([false, true]);
+    expect(await announced.textContent()).toBe('Excerpt copied.');
+    expect(await page.getByText('Copied with attribution.').count()).toBe(0);
+    expect(await page.locator('[data-tool-status]').textContent()).toBe('');
+    expect(await button.getAttribute('aria-label')).toBe('Copy');
+    // A second tap restarts the one timer: the first one must not clear the new confirmation.
+    await page.waitForTimeout(1000);
+    await button.click();
+    await page.waitForTimeout(900);
+    expect(await button.getAttribute('data-copied')).toBe('true');
+    await page.waitForFunction(() => !document.querySelector<HTMLElement>('[data-copy]')!.dataset.copied, undefined, { timeout: 2000 });
+    expect(await icons()).toEqual([true, false]);
+    expect(await announced.textContent()).toBe('');
+    for (let tap = 0; tap < 5; tap += 1) await button.click();
+    await page.locator('[data-copy][data-copied]').waitFor();
+    const started = Date.now();
+    await page.waitForFunction(() => !document.querySelector<HTMLElement>('[data-copy]')!.dataset.copied, undefined, { timeout: 4000 });
+    expect(Date.now() - started).toBeGreaterThan(1000);
+    // A refusal removes any confirmation and offers the exact text instead.
+    await button.click();
+    await page.locator('[data-copy][data-copied]').waitFor();
+    await page.evaluate('Object.defineProperty(navigator, "clipboard", { value: { writeText: () => Promise.reject(new Error("denied")) }, configurable: true })');
+    await button.click();
+    await page.getByText('Copying was not allowed.', { exact: false }).waitFor();
+    expect(await button.getAttribute('data-copied')).toBeNull();
+    expect(await page.locator('[data-copy-text]').inputValue()).toBe(EXACT);
     expect(errors).toEqual([]);
     await close();
   });

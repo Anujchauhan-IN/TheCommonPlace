@@ -1,10 +1,15 @@
 ---
-import PassageText from './PassageText.astro';
-import { attributedAuthors, authorLine, type ExcerptFixture } from '../lib/public-content';
+import PreviewText from './PreviewText.astro';
+import { attributedAuthors, type ExcerptFixture } from '../lib/public-content';
+/** A passage card: a three-line preview, the whole card opening the passage, attribution links on their own. */
 interface Props { excerpt: ExcerptFixture; showWork?: boolean; }
 const { excerpt, showWork = true } = Astro.props;
-const authors = attributedAuthors(excerpt, { name: excerpt.authorName ?? 'Unknown author', slug: excerpt.authorSlug });
-const book = { title: excerpt.bookTitle ?? 'Unknown source', slug: excerpt.bookSlug };
+// Missing attribution renders nothing at all.
+const authors = attributedAuthors(excerpt, { name: excerpt.authorName ?? '', slug: excerpt.authorSlug });
+const book = { title: excerpt.bookTitle ?? '', slug: excerpt.bookSlug };
+const hasMeta = authors.length > 0 || (showWork && Boolean(book.title));
 const excerptHref = '/excerpts/' + excerpt.slug;
+const textId = `passage-${excerpt.slug}`;
+const metaId = `${textId}-by`;
 ---
-<article class="public-passage"><a class="public-passage__body" href={excerptHref} aria-label={'Open passage by ' + authorLine(authors)}><PassageText body={excerpt.body} /></a><div class="public-passage__meta"><span>{authors.map((author, index) => <>{index > 0 && ', '}{author.slug ? <a href={'/authors/' + author.slug}>{author.name}</a> : author.name}</>)}</span>{showWork && <cite>{book.slug ? <a href={'/books/' + book.slug}>{book.title}</a> : book.title}</cite>}</div><a class="public-passage__open" href={excerptHref}>Open passage <span aria-hidden="true">→</span></a></article>
+<article class="public-passage passage-card" data-passage-card><a class="passage-card__link" href={excerptHref} aria-labelledby={hasMeta ? `${textId} ${metaId}` : textId}></a><div class="public-passage__body"><PreviewText id={textId} body={excerpt.body} /></div>{hasMeta && <div class="public-passage__meta" id={metaId}>{authors.length > 0 && <span>{authors.map((author, index) => <>{index > 0 && ', '}{author.slug ? <a href={'/authors/' + author.slug}>{author.name}</a> : author.name}</>)}</span>}{showWork && book.title && <cite>{book.slug ? <a href={'/books/' + book.slug}>{book.title}</a> : book.title}</cite>}</div>}</article>

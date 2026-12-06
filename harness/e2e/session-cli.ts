@@ -2,7 +2,8 @@
 import { createInterface } from 'node:readline';
 import { Writable } from 'node:stream';
 import { launchChromium } from '../support.ts';
-import { Refused, SESSION_FILE, targetOrigin } from './config.ts';
+import { verifyDirectAccess, verifyRoutesRefused } from './access.ts';
+import { Refused, SECOND_SESSION_FILE, SESSION_FILE, targetOrigin } from './config.ts';
 import { forgetSession, loadSession, openAuthenticated, requireServer, saveSession, sessionIsValid, VIEWPORT } from './session.ts';
 
 function ask(question: string, hidden = false): Promise<string> {
@@ -15,7 +16,8 @@ function ask(question: string, hidden = false): Promise<string> {
   });
 }
 
-async function capture(headed: boolean): Promise<void> {
+async function capture(headed: boolean, verify = false, file = SESSION_FILE): Promise<void> {
+  if (verify && headed) throw new Refused('--verify-access uses the terminal prompts.');
   if (!headed && !process.stdin.isTTY) throw new Refused('Run this in an interactive terminal; the password and code are typed there.');
   const browser = await launchChromium(!headed);
   try {
@@ -32,8 +34,14 @@ async function capture(headed: boolean): Promise<void> {
       try {
         await page.fill('input[name="email"]', email);
         await page.fill('input[name="password"]', password);
-        await Promise.all([page.waitForURL((url) => url.pathname === '/admin/mfa', { timeout: 60_000 }), page.click('button[type="submit"]')]);
+        await Promise.all([page.waitForURL((url) => url.pathname === '/admin/mfa', { timeout: 60_000 }), page.click('.admin-auth button[type="submit"]')]);
       } catch { throw new Refused('Sign-in did not reach the MFA step. Check the email, password and connection.'); }
+      if (verify) {
+        // Password only (AAL1): taken before the authenticator code is entered.
+        const routes = await verifyRoutesRefused(context, 'administrator AAL1');
+        const direct = await verifyDirectAccess(context, 'PHASE03_ADMIN_AAL1_JWT');
+        if (!routes || !direct) process.exitCode = 1;
+      }
       const code = await ask('Authenticator code: ', true);
       try {
         await page.fill('input[name="code"]', code);
@@ -41,8 +49,31 @@ async function capture(headed: boolean): Promise<void> {
       } catch { throw new Refused('MFA was not accepted. Wait for a new code and try again.'); }
     }
     if (!await sessionIsValid(page)) throw new Refused('The application did not accept the new session.');
-    await saveSession(context);
-    console.log(`Session saved to ${SESSION_FILE} (owner-only, git-ignored). It is a credential: remove it with \`npm run e2e:session -- --logout\`.`);
+    if (verify && !await verifyDirectAccess(context, 'PHASE03_ADMIN_AAL2_JWT')) process.exitCode = 1;
+    await saveSession(context, file);
+    console.log(`Session saved to ${file} (owner-only, git-ignored). It is a credential: remove it with \`npm run e2e:session -- --logout\`.`);
+  } finally { await browser.close(); }
+}
+
+/** A signed-in account without administrator membership. Nothing about it is saved. */
+async function nonAdmin(): Promise<void> {
+  if (!process.stdin.isTTY) throw new Refused('Run this in an interactive terminal; the password is typed there.');
+  const browser = await launchChromium();
+  try {
+    const context = await browser.newContext(VIEWPORT);
+    const page = await context.newPage();
+    await page.goto(`${targetOrigin()}/admin/login`);
+    const email = await ask('Temporary non-administrator email: ');
+    const password = await ask('Password (hidden): ', true);
+    try {
+      await page.fill('input[name="email"]', email);
+      await page.fill('input[name="password"]', password);
+      await Promise.all([page.waitForURL((url) => url.pathname !== '/admin/login', { timeout: 60_000 }), page.click('.admin-auth button[type="submit"]')]);
+    } catch { throw new Refused('Sign-in was not accepted. Check the email, password and connection.'); }
+    const routes = await verifyRoutesRefused(context, 'non-administrator');
+    const direct = await verifyDirectAccess(context, 'PHASE03_NON_ADMIN_JWT');
+    if (!routes || !direct) process.exitCode = 1;
+    console.log('Delete the temporary user in the Supabase Dashboard now.');
   } finally { await browser.close(); }
 }
 
@@ -69,7 +100,9 @@ async function main(argument: string | undefined): Promise<void> {
     finally { await browser.close(); }
     return;
   }
-  await capture(argument === '--headed');
+  if (argument === '--non-admin') { await nonAdmin(); return; }
+  // A second, separate sign-in for checks that need two sessions at once.
+  await capture(argument === '--headed', argument === '--verify-access', argument === '--second' ? SECOND_SESSION_FILE : SESSION_FILE);
 }
 
 await main(process.argv[2]).catch((error: unknown) => {

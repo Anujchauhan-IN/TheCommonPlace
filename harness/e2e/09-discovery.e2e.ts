@@ -22,10 +22,11 @@ const open = async (path: string, status = 200) => {
   const response = await page.goto(url(path), { waitUntil: 'networkidle', timeout: 120_000 });
   expect(response?.status(), path).toBe(status);
   expect(await page.evaluate('document.documentElement.scrollWidth'), path).toBeLessThanOrEqual(320);
-  expect(await page.locator('script:not([src])').evaluateAll((nodes) => nodes.filter((node) => !(node.textContent ?? '').includes('__astro_dev_toolbar__')).length), path).toBe(0);
+  expect(await page.locator('script:not([src]):not([type="application/ld+json"])').evaluateAll((nodes) => nodes.filter((node) => !(node.textContent ?? '').includes('__astro_dev_toolbar__')).length), path).toBe(0);
 };
 const links = (selector: string) => page.locator(selector).evaluateAll((found) => [...new Set(found.map((link) => link.getAttribute('href') ?? ''))]);
-const passages = () => links('main .public-passage__open');
+// Passage cards are covered by their own link.
+const passages = () => links('main .passage-card__link');
 
 describe('public discovery (read-only)', () => {
   it('serves the listing, search and directory routes from the database', async () => {
@@ -43,8 +44,6 @@ describe('public discovery (read-only)', () => {
 
   it('finds a published passage by words, phrase, partial author and filter, and follows its sources', async () => {
     await open('/excerpts');
-    const total = await page.locator('.directory-count').innerText();
-    console.log(`published: ${total}`);
     const [first] = await passages();
     expect(first, 'no published passage to check').toBeTruthy();
     await open(first ?? '');
@@ -52,7 +51,8 @@ describe('public discovery (read-only)', () => {
     const phrase = /(?:^| )(\p{L}{3,} \p{L}{3,} \p{L}{3,})(?= |$)/u.exec(text)?.[1] ?? /\p{L}{4,}/u.exec(text)?.[0] ?? '';
     expect(phrase).not.toBe('');
     const detail = await links('.reading-view header a');
-    const authorName = await page.locator('.source-details dd').first().innerText();
+    // A passage with no recorded author or source has no source details at all.
+    const authorName = detail.some((href) => href.startsWith('/authors/')) ? await page.locator('.source-details dd').first().innerText() : '';
     const includes = async (query: Record<string, string>) => {
       // Walks the result pages, so a common word cannot hide the passage.
       for (let number = 1; number <= 10; number += 1) {
@@ -77,9 +77,10 @@ describe('public discovery (read-only)', () => {
       expect(await passages(), href).toContain(first);
       checked.push(href.split('/')[1] ?? '');
     }
-    for (const path of ['/authors', '/books', '/topics']) {
+    // The archive and directories state no totals.
+    for (const path of ['/excerpts', '/authors', '/books', '/topics']) {
       await open(path);
-      console.log(`${path}: ${await page.locator('.directory-count').innerText()}`);
+      expect(await page.locator('.directory-count, .eyebrow').count(), path).toBe(0);
     }
     console.log(`checked: ${checked.join(', ')}`);
     expect(problems).toEqual([]);

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { addBookmark, BOOKMARKS_KEY, citation, MAX_BOOKMARKS, PREFERENCES_KEY, readBookmarks, readFontSize, removeBookmarks, saveFontSize } from '../src/lib/reader';
+import { addBookmark, BOOKMARKS_KEY, MAX_BOOKMARKS, PREFERENCES_KEY, readBookmarks, readFontSize, removeBookmarks, saveFontSize } from '../src/lib/reader';
 import { infoPage } from '../src/lib/site-settings';
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -44,19 +44,30 @@ describe('reading size', () => {
   });
 });
 
-describe('copied text', () => {
-  it('includes only the attribution that is known', () => {
-    expect(citation({ body: 'One.\n\nTwo. ', authors: ['A', 'B'], work: 'Work', translator: 'T', url: 'https://x/excerpts/a' }))
-      .toBe('One.\n\nTwo.\n\n— A, B, Work\nTranslated by T\nhttps://x/excerpts/a');
-    expect(citation({ body: 'One.', authors: [], url: 'https://x/a' })).toBe('One.\n\nhttps://x/a');
-    expect(citation({ body: 'One.', authors: [], work: 'Gazette', url: 'u' })).toBe('One.\n\n— Gazette\nu');
-  });
-});
-
 describe('privacy text', () => {
   it('describes the browser storage and what My Commonplace sends', () => {
     const text = infoPage('privacy', 'Brand').builtIn.join(' ');
     for (const phrase of ['reading text size', 'saved passages', 'sends the identifiers', 'hosting logs may record them']) expect(text).toContain(phrase);
+  });
+
+  it('discloses what reaches logs and the device, and keeps administrator operations out', () => {
+    const text = infoPage('privacy', 'Brand').builtIn.join(' ');
+    for (const phrase of ['Search words', 'IP address', 'is not uploaded', 'sets a security cookie', 'no cookies while you read', 'depends on the providers']) expect(text).toContain(phrase);
+    for (const slug of ['about', 'editorial-policy', 'privacy'] as const) {
+      for (const hasContact of [false, true]) expect(infoPage(slug, 'Brand', hasContact).builtIn.join(' ')).not.toMatch(/administrator|password|second verification|authentication|session|unsaved writing|\d+ (days|months|years)/i);
+    }
+  });
+
+  it('mentions writing in only when there is an address to write to', () => {
+    for (const slug of ['editorial-policy', 'privacy'] as const) {
+      expect(infoPage(slug, 'Brand').builtIn.join(' ')).not.toMatch(/contact|write to/i);
+      expect(infoPage(slug, 'Brand', true).builtIn.join(' ')).toMatch(/contact/i);
+    }
+  });
+
+  it('keeps the three pages distinct', () => {
+    const all = (['about', 'editorial-policy', 'privacy'] as const).flatMap((slug) => infoPage(slug, 'Brand', true).builtIn.flatMap((paragraph) => paragraph.split(/(?<=\.)\s+/)));
+    expect(new Set(all).size).toBe(all.length);
   });
 
   it('keeps the theme script and the library on the same keys and sizes', () => {

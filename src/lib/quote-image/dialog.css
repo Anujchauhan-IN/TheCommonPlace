@@ -1,0 +1,90 @@
+.quote-dialog { width: min(100% - 32px, 940px); max-width: none; height: min(760px, calc(100dvh - 32px)); max-height: calc(100dvh - 32px); margin: auto; padding: 0; overflow: hidden auto; border: 1px solid var(--control-border); border-radius: 0; background: var(--canvas); color: var(--ink); font-family: var(--sans); overflow-wrap: anywhere; }
+.quote-dialog[open] { display: flex; flex-direction: column; }
+.quote-dialog::backdrop { background: rgb(0 0 0 / 55%); }
+.quote-dialog__head, .quote-dialog__foot { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 16px; }
+.quote-dialog__head { justify-content: space-between; border-bottom: 1px solid var(--rules); }
+.quote-dialog h2 { margin: 0; font: 600 1.15rem/1.2 var(--serif); }
+.quote-dialog__foot { border-top: 1px solid var(--rules); }
+/* A line is always kept for messages, below the buttons, so that none of them moves anything. */
+.quote-dialog__status { order: 1; flex-basis: 100%; min-height: 1.4em; margin: -4px 0; color: var(--muted); font-size: 0.78rem; line-height: 1.4; }
+:is(.quote-dialog, .quote-page) button.quote-dialog__close { display: inline-flex; width: 44px; align-items: center; justify-content: center; padding: 0; border-color: transparent; }
+:is(.quote-dialog, .quote-page) button.quote-dialog__close:hover { border-color: var(--control-border); }
+.quote-dialog__text { display: grid; gap: 4px; padding: 8px 16px; border-bottom: 1px solid var(--rules); }
+.quote-dialog__text-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; color: var(--muted); font-size: 0.72rem; font-weight: 600; }
+.quote-dialog__text-head label { letter-spacing: 0.08em; text-transform: uppercase; }
+.quote-dialog__text [data-over] { color: var(--ink); text-decoration: underline; }
+/* 16px at least, so that phones do not zoom in on focus. */
+:is(.quote-dialog, .quote-page) textarea { box-sizing: border-box; width: 100%; height: min(8rem, 20dvh, max(4.5rem, 14dvh)); min-height: 3.5rem; padding: 8px 10px; border: 1px solid var(--control-border); border-radius: 0; background: var(--canvas); color: var(--ink); font: 400 max(16px, 1rem)/1.4 var(--serif); resize: none; }
+/* Drawn small; the 44px target takes in the field's own spacing, so it adds little height. */
+.quote-dialog__check.quote-dialog__keep { width: fit-content; max-width: 100%; margin-block: -4px -8px; gap: 6px; color: var(--muted); font-size: 0.66rem; }
+.quote-dialog__check.quote-dialog__keep input { width: 15px; height: 15px; }
+:is(.quote-dialog, .quote-page) button { min-width: 44px; min-height: 44px; padding: 6px 12px; border: 1px solid var(--control-border); border-radius: 0; background: transparent; color: var(--ink); font: 500 0.8rem/1.3 var(--sans); cursor: pointer; }
+:is(.quote-dialog, .quote-page) button.quote-dialog__primary { border-color: var(--action); background: var(--action); color: var(--canvas); font-weight: 600; }
+:is(.quote-dialog, .quote-page) button:disabled { opacity: 0.5; cursor: default; }
+:is(.quote-dialog, .quote-page) [hidden] { display: none !important; }
+.quote-dialog__foot > button { flex: 1 1 8rem; }
+/* A size container: the preview is measured against the room left between the head and the foot, whatever their height. */
+.quote-dialog__body { flex: 1 1 0; min-height: min(14rem, 60dvh); overflow-y: auto; overscroll-behavior: contain; container-type: size; }
+.quote-dialog__preview { position: sticky; z-index: 1; top: 0; display: flex; justify-content: center; padding: 12px 16px; border-bottom: 1px solid var(--rules); background: var(--surface); }
+.quote-dialog__preview canvas { display: block; width: auto; height: auto; max-width: 100%; max-height: min(40dvh, calc(100cqh - 26px)); }
+/* Pinned only where enough room is left under it for the controls; the limit grows with the text size. */
+@container (max-height: 24rem) { .quote-dialog__preview { position: static; } }
+.quote-dialog__controls { display: grid; gap: 14px; padding: 12px 16px 16px; }
+:is(.quote-dialog, .quote-page) fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+:is(.quote-dialog, .quote-page) legend { margin-bottom: 6px; padding: 0; color: var(--muted); font-size: 0.72rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
+.quote-dialog__choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.quote-dialog__choice { position: relative; display: flex; flex: 1 1 min(5rem, 100%); min-width: 0; min-height: 44px; align-items: center; justify-content: center; gap: 4px; padding: 4px 8px; border: 1px solid var(--control-border); font-size: 0.8rem; line-height: 1.25; text-align: center; cursor: pointer; }
+.quote-dialog__choice input { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; }
+.quote-dialog__choice:has(input:checked) { border-color: var(--action); box-shadow: inset 0 0 0 1px var(--action); background: var(--surface); font-weight: 600; }
+.quote-dialog__choice:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+.quote-dialog__templates { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(4.5rem, 100%), 1fr)); gap: 8px; }
+.quote-dialog__templates .quote-dialog__choice { flex-direction: column; justify-content: flex-start; padding: 6px 4px; font-size: 0.7rem; overflow-wrap: anywhere; }
+.quote-dialog__templates canvas { width: 100%; max-width: 76px; height: auto; border: 1px solid var(--rules); }
+.quote-dialog__check { display: flex; min-height: 44px; align-items: center; gap: 10px; font-size: 0.82rem; cursor: pointer; }
+.quote-dialog__check span { min-width: 0; }
+.quote-dialog__check input { width: 20px; height: 20px; flex: none; margin: 0; accent-color: var(--action); }
+@media (min-width: 760px), (min-width: 560px) and (max-height: 480px) {
+  .quote-dialog__body { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); overflow: hidden; }
+  .quote-dialog__text { grid-column: 1 / -1; }
+  .quote-dialog__preview { position: static; min-height: 0; align-items: center; border-right: 1px solid var(--rules); border-bottom: 0; container-type: size; }
+  .quote-dialog__preview canvas { max-height: calc(100cqh - 24px); }
+  .quote-dialog__controls { min-height: 0; align-content: start; overflow-y: auto; }
+}
+/* Wide but short, such as a phone on its side: the preview keeps the full height, and the text box heads the column of choices. */
+@media (min-width: 760px) and (max-height: 620px), (min-width: 560px) and (max-height: 480px) {
+  .quote-dialog__body { grid-template-rows: auto auto; align-content: start; overflow-y: auto; }
+  .quote-dialog__preview { position: sticky; top: 0; grid-column: 1; grid-row: 1 / 3; align-self: start; height: 100cqh; }
+  .quote-dialog__text { grid-column: 2; grid-row: 1; }
+  .quote-dialog__controls { grid-column: 2; grid-row: 2; overflow: visible; }
+}
+/* The preview keeps one height whatever the image shape, so changing the size does not move the controls. */
+@media (max-width: 559px), (max-width: 759px) and (min-height: 481px) {
+  .quote-dialog__preview { height: calc(min(40dvh, 100cqh - 26px) + 25px); align-items: center; box-sizing: border-box; }
+}
+/* On phones a margin stays around the window: tapping it closes. */
+@media (max-width: 639px) {
+  .quote-dialog { width: calc(100% - 20px); height: calc(100dvh - 40px); max-height: calc(100dvh - 40px); }
+}
+/* A phone on its side: a slimmer head and foot, so that nothing is pushed out of the window. */
+@media (max-height: 480px) {
+  .quote-dialog { height: calc(100dvh - 16px); max-height: calc(100dvh - 16px); }
+  .quote-dialog__head, .quote-dialog__foot { padding-block: 2px; }
+  .quote-dialog__body { min-height: min(9rem, 50dvh); }
+  .quote-dialog__status { margin-block: -4px -2px; }
+}
+.quote-dialog[data-keyboard] { top: var(--quote-offset); height: var(--quote-visible); max-height: var(--quote-visible); margin-block: 0 auto; }
+
+/* The Create Image page: the same parts in the ordinary page flow, with no window around them. */
+.quote-page { font-family: var(--sans); overflow-wrap: anywhere; }
+.quote-page .quote-dialog__body { display: grid; min-height: 0; grid-template-columns: minmax(0, 1fr); overflow: visible; container-type: normal; border: 1px solid var(--rules); }
+.quote-page textarea { height: 10rem; resize: vertical; }
+.quote-page .quote-dialog__preview { position: static; height: auto; min-height: 12rem; align-items: center; }
+.quote-page .quote-dialog__preview canvas { max-height: 60dvh; }
+.quote-page .quote-dialog__foot { padding-inline: 0; border-top: 0; }
+@media (min-width: 640px) {
+  .quote-page .quote-dialog__body { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+  .quote-page .quote-dialog__text { grid-column: 2; grid-row: 1; }
+  .quote-page .quote-dialog__preview { position: sticky; top: 0; align-self: stretch; grid-column: 1; grid-row: 1 / 3; align-items: flex-start; border-right: 1px solid var(--rules); border-bottom: 0; }
+  .quote-page .quote-dialog__preview canvas { position: sticky; top: 12px; max-height: calc(100dvh - 24px); }
+  .quote-page .quote-dialog__controls { grid-column: 2; grid-row: 2; overflow: visible; }
+}

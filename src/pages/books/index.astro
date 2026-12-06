@@ -1,7 +1,5 @@
 ---
-import DirectorySearch from '../../components/DirectorySearch.astro';
 import Pagination from '../../components/Pagination.astro';
-import PublicPassage from '../../components/PublicPassage.astro';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { pagePath, pageTitle } from '../../lib/seo';
 import { listBooks, parseSearchQuery } from '../../lib/discovery';
@@ -12,23 +10,21 @@ if (!results) Astro.response.status = 503;
 const current = results?.page ?? 1;
 ---
 <BaseLayout title={pageTitle('Bookshelf', 'The Commonplace', current)} description="A curated selection of source works and their enduring passages." path={pagePath('/books', current)} noindex={q || !results?.total ? 'follow' : false}>
-  <header class="page-intro"><p class="eyebrow">Directory</p><h1>Bookshelf</h1><p>A curated selection of source works and their enduring passages.</p></header>
-  <DirectorySearch label="Filter books" value={q} placeholder="Book or author" />
+  <header class="page-intro directory-intro"><h1>Bookshelf</h1><p>A curated selection of source works and their enduring passages.</p></header>
   <div data-directory-results>
     {!results ? (
       <div class="inline-empty" role="alert"><h2>Books could not be loaded</h2><p>This is temporary. Try again shortly.</p></div>
     ) : (
       <>
-        <p class="directory-count">{results.total} {results.total === 1 ? 'book' : 'books'}</p>
+        {q && results.items.length > 0 && <p class="directory-count">Matching “{q}” · <a href="/books">Clear filter</a></p>}
         {results.items.length ? (
-          <div class="book-directory">{results.items.map(({ book, authors, previews }) => (
+          <div class="book-directory">{results.items.map(({ book, authors }) => (
             <section class="book-directory__item">
-              <a class="book-directory__header" href={'/books/' + book.slug}><span><strong>{book.title}</strong><small>{authors.join(', ')}</small></span><span>View book →</span></a>
-              <div>{previews.map((excerpt) => <PublicPassage excerpt={excerpt} showWork={false} />)}</div>
+              <a class="book-directory__header" href={'/books/' + book.slug}><span><strong>{book.title}</strong>{authors.length > 0 && <small>{authors.join(', ')}</small>}</span><span>View book →</span></a>
             </section>
           ))}</div>
         ) : q ? (
-          <div class="inline-empty"><h2>No matching books</h2><p>Try a different title or author.</p><a href="/books">Clear filter</a></div>
+          <div class="inline-empty"><h2>No matching books</h2><p>No book title or author matches “{q}”.</p><a href="/books">Clear filter</a></div>
         ) : (
           <div class="inline-empty"><h2>No published books yet</h2><p>Books appear here after an eligible passage from the work is published.</p></div>
         )}

@@ -1,4 +1,5 @@
 ---
+import { parseSearchQuery, searchRecord } from '../lib/discovery';
 import { isCurrentSection, PRIMARY_NAVIGATION } from '../lib/navigation';
 import { loadSiteSettings } from '../lib/site-settings';
 import FloatingComposeAction from './admin/FloatingComposeAction.astro';
@@ -29,6 +30,10 @@ if (contactEmail) secondary.push({ label: 'Contact', href: '/contact', icon: 'in
 const path = Astro.url.pathname;
 const showCompose = showAdministration && !path.startsWith('/admin/');
 const isCurrent = (href: string) => isCurrentSection(href, path);
+// On the two listing pages the field shows the words searched for, and a new search keeps the filters and sort order.
+const searched = path === '/search' || path === '/excerpts' ? searchRecord(parseSearchQuery(Astro.url.searchParams)) : {};
+const { q: words = '', ...kept } = searched;
+const searchOpen = path === '/search' || (path === '/excerpts' && Boolean(words));
 ---
 
 <header class="site-header">
@@ -36,7 +41,7 @@ const isCurrent = (href: string) => isCurrentSection(href, path);
     <a class="wordmark" href="/" aria-label={`${brand} home`}>{brand}</a>
     <div class="header-actions">
       {showCompose && <a class="header-compose" href="/admin/excerpts/new" aria-label="Compose excerpt"><Icon name="pen" size={19}/><span>Compose</span></a>}
-      <a class="icon-button" href="/search" aria-label="Search"><Icon name="search" /></a>
+      <a class="icon-button" href="/search" aria-label="Search" data-search-toggle><Icon name="search" /></a>
       <details class="site-menu" data-site-menu data-menu="public">
         <summary class="icon-button site-menu__toggle" aria-label="Open menu" aria-controls="site-menu-panel" aria-expanded="false" aria-haspopup="true" data-menu-toggle>
           <span class="site-menu__open-icon"><Icon name="menu" size={27} /></span>
@@ -63,6 +68,13 @@ const isCurrent = (href: string) => isCurrentSection(href, path);
       <button class="menu-backdrop" type="button" data-menu-backdrop="public" aria-label="Close menu" hidden></button>
     </div>
   </div>
+  <form class="header-search" id="header-search" method="get" action="/search" role="search" aria-label="Site search" data-header-search hidden={!searchOpen}>
+    <label class="sr-only" for="header-search-query">Search the site</label>
+    <input id="header-search-query" name="q" type="search" value={words} placeholder="Search the site" maxlength="200" enterkeyhint="search" />
+    {Object.entries(kept).map(([name, value]) => value && <input type="hidden" name={name} value={value} />)}
+    <button class="header-search__submit" type="submit">Search</button>
+    <button class="icon-button" type="button" aria-label="Close search" data-search-close hidden><Icon name="close" size={22} /></button>
+  </form>
   <nav class="primary-nav" aria-label="Primary navigation">
     <ul>{PRIMARY_NAVIGATION.map((item) => <li><a href={item.href} aria-current={isCurrent(item.href) ? 'page' : undefined}>{item.label}</a></li>)}</ul>
   </nav>

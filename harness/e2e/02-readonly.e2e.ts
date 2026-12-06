@@ -12,7 +12,7 @@ beforeAll(async () => { await requireServer(); browser = await launchChromium();
 afterAll(async () => { await session?.close(); await browser?.close(); });
 
 describe('administration (read-only)', () => {
-  for (const path of ['/admin', '/admin/excerpts', '/admin/excerpts?status=draft', '/admin/authors', '/admin/books', '/admin/editions', '/admin/topics', '/admin/recycle', '/admin/export', '/admin/excerpts/new']) {
+  for (const path of ['/admin', '/admin/excerpts', '/admin/excerpts?status=draft', '/admin/authors', '/admin/books', '/admin/editions', '/admin/topics', '/admin/recycle', '/admin/export', '/admin/activity', '/admin/excerpts/new']) {
     it(`loads ${path} without errors or overflow`, async () => {
       const { page, errors } = session;
       errors.length = 0;
@@ -22,6 +22,20 @@ describe('administration (read-only)', () => {
       expect(await policyProblems(page, errors)).toEqual([]);
     });
   }
+
+  it('does not scroll sideways at 320px with doubled text', async () => {
+    const { page } = session;
+    const size = page.viewportSize();
+    await page.setViewportSize({ width: 320, height: 700 });
+    const wide: string[] = [];
+    for (const path of ['/admin', '/admin/excerpts', '/admin/authors', '/admin/books', '/admin/topics', '/admin/homepage', '/admin/settings', '/admin/recycle', '/admin/activity', '/admin/export', '/admin/excerpts/new']) {
+      await visit(page, path);
+      await page.locator('html').evaluate((element) => { element.style.fontSize = '36px'; });
+      if (await page.evaluate('document.documentElement.scrollWidth > innerWidth')) wide.push(path);
+    }
+    if (size) await page.setViewportSize(size);
+    expect(wide).toEqual([]);
+  });
 
   it('downloads a readable export without account or session data', async () => {
     const { page } = session;

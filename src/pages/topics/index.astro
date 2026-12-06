@@ -1,5 +1,4 @@
 ---
-import DirectorySearch from '../../components/DirectorySearch.astro';
 import Pagination from '../../components/Pagination.astro';
 import TopicIcon from '../../components/TopicIcon.astro';
 import BaseLayout from '../../layouts/BaseLayout.astro';
@@ -12,20 +11,19 @@ if (!results) Astro.response.status = 503;
 const current = results?.page ?? 1;
 ---
 <BaseLayout title={pageTitle('Topics', 'The Commonplace', current)} description="Explore passages and writings by subject." path={pagePath('/topics', current)} noindex={q || !results?.total ? 'follow' : false}>
-  <header class="page-intro topics-intro"><p class="eyebrow">Topics</p><h1>Browse by Topic</h1><p>Explore passages and writings by subject. Find ideas, arguments, and reflections across enduring themes.</p></header>
-  <DirectorySearch label="Filter topics" value={q} placeholder="Topic name" />
+  <header class="page-intro topics-intro"><h1>Topics</h1><p>Explore passages and writings by subject. Find ideas, arguments, and reflections across enduring themes.</p></header>
   <div data-directory-results>
     {!results ? (
       <div class="inline-empty" role="alert"><h2>Topics could not be loaded</h2><p>This is temporary. Try again shortly.</p></div>
     ) : (
       <>
-        <p class="directory-count">{results.total} {results.total === 1 ? 'topic' : 'topics'}</p>
+        {q && results.total > 0 && <p class="directory-count">Matching “{q}” · <a href="/topics">Clear filter</a></p>}
         {results.total === 0 && (q ? (
-          <div class="inline-empty"><h2>No matching topics</h2><p>Try a different name.</p><a href="/topics">Clear filter</a></div>
+          <div class="inline-empty"><h2>No matching topics</h2><p>No topic name matches “{q}”.</p><a href="/topics">Clear filter</a></div>
         ) : (
           <div class="inline-empty"><h2>No published topics yet</h2><p>Topics appear here after an eligible passage assigned to them is published.</p></div>
         ))}
-        <div class="topic-directory">{results.items.map(({ topic, count }) => <a href={'/topics/' + topic.slug}><TopicIcon name={topic.icon} /><span><strong>{topic.name}</strong><small>{count} {count === 1 ? 'excerpt' : 'excerpts'}</small></span><span aria-hidden="true">→</span></a>)}</div>
+        <div class="topic-directory">{results.items.map(({ topic }) => <a href={'/topics/' + topic.slug}><TopicIcon name={topic.icon} /><span><strong>{topic.name}</strong></span><span aria-hidden="true">→</span></a>)}</div>
         <Pagination current={results.page} total={results.pages} path="/topics" query={{ q: q || undefined }} />
       </>
     )}

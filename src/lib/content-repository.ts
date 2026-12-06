@@ -36,8 +36,8 @@ function archiveFrom(source: 'fixtures' | 'database', authors: AuthorFixture[], 
     getBookById: (id) => books.find((item) => item.id === id),
     getTopicById: (id) => topics.find((item) => item.id === id),
     getExcerptById: (id) => excerpts.find((item) => item.id === id),
-    getExcerptAuthor: (excerpt) => getAuthor(excerpt.authorSlug) ?? { slug: '', name: 'Unknown author' },
-    getExcerptBook: (excerpt) => getBook(excerpt.bookSlug) ?? { slug: '', title: excerpt.bookTitle ?? 'Unknown source', authorSlugs: [], workType: 'other' },
+    getExcerptAuthor: (excerpt) => getAuthor(excerpt.authorSlug) ?? { slug: '', name: '' },
+    getExcerptBook: (excerpt) => getBook(excerpt.bookSlug) ?? { slug: '', title: excerpt.bookTitle ?? '', authorSlugs: [], workType: 'other' },
     getBookAuthors: (book) => book.authorSlugs.map((slug) => getAuthor(slug)).filter((item): item is AuthorFixture => Boolean(item)),
     getExcerptsByAuthor: (slug) => excerpts.filter((item) => (item.authorSlugs ?? [item.authorSlug]).includes(slug)),
     getExcerptsByBook: (slug) => excerpts.filter((item) => item.bookSlug === slug),
@@ -52,8 +52,8 @@ async function fixtureArchive(): Promise<PublicArchive> {
     // Cards read names from the passage itself, as they do for database content.
     const named = excerpts.map((excerpt) => ({
       ...excerpt,
-      authorName: authors.find((item) => item.slug === excerpt.authorSlug)?.name ?? 'Unknown author',
-      bookTitle: books.find((item) => item.slug === excerpt.bookSlug)?.title ?? 'Unknown source',
+      authorName: authors.find((item) => item.slug === excerpt.authorSlug)?.name ?? '',
+      bookTitle: books.find((item) => item.slug === excerpt.bookSlug)?.title ?? '',
     }));
     return archiveFrom('fixtures', authors, books, topics, named);
   }
@@ -138,8 +138,8 @@ export function archiveFromRows(rows: Rows): PublicArchive {
     const topicSlugs = (topicIds.get(row.id) ?? []).map((id) => String(topicById.get(id)?.slug ?? '')).filter(Boolean);
     const bookRow = row.book_id ? bookById.get(row.book_id) : undefined;
     // A standalone source title attributes a passage that has no work.
-    const bookTitle = bookRow?.title ?? (row.book_id ? undefined : row.source_title?.trim()) ?? 'Unknown source';
-    const base = { id: row.id, slug: String(row.slug), body: row.body, authorSlug, authorSlugs, authors: attributed, authorName: effectiveAuthor?.name ?? 'Unknown author', bookSlug: bookRow ? String(bookRow.slug) : '', bookTitle: bookTitle || 'Unknown source', topicSlugs, publishedOrder: Date.parse(row.publish_at ?? '') || -index, ...(row.publish_at ? { publishedAt: row.publish_at } : {}) };
+    const bookTitle = bookRow?.title ?? (row.book_id ? undefined : row.source_title?.trim()) ?? '';
+    const base = { id: row.id, slug: String(row.slug), body: row.body, authorSlug, authorSlugs, authors: attributed, authorName: effectiveAuthor?.name ?? '', bookSlug: bookRow ? String(bookRow.slug) : '', bookTitle, topicSlugs, publishedOrder: Date.parse(row.publish_at ?? '') || -index, ...(row.publish_at ? { publishedAt: row.publish_at } : {}) };
     return { ...base, ...(row.title ? { title: row.title } : {}), ...(row.context ? { context: row.context } : {}), ...(row.chapter ? { chapter: row.chapter } : {}), ...(edition?.title ? { edition: edition.title } : {}), ...(edition?.translator ? { translator: edition.translator } : {}), ...(!row.book_id && row.source_title?.trim() ? { sourceTitle: row.source_title.trim() } : {}), ...(row.page_reference ? { pageReference: row.page_reference } : {}), ...(row.source_url || edition?.source_url ? { sourceUrl: row.source_url || edition?.source_url || '' } : {}) };
   });
   return archiveFrom('database', authors, books, topics, excerpts);
@@ -161,27 +161,39 @@ export async function loadPublicArchive(context: APIContext): Promise<PublicArch
   return archiveFromRows({ authors, books, topics, excerpts, bookAuthors, excerptTopics, editions });
 }
 
+// One request per set of passages: the sources are embedded through their foreign keys, under the same row-level security.
+const SUBSET_COLUMNS = `${EXCERPT_COLUMNS},authors(${AUTHOR_COLUMNS}),books(${BOOK_COLUMNS},book_authors(book_id,author_id,position,authors(${AUTHOR_COLUMNS}))),editions(id,title,translator,source_url)` as const;
+const TOPIC_EMBED = `excerpt_topics(excerpt_id,topic_id,topics(${TOPIC_COLUMNS}))` as const;
+
+type Embedded = Rows['excerpts'][number] & {
+  authors: Rows['authors'][number] | null;
+  books: (Rows['books'][number] & { book_authors: (Rows['bookAuthors'][number] & { authors: Rows['authors'][number] | null })[] }) | null;
+  editions: Rows['editions'][number] | null;
+  excerpt_topics?: (Rows['excerptTopics'][number] & { topics: Rows['topics'][number] | null })[];
+};
+
+const compare = (a: string, b: string): number => a < b ? -1 : a > b ? 1 : 0;
+/** Each record once; a hidden one arrives as null and is left out. */
+const distinct = <T extends { id: string }>(values: (T | null | undefined)[]): T[] => [...new Map(values.flatMap((value) => value ? [[value.id, value] as const] : [])).values()].sort((a, b) => compare(a.id, b.id));
+
 /** Only the named passages, in the order given, with the sources needed to attribute them. */
 export async function loadExcerptSubset(context: APIContext, ids: string[], withTopics = false): Promise<PublicArchive> {
   const supabase = createPublicSupabaseClient(context);
   if (!supabase) throw new Error('Public content query failed: not configured');
-  const empty: Rows = { authors: [], books: [], topics: [], excerpts: [], bookAuthors: [], excerptTopics: [], editions: [] };
-  if (!ids.length) return archiveFromRows(empty);
-  const found = await readAll((from, to) => supabase.from('excerpts').select(EXCERPT_COLUMNS, exact).in('id', ids).order('id').range(from, to));
+  if (!ids.length) return archiveFromRows({ authors: [], books: [], topics: [], excerpts: [], bookAuthors: [], excerptTopics: [], editions: [] });
+  const columns: string = withTopics ? `${SUBSET_COLUMNS},${TOPIC_EMBED}` : SUBSET_COLUMNS;
+  const found = await readAll<Embedded>((from, to) => supabase.from('excerpts').select(columns, exact).in('id', ids).order('id').range(from, to).overrideTypes<Embedded[], { merge: false }>());
   // A passage withdrawn since it was listed is simply absent.
   const excerpts = ids.flatMap((id) => found.find((row) => row.id === id) ?? []);
-  const unique = (values: (string | null)[]) => [...new Set(values.filter((value): value is string => value !== null))];
-  const bookIds = unique(excerpts.map((row) => row.book_id));
-  const editionIds = unique(excerpts.map((row) => row.edition_id));
-  const [books, bookAuthors, editions] = await Promise.all([
-    bookIds.length ? readAll((from, to) => supabase.from('books').select(BOOK_COLUMNS, exact).in('id', bookIds).order('id').range(from, to)) : [],
-    bookIds.length ? readAll((from, to) => supabase.from('book_authors').select('book_id,author_id,position', exact).in('book_id', bookIds).order('book_id').order('author_id').range(from, to)) : [],
-    editionIds.length ? readAll((from, to) => supabase.from('editions').select('id,title,translator,source_url', exact).in('id', editionIds).order('id').range(from, to)) : [],
-  ]);
-  const authorIds = unique([...excerpts.map((row) => row.author_id), ...bookAuthors.map((row) => row.author_id)]);
-  const authors = authorIds.length ? await readAll((from, to) => supabase.from('authors').select(AUTHOR_COLUMNS, exact).in('id', authorIds).order('id').range(from, to)) : [];
-  const excerptTopics = withTopics ? await readAll((from, to) => supabase.from('excerpt_topics').select('excerpt_id,topic_id', exact).in('excerpt_id', ids).order('excerpt_id').order('topic_id').range(from, to)) : [];
-  const topicIds = unique(excerptTopics.map((row) => row.topic_id));
-  const topics = topicIds.length ? await readAll((from, to) => supabase.from('topics').select(TOPIC_COLUMNS, exact).in('id', topicIds).order('name').order('id').range(from, to)) : [];
-  return archiveFromRows({ authors, books, topics, excerpts, bookAuthors, excerptTopics, editions });
+  const books = distinct(excerpts.map((row) => row.books));
+  const links = books.flatMap((book) => book.book_authors);
+  const topicLinks = excerpts.flatMap((row) => row.excerpt_topics ?? []).sort((a, b) => compare(a.excerpt_id, b.excerpt_id) || compare(a.topic_id, b.topic_id));
+  return archiveFromRows({
+    excerpts, books,
+    authors: distinct([...excerpts.map((row) => row.authors), ...links.map((link) => link.authors)]),
+    bookAuthors: [...links].sort((a, b) => compare(a.book_id, b.book_id) || compare(a.author_id, b.author_id)),
+    editions: distinct(excerpts.map((row) => row.editions)),
+    excerptTopics: topicLinks,
+    topics: distinct(topicLinks.map((link) => link.topics)).sort((a, b) => a.name.localeCompare(b.name) || compare(a.id, b.id)),
+  });
 }

@@ -191,7 +191,7 @@ describe('publication in the browser', () => {
     const { page, close } = await openPage(harness, '/admin/live-changes');
     await action(page, 'publish_changes').tap();
     await dialog(page).getByRole('button', { name: 'Publish changes' }).tap();
-    await page.getByRole('link', { name: 'View public page' }).waitFor();
+    await dialog(page).getByRole('link', { name: 'View public page' }).waitFor();
     expect(publications()[0]?.body).toMatchObject({ action: 'publish_changes', expected_state: 'published', draft: 7, base: 5 });
     await close();
   });

@@ -3,7 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import type { APIContext, AstroCookies } from 'astro';
 import type { Database } from '../../database.types';
 import { supabaseEnvironmentSchema } from '../config/env';
-import { createSupabaseFetch, type SupabaseFetchTrace } from './supabase-fetch';
+import { createPublicReadFetch, createSupabaseFetch, type SupabaseFetchTrace } from './supabase-fetch';
 
 export type SupabaseConfiguration = {
   url: string;
@@ -66,7 +66,8 @@ export function createPublicSupabaseClient(context: APIContext) {
   const configuration = getSupabaseConfiguration(context);
   if (!configuration) return null;
   return createClient<Database>(configuration.url, configuration.publishableKey, {
-    global: { fetch: createSupabaseFetch() },
+    global: { fetch: createPublicReadFetch() },
+    db: { retry: false },
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
   });
 }

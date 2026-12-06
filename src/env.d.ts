@@ -11,6 +11,6 @@ declare namespace App {
     /** Set only after full administrator authorization. */
     administratorId?: string;
     /** Read once per request. */
-    siteSettings?: import('./lib/site-settings').SiteSettings;
+    siteSettings?: Promise<import('./lib/site-settings').SiteSettings>;
   }
 }

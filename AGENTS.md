@@ -49,6 +49,17 @@
 - Avoid desktop-only scripts, global package assumptions, Docker requirements, and unnecessary native dependencies.
 - Use `npm ci` after the lockfile exists. Database tests against the shared Supabase project must use uniquely named records and transaction rollback; never run destructive, backup-restore, Auth-user lifecycle or MFA-reset tests against it. Run Chromium/Firefox/WebKit where supported and report unrun checks explicitly.
 
+## Filesystem safety (permanent)
+On this device `/bin/rm` (what plain `rm` runs) is a custom script that deletes **through** directory symlinks, even without `-r`. On 3 December 2026 removing a scratchpad link emptied this project's `node_modules`.
+
+- Never create symlinks from scratchpads into live project directories.
+- Never use the environment's custom `/bin/rm` for deletion, including plain `rm`, `rm -f` and `rm -rf`.
+- Use BusyBox utilities explicitly for filesystem cleanup, by full path (`/bin/busybox find`, `unlink`, `rmdir`), not shell functions of the same name.
+- Inspect symlinks and their targets before deleting directories. Remove a link with `/bin/busybox unlink`, with no trailing slash.
+- Never recursively delete an unverified directory tree.
+- Never clean a parent directory containing references to project files.
+- Keep generated mockups and temporary test artifacts inside isolated directories without links to live dependencies.
+
 ## Agent working rules
 - Inspect only relevant files; avoid broad scans and repeated reads.
 - Reuse existing components, utilities and tests before adding new ones.

@@ -6,6 +6,6 @@ const path = Astro.url.pathname;
 ---
 <nav class="mobile-tabbar" aria-label="Primary navigation">
   <ul>
-    {PRIMARY_NAVIGATION.map((item) => <li><a href={item.href} aria-current={isCurrentSection(item.href, path) ? 'page' : undefined}><Icon name={item.icon} size={22} /><span>{item.label}</span></a></li>)}
+    {PRIMARY_NAVIGATION.map((item) => <li><a href={item.href} aria-label={'short' in item ? item.label : undefined} aria-current={isCurrentSection(item.href, path) ? 'page' : undefined}><Icon name={item.icon} size={22} /><span>{'short' in item ? item.short : item.label}</span></a></li>)}
   </ul>
 </nav>

@@ -11,9 +11,13 @@ interface Props {
   /** Null when nothing was asked yet. */
   results: Listing<ExcerptFixture> | null;
   failed: boolean;
+  /** Excerpts are one group of a site-wide search, so they carry a heading. */
+  grouped?: boolean;
+  /** Nothing anywhere on the site matched. */
+  nothing?: boolean;
 }
 
-const { path, query, options, results, failed } = Astro.props;
+const { path, query, options, results, failed, grouped = false, nothing = false } = Astro.props;
 const record = searchRecord(query);
 const sort = effectiveSort(query);
 const active = filterCount(query);
@@ -28,12 +32,10 @@ const selects = [
 ];
 ---
 
-<form class="excerpt-search" method="get" action={path} role="search">
-  <div class="directory-search">
-    <label class="sr-only" for="excerpt-query">Search passages</label>
-    <input id="excerpt-query" name="q" type="search" value={query.q} placeholder="Words, &quot;a phrase&quot;, author or book" maxlength="200" />
-    <button type="submit">Search</button>
-  </div>
+{grouped && <h2 class="search-group__title" id="results-excerpts">Excerpts</h2>}
+<form class="excerpt-search" method="get" action={path} aria-label="Filter passages">
+  {/* The words come from the header search; applying filters keeps them. */}
+  {record.q && <input type="hidden" name="q" value={record.q} />}
   {record.sort && <input type="hidden" name="sort" value={record.sort} />}
   <details class="excerpt-filters">
     <summary>Filters{active > 0 && ` (${active} active)`}</summary>
@@ -56,18 +58,20 @@ const selects = [
       {active > 0 && <a href={searchHref(path, { q: record.q, sort: record.sort })}>Clear filters</a>}
     </div>
   </details>
+  <p class="excerpt-random"><a href="/random" rel="nofollow">Read a random passage</a></p>
 </form>
-
-<p class="excerpt-random"><a href="/random" rel="nofollow">Read a random passage</a></p>
 
 {failed ? (
   <div class="inline-empty" role="alert"><h2>Passages could not be loaded</h2><p>This is temporary. Try again shortly.</p></div>
 ) : !results ? (
-  <div class="inline-empty"><h2>Search the archive</h2><p>Enter words, a phrase in quotation marks, or part of an author or book name, or choose a filter.</p><a href="/excerpts">Browse all excerpts</a></div>
+  <div class="inline-empty"><h2>Search the archive</h2><p>Use the search at the top of the page to find excerpts, authors, books, topics and information pages, or choose a filter to narrow the excerpts.</p><a href="/excerpts">Browse all excerpts</a></div>
+) : nothing ? (
+  <div class="inline-empty"><h2>No results for “{query.q}”</h2><p>Try fewer or different words{active > 0 && ', or remove filters'}.</p><a href={path}>Clear search</a></div>
 ) : (
   <>
     <nav class="sort-links" aria-label="Sort passages"><span>Sort by</span>{sorts.map(([value, label]) => <a href={sortHref(value)} aria-current={sort === value ? 'page' : undefined}>{label}</a>)}</nav>
-    <p class="directory-count">{results.total} {results.total === 1 ? 'passage' : 'passages'}</p>
+    {/* A search says how much it found; the archive itself does not. */}
+    {path === '/search' && <p class="directory-count">{results.total} {results.total === 1 ? 'passage' : 'passages'}</p>}
     {results.items.length ? (
       <div class="passage-list">{results.items.map((excerpt) => <PublicPassage excerpt={excerpt} />)}</div>
     ) : asked ? (

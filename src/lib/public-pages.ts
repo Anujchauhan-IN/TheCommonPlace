@@ -28,16 +28,12 @@ interface Candidate { id: string; publishAt: string; score: number }
 
 /** Shared topics count one each, the same work two, a shared author one. */
 async function relatedIds(client: Client, id: string): Promise<string[]> {
-  const own = await client.from('excerpts').select('author_id,book_id,excerpt_topics(topic_id)').eq('id', id).single();
+  const own = await client.from('excerpts').select('author_id,book_id,excerpt_topics(topic_id),books(book_authors(author_id))').eq('id', id).single();
   if (own.error) throw new Error(`Public content query failed: ${own.error.message}`);
   const bookId = own.data.book_id;
   const topicIds = own.data.excerpt_topics.map((row) => row.topic_id);
   let authorIds = own.data.author_id ? [own.data.author_id] : [];
-  if (!own.data.author_id && bookId) {
-    const authors = await client.from('book_authors').select('author_id').eq('book_id', bookId);
-    if (authors.error) throw new Error(`Public content query failed: ${authors.error.message}`);
-    authorIds = authors.data.map((row) => row.author_id);
-  }
+  if (!own.data.author_id && bookId) authorIds = own.data.books?.book_authors.map((row) => row.author_id) ?? [];
   const theirBooks = authorIds.length ? await client.from('book_authors').select('book_id').in('author_id', authorIds).limit(100) : null;
   if (theirBooks?.error) throw new Error(`Public content query failed: ${theirBooks.error.message}`);
   const authorBookIds = [...new Set(theirBooks?.data.map((row) => row.book_id) ?? [])];
@@ -93,11 +89,10 @@ const dateOf = (row: { date_label: string | null; publication_year: number | nul
 const failure = (error: { message: string }) => new Error(`Public content query failed: ${error.message}`);
 
 async function readingDetails(client: Client, id: string): Promise<ReadingDetails> {
-  const own = await client.from('excerpts').select('seo_title,seo_description,source_date_label,book_id,edition_id').eq('id', id).single();
+  const own = await client.from('excerpts').select('seo_title,seo_description,source_date_label,book_id,editions(title,publisher,publication_year,date_label)').eq('id', id).single();
   if (own.error) throw failure(own.error);
-  const found = own.data.edition_id ? await client.from('editions').select('title,publisher,publication_year,date_label').eq('id', own.data.edition_id).maybeSingle() : null;
-  if (found?.error) throw failure(found.error);
-  const edition = found?.data ? [text(found.data.title), text(found.data.publisher), dateOf(found.data)].filter(Boolean).join(', ') : '';
+  const found = own.data.editions;
+  const edition = found ? [text(found.title), text(found.publisher), dateOf(found)].filter(Boolean).join(', ') : '';
   return {
     seoTitle: text(own.data.seo_title), seoDescription: text(own.data.seo_description),
     sourceDate: own.data.book_id ? undefined : text(own.data.source_date_label),

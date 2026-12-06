@@ -20,7 +20,7 @@ const { brand } = await loadSiteSettings(Astro);
 const origin = configuredOrigin(Astro.url);
 const path = found ? recordPath('authors', found.author.slug, found.passages.page) : undefined;
 const crumbs = found ? [{ label: 'Authors', href: '/authors' }, { label: found.author.name }] : [];
-const description = found && (found.biography ? summary(found.biography) : `${found.passages.total} selected ${found.passages.total === 1 ? 'passage' : 'passages'} by ${found.author.name} in ${brand}.`);
+const description = found && (found.biography ? summary(found.biography) : `Selected passages by ${found.author.name} in ${brand}.`);
 const structuredData = found && path && origin ? [
   authorData(origin, { slug: found.author.slug, name: found.author.name, biography: found.biography, birthYear: found.birthYear, deathYear: found.deathYear }),
   breadcrumbData(origin, path, crumbs),
@@ -30,7 +30,7 @@ const structuredData = found && path && origin ? [
   {found ? (
     <>
       <Breadcrumbs items={crumbs} />
-      <header class="identity-profile"><p class="eyebrow">Author</p><div><span><h1>{found.author.name}</h1>{found.author.lifespan && <p>{found.author.lifespan}</p>}</span><p>{found.passages.total} selected {found.passages.total === 1 ? 'passage' : 'passages'} in the archive.</p></div></header>
+      <header class="identity-profile"><p class="eyebrow">Author</p><div><span><h1>{found.author.name}</h1>{found.author.lifespan && <p>{found.author.lifespan}</p>}</span></div></header>
       {found.biography && <section class="editorial-context"><h2>Biography</h2><PassageText body={found.biography} /></section>}
       {found.works.length > 0 && <nav class="related-works" aria-label="Works by this author"><span>Works in the archive</span>{found.works.map((book) => <a href={'/books/' + book.slug}>{book.title}</a>)}</nav>}
       <section class="detail-passages"><h2>Selected passages</h2><div class="passage-list">{found.passages.items.map((item) => <PublicPassage excerpt={item} />)}</div></section>

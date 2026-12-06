@@ -68,6 +68,36 @@ export function developmentSupabaseFetchMessage(trace: SupabaseFetchTrace): stri
   return `Fetch diagnostic: ${event.target} (${details.join(', ')}).`;
 }
 
+// Failures that happen before anything is sent, so that sending again repeats nothing.
+const NOT_SENT = new Set(['EAI_AGAIN', 'ENOTFOUND', 'ECONNREFUSED', 'UND_ERR_CONNECT_TIMEOUT']);
+
+/**
+ * For public reads only, in place of the library's retries: as many attempts, but with short pauses instead of 1, 2
+ * and 4 seconds, no new attempt once a page has waited long, and a limit on any one attempt. The limit is well above
+ * a slow lookup (5s) followed by a slow connection, so that a slow answer is not turned into a failure.
+ */
+export function createPublicReadFetch(base: typeof fetch = createSupabaseFetch(), { timeoutMs = 15_000, pausesMs = [250, 500, 1000], retryWithinMs = 12_000 } = {}): typeof fetch {
+  return async (input, init) => {
+    const reading = (init?.method ?? 'GET') === 'GET';
+    const started = performance.now();
+    for (let tried = 0; ; tried += 1) {
+      const pause = pausesMs[tried];
+      const mayRepeat = () => pause !== undefined && performance.now() - started < retryWithinMs;
+      const limit = AbortSignal.timeout(timeoutMs);
+      try {
+        const response = await base(input, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, limit]) : limit });
+        if (!reading || (response.status !== 503 && response.status !== 520) || !mayRepeat()) return response;
+        await response.body?.cancel();
+      } catch (error) {
+        const { name, code } = safeError(error);
+        // An attempt that ran out of time is not repeated: that would only double the wait.
+        if (name === 'TimeoutError' || name === 'AbortError' || !(reading || NOT_SENT.has(code ?? '')) || !mayRepeat()) throw error;
+      }
+      await new Promise((resolve) => setTimeout(resolve, pause));
+    }
+  };
+}
+
 export function createSupabaseFetch(trace?: SupabaseFetchTrace): typeof fetch {
   const platformFetch = globalThis.fetch.bind(globalThis);
   return async (input, init) => {

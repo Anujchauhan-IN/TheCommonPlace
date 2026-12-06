@@ -147,32 +147,29 @@ export async function listTopics(context: APIContext, q: string, requested: numb
   }));
 }
 
-export interface BookEntry { book: BookFixture; authors: string[]; previews: ExcerptFixture[] }
+export interface BookEntry { book: BookFixture; authors: string[] }
 
 export async function listBooks(context: APIContext, q: string, requested: number): Promise<Listing<BookEntry>> {
   const found = await directory(context, 'books', q, requested);
   if (!found) {
     const archive = await loadPublicArchive(context);
-    const entries = archive.books.map((book) => ({ book, authors: archive.getBookAuthors(book).map((author) => author.name), previews: archive.getExcerptsByBook(book.slug).slice(0, 2) }));
+    const entries = archive.books.map((book) => ({ book, authors: archive.getBookAuthors(book).map((author) => author.name) }));
     const matches = entries.filter((item) => includesTerms([item.book.title, ...item.authors].join(' '), q)).sort((a, b) => a.book.title.localeCompare(b.book.title));
     return slice(matches, requested);
   }
   const { supabase, result } = found;
   if (!result.items.length) return listing(result.total, result.page, []);
   const ids = result.items.map((item) => item.id);
-  const [books, bookAuthors, passages] = await Promise.all([
-    bookRows(supabase, ids),
-    readAll((from, to) => supabase.from('book_authors').select('book_id,author_id,position', exact).in('book_id', ids).order('book_id').order('author_id').range(from, to)),
-    loadExcerptSubset(context, result.items.flatMap((item) => item.previews)),
-  ]);
-  const authorIds = [...new Set(bookAuthors.map((row) => row.author_id))];
-  const records = archiveFromRows({ ...noRows, books, bookAuthors, authors: authorIds.length ? await authorRows(supabase, authorIds) : [] });
+  // The works and their authors in one request.
+  const books = await readAll((from, to) => supabase.from('books').select('id,title,slug,work_type,publication_year,date_label,book_authors(book_id,author_id,position,authors(id,name,slug,birth_year,death_year,lifespan_label))', exact).in('id', ids).order('title').order('id').range(from, to));
+  const bookAuthors = books.flatMap((book) => book.book_authors);
+  const authors = [...new Map(bookAuthors.flatMap((row) => row.authors ? [[row.authors.id, row.authors] as const] : [])).values()];
+  const records = archiveFromRows({ ...noRows, books, bookAuthors, authors });
   return listing(result.total, result.page, result.items.flatMap((item) => {
     const book = records.getBookById(item.id);
     return book ? [{
       book,
       authors: records.getBookAuthors(book).map((author) => author.name),
-      previews: item.previews.flatMap((id) => passages.getExcerptById(id) ?? []),
     }] : [];
   }));
 }

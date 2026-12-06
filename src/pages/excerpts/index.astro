@@ -18,6 +18,6 @@ const page = browser.results?.page ?? 1;
 const noindex = Object.values(searchRecord(browser.query)).some(Boolean) || !browser.results?.total;
 ---
 <BaseLayout title={pageTitle('Excerpts', 'The Commonplace', page)} description={`Browse complete published passages in ${brand}.`} path={pagePath('/excerpts', page)} noindex={noindex ? 'follow' : false}>
-  <header class="page-intro"><p class="eyebrow">Archive</p><h1>Excerpts</h1><p>Browse complete passages from literature, philosophy, history, and political thought.</p></header>
+  <header class="page-intro archive-intro"><h1>Excerpts</h1><p>Browse complete passages from literature, philosophy, history, and political thought.</p></header>
   <ExcerptBrowser path="/excerpts" {...browser} />
 </BaseLayout>

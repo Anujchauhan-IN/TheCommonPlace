@@ -11,7 +11,7 @@ vi.mock('../src/lib/content-repository', () => {
   return { loadPublicArchive: () => Promise.resolve({
     excerpts, authors: [author], books: [], getExcerptById: (id: string) => excerpts.find((item) => item.id === id),
     getAuthorById: (id: string) => id === author.id ? author : undefined, getBookById: () => undefined, getExcerptAuthor: () => author,
-    getExcerptBook: () => ({ slug: '', title: 'Unknown source', authorSlugs: [], workType: 'other' }), getBookAuthors: () => [],
+    getExcerptBook: () => ({ slug: '', title: '', authorSlugs: [], workType: 'other' }), getBookAuthors: () => [],
   }) };
 });
 vi.mock('../src/server/homepage-editor', async (original) => {
@@ -73,6 +73,59 @@ describe('homepage editor', () => {
     expect(posts[0]?.getAll('item_featured')).toEqual([ids.one, ids.two]);
     expect(errors).toEqual([]);
     await close();
+  });
+
+  it('is named Homepage Manager and gives its buttons visible, distinct states', async () => {
+    for (const [width, scheme] of [[320, 'light'], [360, 'dark'], [1280, 'light']] as const) {
+      const { page, errors, close } = await openPage(harness, PATH, { viewport: { width, height: 800 }, colorScheme: scheme });
+      expect(await page.locator('h1').innerText()).toBe('Homepage Manager');
+      expect(await page.title()).toBe('Homepage Manager — Administration');
+      expect(await page.locator('nav a[href="/admin/homepage"]').allTextContents()).toEqual(expect.arrayContaining([expect.stringContaining('Homepage Manager')]));
+      const style = (name: string) => page.getByRole('button', { name }).first().evaluate((element) => { const s = getComputedStyle(element); return { background: s.backgroundColor, border: s.borderTopColor, shadow: s.boxShadow, opacity: s.opacity }; });
+      const enabled = await style('Preview');
+      expect(enabled.background).not.toBe('rgba(0, 0, 0, 0)');
+      expect(enabled.shadow).not.toBe('none');
+      const disabled = await page.locator('.homepage-editor__heading button:disabled').first().evaluate((element) => { const s = getComputedStyle(element); return { shadow: s.boxShadow, opacity: Number(s.opacity) }; });
+      expect(disabled.shadow).toBe('none');
+      expect(disabled.opacity).toBeLessThan(1);
+      await page.getByRole('button', { name: 'Preview' }).hover();
+      await page.waitForTimeout(250);
+      expect((await style('Preview')).background).not.toBe(enabled.background);
+      await page.getByRole('button', { name: 'Preview' }).focus();
+      await page.keyboard.press('Shift+Tab');
+      await page.keyboard.press('Tab');
+      expect(await page.evaluate('getComputedStyle(document.activeElement).outlineStyle')).toBe('solid');
+      const small = await page.locator('.homepage-editor button:not(.sr-only):visible').evaluateAll((buttons) => buttons.filter((button) => button.getBoundingClientRect().height < 44).map((button) => button.textContent));
+      expect(small.filter((name) => ['Up', 'Down', 'Remove', 'Preview', 'Publish homepage'].includes(name?.trim() ?? ''))).toEqual([]);
+      expect(await page.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth')).toBe(0);
+      await page.screenshot({ path: `.verification/previews/manager-${width}.png`, fullPage: true });
+      // The publish button: still filled and readable while pressed, and visibly off while disabled.
+      const publish = page.getByRole('button', { name: 'Publish homepage' });
+      const paint = () => publish.evaluate((element) => { const s = getComputedStyle(element); return { background: s.backgroundColor, color: s.color, shadow: s.boxShadow, opacity: Number(s.opacity) }; });
+      await page.mouse.move(0, 0);
+      await publish.focus();
+      await page.waitForTimeout(250);
+      const resting = await paint();
+      // Space held down presses the button without the pointer being over it.
+      await page.keyboard.down('Space');
+      await page.waitForTimeout(250);
+      const pressed = await paint();
+      // A darker fill of the same colour, never the pale shade of the other buttons.
+      expect(pressed.color).toBe(resting.color);
+      expect(pressed.background).not.toBe(enabled.background);
+      expect(pressed.background).not.toBe((await style('Preview')).background);
+      expect(pressed.shadow).toContain('inset');
+      // Focus leaves before the key is released, so nothing is submitted.
+      await publish.blur();
+      await page.keyboard.up('Space');
+      await publish.evaluate((element: HTMLButtonElement) => { element.disabled = true; });
+      await page.waitForTimeout(250);
+      const off = await paint();
+      expect(off.background).not.toBe(resting.background);
+      expect([off.shadow, off.opacity < 1]).toEqual(['none', true]);
+      expect(errors).toEqual([]);
+      await close();
+    }
   });
 
   it('resets only after confirmation', async () => {

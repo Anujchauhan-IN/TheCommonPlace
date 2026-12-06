@@ -93,7 +93,7 @@ const paths = (rows: SitemapRows) => sitemapEntries(rows).map((entry) => entry.p
 
 describe('sitemap', () => {
   it('lists only informational pages for an empty archive', () => {
-    expect(paths(base)).toEqual(['/about', '/editorial-policy', '/privacy']);
+    expect(paths(base)).toEqual(['/create-image', '/about', '/editorial-policy', '/privacy']);
     expect(paths({ ...base, contact: true })).toContain('/contact');
   });
 

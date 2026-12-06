@@ -69,7 +69,7 @@ export interface Named { name: string; slug?: string | undefined }
 const absolute = (origin: string | null, section: Section, slug: string | undefined): string | undefined =>
   origin && slug ? origin + recordPath(section, slug) : undefined;
 
-/** Only authors with a public record: "Unknown author" is a label, not a person. */
+/** Only authors with a public record: a name without one is left out. */
 const people = (origin: string | null, authors: Named[]): JsonLd[] =>
   authors.filter((author) => author.slug).map((author) => known({ '@type': 'Person', name: author.name, url: absolute(origin, 'authors', author.slug) }));
 

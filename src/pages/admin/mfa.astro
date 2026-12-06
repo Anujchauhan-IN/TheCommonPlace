@@ -149,6 +149,11 @@ if (Astro.request.method === 'POST') {
             reportFailure('mfa-verification', verifiedResult.error);
           } else {
             const established = await supabase.rpc('establish_admin_session');
+            if (established.error?.code === '55000') {
+              // This sign-in's administrator session has ended; only a new sign-in starts another.
+              await supabase.auth.signOut({ scope: 'local' });
+              return Astro.redirect('/admin/login', 303);
+            }
             if (established.error) {
               Astro.response.status = 403;
               error = 'This account is not an enabled administrator.';

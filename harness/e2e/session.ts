@@ -36,7 +36,7 @@ export const INLINE_REFUSAL = 'inline script refused';
 
 /** The development server injects one toolbar script that the policy refuses; production never serves it. Anything else fails. */
 export async function policyProblems(page: Page, errors: string[]): Promise<string[]> {
-  const inline = await page.locator('script:not([src])').evaluateAll((nodes) => nodes.map((node) => (node.textContent ?? '').includes('__astro_dev_toolbar__')));
+  const inline = await page.locator('script:not([src]):not([type="application/ld+json"])').evaluateAll((nodes) => nodes.map((node) => (node.textContent ?? '').includes('__astro_dev_toolbar__')));
   const toolbar = inline.filter(Boolean).length;
   let allowed = toolbar;
   const problems = errors.filter((error) => !(error === INLINE_REFUSAL && allowed-- > 0));

@@ -1,8 +1,10 @@
 ---
-import PassageText from './PassageText.astro';
+import PreviewText from './PreviewText.astro';
 
 interface Props {
   href: string;
+  /** Unique on the page. */
+  previewId: string;
   body: string;
   author: string;
   class?: string;
@@ -10,13 +12,16 @@ interface Props {
   openingQuote?: boolean;
 }
 
-const { href, body, author, class: className, textClass, openingQuote = false } = Astro.props;
+const { href, previewId, body, author, class: className, textClass, openingQuote = false } = Astro.props;
+const authorId = `${previewId}-by`;
 ---
 
-<article class:list={['passage-link', className]}>
-  <a href={href} aria-label={`Read passage by ${author}`}>
+<article class:list={['passage-link', 'passage-card', className]} data-passage-card>
+  {/* Covers the card without containing the "See more" button. Named by the passage and author it shows. */}
+  <a class="passage-card__link" href={href} aria-labelledby={author ? `${previewId} ${authorId}` : previewId}></a>
+  <div class="passage-card__content">
     {openingQuote && <span class="opening-quote" aria-hidden="true">“</span>}
-    <PassageText body={body} class={textClass} />
-    <p class="passage-link__author">{author}</p>
-  </a>
+    <PreviewText id={previewId} body={body} class={textClass} />
+    {author && <p class="passage-link__author" id={authorId}>{author}</p>}
+  </div>
 </article>

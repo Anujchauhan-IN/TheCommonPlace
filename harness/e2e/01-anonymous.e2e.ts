@@ -13,7 +13,7 @@ describe('anonymous access (read-only)', () => {
   it('sends administration pages to sign-in and refuses the private API', async () => {
     const context = await browser.newContext(VIEWPORT);
     const page = await context.newPage();
-    for (const path of ['/admin', '/admin/excerpts', '/admin/recycle', '/admin/export']) {
+    for (const path of ['/admin', '/admin/excerpts', '/admin/recycle', '/admin/export', '/admin/activity']) {
       await page.goto(url(path));
       expect(new URL(page.url()).pathname).toBe('/admin/login');
     }

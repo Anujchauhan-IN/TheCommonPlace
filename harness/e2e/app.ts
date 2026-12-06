@@ -134,7 +134,7 @@ export async function createSource(page: Page, ledger: Ledger, type: SourceType,
 export async function bulk(page: Page, ledger: Ledger, path: string, ids: string[]): Promise<void> {
   await visit(page, path);
   await select(page, ledger, ids);
-  await page.locator('.bulk-select__submit').click({ timeout: 60_000 });
+  await page.locator('.bulk-select__submit:not([data-purge-selected])').click({ timeout: 60_000 });
   await Promise.all([page.waitForURL((address) => address.searchParams.has('recycled') || address.searchParams.has('done'), { timeout: 60_000 }), accept(page)]);
 }
 
@@ -149,7 +149,7 @@ export async function select(page: Page, ledger: Ledger, ids: string[]): Promise
 
 /** Confirms a bulk action that the server must refuse; returns the explanation and the identifiers still checked. */
 export async function refusedBulk(page: Page): Promise<{ message: string; checked: string[] }> {
-  await page.locator('.bulk-select__submit').click({ timeout: 60_000 });
+  await page.locator('.bulk-select__submit:not([data-purge-selected])').click({ timeout: 60_000 });
   await accept(page);
   const notice = page.locator('.admin-inline-notice', { hasText: 'whole action was refused' });
   await notice.waitFor({ timeout: 60_000 });

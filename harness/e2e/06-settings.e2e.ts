@@ -69,7 +69,7 @@ describe.skipIf(!mutation)('site settings (changes the saved settings, then rest
 
     const home = await publicPage('/');
     expect(home).toContain(`<title>${general.brand}</title>`);
-    for (const value of [general.description, general.footer_text, 'href="/contact"']) expect(home).toContain(value);
+    for (const value of [general.description, 'href="/contact"']) expect(home).toContain(value);
     expect(await publicPage('/contact')).toContain(`mailto:${general.contact_email}`);
     expect(await publicPage('/about')).toContain(`About ${general.brand}`);
   });
@@ -88,7 +88,7 @@ describe.skipIf(!mutation)('site settings (changes the saved settings, then rest
     await fillForm(page, { body: '' });
     await confirmSave(page);
     const privacy = await publicPage('/privacy');
-    expect(privacy).toContain('reading its public pages sets no cookies');
+    expect(privacy).toContain('sets no cookies while you read its public pages');
     expect(privacy).not.toContain(`First privacy ${tag}`);
   });
 

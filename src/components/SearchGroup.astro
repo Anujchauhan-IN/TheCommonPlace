@@ -1,0 +1,23 @@
+---
+import { GROUP_LIMIT, type SiteGroup } from '../lib/site-search';
+
+interface Props {
+  id: string;
+  heading: string;
+  /** Singular and plural, for the count line. */
+  noun: [string, string];
+  group: SiteGroup;
+}
+
+const { id, heading, noun, group } = Astro.props;
+---
+<section class="search-group" id={id} aria-labelledby={`${id}-heading`}>
+  <h2 id={`${id}-heading`}>{heading}</h2>
+  <p class="directory-count">{group.total} {group.total === 1 ? noun[0] : noun[1]}</p>
+  {group.items.length ? (
+    <ul class="search-results">{group.items.map((item) => <li><a href={item.href}><strong>{item.title}</strong>{item.detail && <small>{item.detail}</small>}</a></li>)}</ul>
+  ) : (
+    <p class="search-group__empty">No matching {noun[1]}.</p>
+  )}
+  {group.total > group.items.length && <p class="search-group__empty">Showing the first {GROUP_LIMIT}. Add words to narrow the search.</p>}
+</section>

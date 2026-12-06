@@ -123,6 +123,13 @@ body {
   background: var(--canvas);
 }
 
+/* Long words in headings wrap instead of widening the page when text is enlarged. */
+h1,
+h2,
+h3 {
+  overflow-wrap: anywhere;
+}
+
 button,
 a {
   -webkit-tap-highlight-color: transparent;
@@ -205,6 +212,7 @@ button {
 
 .masthead-row {
   display: flex;
+  flex-wrap: wrap;
   min-width: 0;
   align-items: center;
   justify-content: space-between;
@@ -219,7 +227,7 @@ button {
   line-height: 1;
   letter-spacing: -0.035em;
   text-decoration: none;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .wordmark:hover,
@@ -228,8 +236,16 @@ button {
   color: var(--masthead-ink);
 }
 
+/* The brand must stay clear of the header actions on the narrowest screens. */
+@media (max-width: 339px) {
+  .masthead-row .wordmark {
+    font-size: 1.32rem;
+  }
+}
+
 .header-actions {
   display: flex;
+  margin-left: auto;
   flex: none;
   align-items: center;
   gap: 2px;
@@ -471,7 +487,7 @@ main {
 
 .section-heading {
   display: grid;
-  grid-template-columns: max-content minmax(28px, 1fr);
+  grid-template-columns: minmax(0, max-content) minmax(28px, 1fr);
   align-items: center;
   gap: 16px;
   margin-bottom: 13px;
@@ -527,15 +543,13 @@ main {
   min-width: 0;
 }
 
-.passage-link > a {
+.passage-card__content {
   display: block;
   min-height: 44px;
   color: var(--ink);
-  text-decoration: none;
 }
 
-.passage-link > a:hover .passage-text,
-.long-reading__link:hover .passage-text {
+.passage-card:has(> .passage-card__link:hover) .passage-text {
   color: var(--action);
 }
 
@@ -549,11 +563,11 @@ main {
 }
 
 .featured-passage + .featured-passage,
-.long-reading__link + .long-reading__link {
+.long-reading__card + .long-reading__card {
   border-top: 1px solid var(--rules);
 }
 
-.featured-passage > a {
+.featured-passage > .passage-card__content {
   padding: 22px 20px 18px;
 }
 
@@ -574,12 +588,10 @@ main {
   font-weight: 600;
 }
 
-.long-reading__link {
-  display: block;
+.long-reading__card {
   width: fit-content;
   max-width: 100%;
   color: var(--ink);
-  text-decoration: none;
 }
 
 .reading-column {
@@ -657,12 +669,12 @@ main {
   border-bottom: 1px solid var(--rules);
 }
 
-.railed-passage > a {
+.railed-passage > .passage-card__content {
   position: relative;
   padding: 18px 8px 18px 22px;
 }
 
-.railed-passage > a::before {
+.railed-passage > .passage-card__content::before {
   position: absolute;
   top: 20px;
   bottom: 20px;
@@ -774,7 +786,7 @@ main {
   border-bottom: 1px solid var(--rules);
 }
 
-.book-passage > a {
+.book-passage > .passage-card__content {
   padding: 17px 4px;
 }
 
@@ -796,12 +808,12 @@ main {
   border-bottom: 1px solid var(--rules);
 }
 
-.recent-passage > a {
+.recent-passage > .passage-card__content {
   position: relative;
   padding: 16px 8px 16px 19px;
 }
 
-.recent-passage > a::before {
+.recent-passage > .passage-card__content::before {
   position: absolute;
   top: 19px;
   bottom: 19px;
@@ -857,32 +869,6 @@ main {
   height: 21px;
 }
 
-.site-footer {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding-block: 32px 24px;
-  margin-top: 46px;
-  border-top: 1px solid var(--rules);
-  color: var(--muted);
-  font-family: var(--sans);
-  font-size: 0.72rem;
-}
-
-.site-footer p {
-  margin: 0;
-  color: var(--ink);
-  font-family: var(--serif);
-  font-size: 1rem;
-  font-weight: 600;
-}
-
-.site-footer nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 18px;
-}
-
 @media (min-width: 640px) {
   .primary-nav {
     display: block;
@@ -891,7 +877,9 @@ main {
 
   .primary-nav ul {
     display: flex;
-    gap: clamp(20px, 5vw, 52px);
+    /* A second row rather than a sideways scroll, for enlarged text. */
+    flex-wrap: wrap;
+    column-gap: clamp(20px, 4.4vw, 48px);
   }
 
   .primary-nav a {
@@ -909,7 +897,7 @@ main {
     border-bottom-color: var(--masthead-ink);
   }
 
-  .featured-passage > a {
+  .featured-passage > .passage-card__content {
     padding: 28px 36px 22px;
   }
 
@@ -948,12 +936,6 @@ main {
 
   .book-passages {
     border-top: 0;
-  }
-
-  .site-footer {
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
   }
 }
 
@@ -1026,7 +1008,7 @@ main {
     gap: 0;
   }
 
-  .featured-passage > a {
+  .featured-passage > .passage-card__content {
     padding-inline: 16px;
   }
 
@@ -1118,6 +1100,7 @@ main {
 
 .eyebrow {
   margin: 0;
+  overflow-wrap: anywhere;
   color: var(--ink);
   font-family: var(--sans);
   font-size: 0.74rem;
@@ -1226,15 +1209,6 @@ main {
   font-size: 0.92em;
 }
 
-.public-passage__open {
-  align-self: end;
-  color: var(--action);
-  font-family: var(--sans);
-  font-size: 0.74rem;
-  font-weight: 500;
-  white-space: nowrap;
-}
-
 .pagination {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
@@ -1310,6 +1284,7 @@ main {
 
 .directory-list a {
   display: flex;
+  flex-wrap: wrap;
   min-height: 76px;
   align-items: center;
   justify-content: space-between;
@@ -1335,14 +1310,20 @@ main {
   font-size: 0.72rem;
 }
 
+.directory-list a > span:first-child,
+.book-directory__header > span:first-child {
+  min-width: 0;
+  flex: 1 1 8rem;
+  overflow-wrap: anywhere;
+}
+
 .book-directory__item {
-  padding-bottom: 22px;
-  margin-bottom: 22px;
-  border-bottom: 1px solid var(--rules);
+  margin-bottom: 12px;
 }
 
 .book-directory__header {
   display: flex;
+  flex-wrap: wrap;
   min-height: 94px;
   align-items: center;
   justify-content: space-between;
@@ -1409,6 +1390,11 @@ main {
   line-height: 1.05;
 }
 
+.topic-directory span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .topic-directory small {
   color: var(--muted);
   font-size: 0.9rem;
@@ -1457,6 +1443,8 @@ main {
 
 .identity-profile > div {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
   gap: 18px;
   margin-top: 8px;
 }
@@ -1486,7 +1474,7 @@ main {
 
 .book-profile dl {
   display: grid;
-  grid-template-columns: max-content 1fr;
+  grid-template-columns: fit-content(60%) minmax(0, 1fr);
   gap: 3px 12px;
   margin: 0;
 }
@@ -1558,21 +1546,6 @@ main {
   letter-spacing: -0.035em;
 }
 
-.reading-view__author {
-  display: block;
-  width: fit-content;
-  font-size: 1.35rem;
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.reading-view header > cite {
-  display: block;
-  margin-top: 2px;
-  font-size: 1.05rem;
-}
-
-.reading-facts,
 .source-details dl {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
@@ -1592,25 +1565,6 @@ main {
 .reading-facts dd,
 .source-details dd {
   margin: 0;
-}
-
-.reading-topics {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 18px;
-}
-
-.topic-label {
-  display: inline-flex;
-  min-height: 44px;
-  align-items: center;
-  padding: 7px 13px;
-  border: 1px solid var(--control-border);
-  color: var(--ink);
-  font-family: var(--sans);
-  font-size: 0.76rem;
-  text-decoration: none;
 }
 
 .reading-passage {
@@ -1699,21 +1653,19 @@ main {
     grid-template-columns: 1fr;
   }
 
-  .public-passage__body,
-  .public-passage__open {
+  .public-passage__body {
     grid-column: 1;
-  }
-
-  .public-passage__open {
-    justify-self: start;
-    min-height: 44px;
-    display: inline-flex;
-    align-items: center;
   }
 
   .book-directory__header {
     align-items: flex-start;
     flex-direction: column;
+    flex-wrap: nowrap;
+  }
+
+  .book-directory__header > span:first-child {
+    flex: 0 0 auto;
+    max-width: 100%;
   }
 
   .topic-profile {
@@ -2359,7 +2311,6 @@ main {
   align-items: center;
 }
 
-.site-footer__text,
 .prose-page__body,
 .prose-page__contact {
   overflow-wrap: anywhere;
@@ -2376,7 +2327,8 @@ main {
 }
 
 @media (max-width: 639px) {
-  :root { --tabbar-height: 60px; }
+  /* In rem so the bar and the space reserved for it grow with enlarged text. */
+  :root { --tabbar-height: calc(1rem * 10 / 3); }
 
   .mobile-tabbar {
     position: fixed;
@@ -2390,12 +2342,17 @@ main {
     background: var(--canvas);
   }
 
+  /* Each tab takes its label's width and a share of what is left, so that six stay on one line at 320px. */
   .mobile-tabbar ul {
-    display: grid;
+    display: flex;
     padding: 0;
     margin: 0;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
     list-style: none;
+  }
+
+  .mobile-tabbar li {
+    min-width: 44px;
+    flex: 1 1 auto;
   }
 
   .mobile-tabbar a {
@@ -2406,8 +2363,11 @@ main {
     justify-content: center;
     gap: 3px;
     border-top: 3px solid transparent;
+    min-width: 0;
     color: var(--muted);
     font: 0.75rem/1.2 var(--sans);
+    overflow-wrap: anywhere;
+    text-align: center;
     text-decoration: none;
   }
 
@@ -2432,7 +2392,7 @@ main {
 }
 
 .excerpt-search {
-  margin-bottom: 14px;
+  margin-bottom: 8px;
   font-family: var(--sans);
 }
 
@@ -2595,7 +2555,7 @@ main {
 }
 
 .excerpt-random {
-  margin: 0 0 8px;
+  margin: 14px 0 0;
   font: 0.82rem var(--sans);
 }
 
@@ -2603,4 +2563,615 @@ main {
   display: inline-flex;
   min-height: 44px;
   align-items: center;
+}
+
+/* Standalone text links keep the 44px touch height. */
+.wordmark,
+.related-works a {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+}
+
+/* Reading view: the passage leads; everything around it is secondary. */
+.breadcrumbs:has(~ .reading-view) {
+  margin-bottom: 14px;
+  font-size: 0.7rem;
+}
+
+.breadcrumbs:has(~ .reading-view) a {
+  color: var(--muted);
+}
+
+/* A compact head: the title, one wrapping line of author, work and topics, then the source facts in a run. */
+.reading-view > header {
+  max-width: var(--reading-width);
+  padding-bottom: 10px;
+}
+
+.reading-view > header.reading-view__bare {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.reading-view h1:not(.sr-only) {
+  margin: 0 0 6px;
+  color: var(--ink);
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: 0;
+}
+
+/* Rows are 32px with 12px between, so that each link's 44px target meets its neighbour without overlapping. */
+.reading-meta {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 14px;
+}
+
+.reading-view__author,
+.reading-meta cite {
+  display: inline-flex;
+  min-width: 0;
+  min-height: 32px;
+  align-items: center;
+}
+
+.reading-view__author {
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+/* A long title stays beside the author and wraps there, rather than taking a row of its own. */
+.reading-meta cite {
+  max-width: max-content;
+  flex: 1 1 8rem;
+  line-height: 1.3;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.reading-meta a {
+  position: relative;
+  min-width: 44px;
+}
+
+.reading-meta a::after {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  left: 0;
+  height: 44px;
+  content: "";
+  transform: translateY(-50%);
+}
+
+.reading-topics {
+  display: flex;
+  min-height: 32px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 20px 8px;
+}
+
+.topic-label {
+  display: inline-flex;
+  min-height: 24px;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 10px;
+  border: 1px solid var(--rules);
+  border-radius: 999px;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 0.65rem;
+  text-decoration: none;
+}
+
+.topic-label:hover {
+  border-color: var(--control-border);
+  color: var(--ink);
+}
+
+.reading-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+
+.reading-facts > div {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: 5px;
+}
+
+.reading-view .reading-passage {
+  margin: 28px 0 20px;
+}
+
+.reading-view .reading-tools {
+  gap: 4px 8px;
+  max-width: var(--reading-width);
+  margin-top: 0;
+}
+
+.reading-tools__actions {
+  display: flex;
+  gap: 4px;
+}
+
+.reading-view .reading-tools button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  color: var(--muted);
+}
+
+.reading-view .reading-tools button:hover:not(:disabled) {
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.reading-view .reading-tools button:disabled {
+  opacity: 0.45;
+}
+
+.reading-view .reading-tools button[data-save][aria-pressed="true"] {
+  color: var(--action);
+}
+
+.reading-view .reading-tools button[data-save][aria-pressed="true"] svg {
+  fill: currentColor;
+}
+
+.reading-view .reading-tools__size {
+  gap: 0;
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+
+.reading-view .source-details {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.reading-view .source-details h2 {
+  font-size: 0.68rem;
+}
+
+.reading-view .source-details dl {
+  gap: 2px 12px;
+  margin-top: 0;
+  font-size: 0.76rem;
+}
+
+/* Wide screens: source details stand beside the passage instead of below it. The document order is unchanged. */
+@media (min-width: 64rem) {
+  .reading-view:has(> .source-details) {
+    display: grid;
+    max-width: none;
+    grid-template-columns: minmax(0, 1fr) 17.5rem;
+    grid-template-rows: repeat(4, auto) 1fr;
+    column-gap: 40px;
+    align-items: start;
+  }
+
+  .reading-view:has(> .source-details) > * {
+    min-width: 0;
+    grid-column: 1;
+  }
+
+  .reading-view > .source-details {
+    grid-column: 2;
+    grid-row: 1 / -1;
+    margin: 0;
+    padding: 0 0 0 24px;
+    border-top: 0;
+    border-left: 1px solid var(--rules);
+  }
+}
+
+/* Related passages sit below the one being read and stay smaller than it. */
+.reading-view ~ .related-passages > h2 {
+  color: var(--muted);
+  font-size: 0.68rem;
+}
+
+.reading-view ~ .related-passages .public-passage__body {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+/* Copy confirms in place of its icon. */
+.reading-tools__copied-icon,
+.reading-tools button[data-copied] .reading-tools__copy-icon {
+  display: none;
+}
+
+.reading-tools__copy-icon,
+.reading-tools button[data-copied] .reading-tools__copied-icon {
+  display: inline-flex;
+}
+
+.reading-view .reading-tools button[data-copied] {
+  color: var(--action);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .reading-tools button[data-copied] .reading-tools__copied-icon {
+    animation: copy-confirm 180ms ease-out;
+  }
+
+  @keyframes copy-confirm {
+    from {
+      opacity: 0;
+      transform: scale(0.6);
+    }
+  }
+}
+
+.reading-view .reading-tools .reading-tools__note {
+  margin: 0;
+  font-size: 0.68rem;
+  line-height: 1.4;
+}
+
+@media (min-width: 600px) and (max-width: 639px) {
+  /* The Compose button is hidden here, but the bottom navigation still needs its room. */
+  body:has(.mobile-tabbar):has(.floating-compose-action) {
+    padding-bottom: calc(var(--tabbar-height) + env(safe-area-inset-bottom));
+  }
+}
+
+/* Excerpts archive on phones: the introduction and controls are compact, so that the passages start sooner. */
+@media (max-width: 639px) {
+  main:has(> .archive-intro) {
+    padding-top: 14px;
+  }
+
+  .archive-intro {
+    margin-bottom: 12px;
+  }
+
+  .archive-intro h1 {
+    margin-block: 0 2px;
+    font-size: 1.85rem;
+  }
+
+  .archive-intro > p:last-child {
+    font-size: 0.92rem;
+    line-height: 1.4;
+  }
+
+  /* Filters and the random link share a row while both fit; the opened filters take the whole width. */
+  .archive-intro ~ .excerpt-search {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    column-gap: 12px;
+    margin-bottom: 0;
+  }
+
+  .archive-intro ~ .excerpt-search > details[open] {
+    flex: 0 0 100%;
+    min-width: 0;
+  }
+
+  .archive-intro ~ .excerpt-search > .excerpt-random {
+    margin: 2px 0 0 auto;
+  }
+
+  .archive-intro ~ .sort-links {
+    gap: 0 14px;
+    padding-block: 0;
+    margin-bottom: 0;
+  }
+
+  .archive-intro ~ .passage-list > .public-passage:first-child {
+    padding-top: 14px;
+  }
+
+  .archive-intro ~ .passage-list > .public-passage:first-child::before {
+    top: 18px;
+  }
+}
+
+/* On the narrowest phones the sort choices keep to one line; the navigation's own name still says what they do. */
+@media (max-width: 359px) {
+  .archive-intro ~ .sort-links > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+/* Global search: a row of the header, opened by its search icon. */
+.header-search {
+  display: flex;
+  align-items: stretch;
+  max-width: 560px;
+  margin: 10px 0 0 auto;
+  padding-bottom: 12px;
+  font-family: var(--sans);
+}
+
+.header-search[hidden],
+.header-search [hidden] {
+  display: none;
+}
+
+.header-search input[type="search"] {
+  min-width: 0;
+  min-height: 44px;
+  flex: 1;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--masthead-ink) 55%, transparent);
+  border-radius: 0;
+  background: transparent;
+  color: var(--masthead-ink);
+  font: 1rem var(--sans);
+}
+
+.header-search input[type="search"]::placeholder {
+  color: color-mix(in srgb, var(--masthead-ink) 72%, transparent);
+}
+
+.header-search__submit {
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--masthead-ink);
+  background: var(--masthead-ink);
+  color: var(--masthead);
+  font: 600 0.85rem var(--sans);
+  cursor: pointer;
+}
+
+.header-search .icon-button {
+  flex: none;
+  cursor: pointer;
+}
+
+.header-search :focus-visible {
+  outline-color: var(--masthead-ink);
+}
+
+.topics-intro ~ div .directory-count a,
+.directory-intro ~ div .directory-count a,
+.directory-intro ~ div .inline-empty > a {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+}
+
+/* Authors and Bookshelf on phones: less room above and between the entries. */
+@media (max-width: 639px) {
+  main:has(> .directory-intro) {
+    padding-top: 14px;
+  }
+
+  .directory-intro {
+    margin-bottom: 10px;
+  }
+
+  .directory-intro h1 {
+    margin-block: 0 2px;
+    font-size: 1.85rem;
+  }
+
+  .directory-intro > p:last-child {
+    font-size: 0.92rem;
+    line-height: 1.4;
+  }
+
+  .directory-intro ~ div .directory-count {
+    margin: 0 0 6px;
+  }
+
+  .directory-intro ~ div .directory-list a {
+    min-height: 60px;
+    padding-block: 8px;
+  }
+
+  .directory-intro ~ div .book-directory__item {
+    margin-bottom: 8px;
+  }
+
+  .directory-intro ~ div .book-directory__header {
+    min-height: 0;
+    gap: 4px;
+    padding: 10px 14px;
+  }
+
+  .directory-intro ~ div .book-directory__header strong {
+    font-size: 1.35rem;
+  }
+
+  .directory-intro ~ div .inline-empty {
+    padding: 14px 16px;
+  }
+
+  .directory-intro ~ div .inline-empty h2 {
+    margin-bottom: 4px;
+    font-size: 1.2rem;
+    line-height: 1.25;
+  }
+
+  .directory-intro ~ div .inline-empty p {
+    margin-bottom: 0;
+    line-height: 1.4;
+  }
+}
+
+/* Site-wide search results, grouped by kind. */
+.search-jump {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 18px;
+  margin-bottom: 8px;
+  font: 0.85rem var(--sans);
+}
+
+.search-jump a,
+.search-results a {
+  min-height: 44px;
+}
+
+.search-jump a {
+  display: inline-flex;
+  align-items: center;
+}
+
+.search-group,
+.search-note {
+  margin-top: 28px;
+}
+
+.search-group h2,
+.search-group__title {
+  margin: 0 0 6px;
+  font-size: 1.35rem;
+}
+
+.search-results {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+  border-top: 1px solid var(--rules);
+}
+
+.search-results li {
+  border-bottom: 1px solid var(--rules);
+}
+
+.search-results a {
+  display: grid;
+  align-content: center;
+  gap: 2px;
+  padding: 8px 4px;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+
+.search-results small {
+  color: var(--muted);
+  font: 0.8rem/1.4 var(--sans);
+}
+
+.search-group__empty {
+  color: var(--muted);
+  font: 0.85rem var(--sans);
+}
+
+[id^="results-"] {
+  scroll-margin-top: 12px;
+}
+
+/* Passage cards: one link covers the card; controls inside it sit above the link. */
+.passage-card {
+  position: relative;
+}
+
+.passage-card__link {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+}
+
+.public-passage.passage-card .public-passage__meta a {
+  position: relative;
+  z-index: 2;
+}
+
+.public-passage.passage-card:has(> .passage-card__link:hover) .passage-text {
+  color: var(--action);
+}
+
+/* Three-line previews with "See more" at the end of the visible text. */
+.preview-text:not([data-expanded]):not([data-truncated]) {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+
+/* With the control shown: a floated spacer holds it at the end of the third line and the text wraps around it. */
+.preview-text[data-truncated] {
+  display: flow-root;
+  overflow: hidden;
+  max-height: 3lh;
+}
+
+.preview-text[data-truncated]::before {
+  float: right;
+  width: 0;
+  /* A hair over two lines, so that rounding cannot let the control narrow the second one. */
+  height: calc(2lh + 2px);
+  content: "";
+}
+
+.preview-text:not([data-expanded]) p + p {
+  margin-top: 0;
+}
+
+.preview-text__toggle {
+  position: relative;
+  z-index: 2;
+  display: inline;
+  padding: 0;
+  margin: 0 0 0 0.35em;
+  border: 0;
+  background: transparent;
+  color: var(--action);
+  font: inherit;
+  letter-spacing: normal;
+  cursor: pointer;
+}
+
+.preview-text[data-truncated] > .preview-text__toggle {
+  float: right;
+  clear: right;
+  height: 1lh;
+}
+
+/* A finger-sized target around a one-line control. */
+.preview-text__toggle::after {
+  position: absolute;
+  top: 50%;
+  right: -8px;
+  left: -8px;
+  height: 44px;
+  content: "";
+  transform: translateY(-50%);
+}
+
+.preview-text__toggle[hidden] {
+  display: none;
+}
+
+.preview-text__label {
+  font: 600 0.82rem var(--sans);
+  white-space: nowrap;
+}
+
+.preview-text__label [data-label] {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.preview-text[data-expanded] .preview-text__label > [aria-hidden] {
+  display: none;
 }

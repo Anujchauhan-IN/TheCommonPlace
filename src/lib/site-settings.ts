@@ -20,18 +20,30 @@ export const DEFAULT_SETTINGS: SiteSettings = {
 export const INFO_SLUGS = ['about', 'editorial-policy', 'privacy', 'contact'] as const;
 export type InfoSlug = (typeof INFO_SLUGS)[number];
 
-/** Headings are fixed; the built-in text is shown while the saved text is blank. */
-export const infoPage = (slug: InfoSlug, brand: string): { heading: string; builtIn: string[] } => ({
-  about: { heading: `About ${brand}`, builtIn: [`${brand} is a text-first literary archive built for attentive reading and durable source discovery.`, 'The archive presents complete selected passages, keeps source relationships visible, and avoids popularity rankings, advertising, and public accounts.'] },
-  'editorial-policy': { heading: 'Editorial policy', builtIn: ['Passages are selected and published by the administrator. Attribution and available source details are shown without inventing missing metadata.', 'The archive preserves paragraph breaks and source wording in plain text.'] },
+/**
+ * Headings are fixed; the built-in text is shown while the saved text is blank. It is written for readers, and every
+ * statement describes what the website actually does. Sentences about writing in appear only with a contact address.
+ */
+export const infoPage = (slug: InfoSlug, brand: string, hasContact = false): { heading: string; builtIn: string[] } => ({
+  about: { heading: `About ${brand}`, builtIn: [
+    `${brand} is a text-first literary archive: passages worth reading slowly, from short quotations to longer extracts of literature, philosophy, political thought, history and other published writing, ancient or recent.`,
+    'It is made for attentive reading and for noticing connections. Where the details are recorded, you can move from a passage to its author, book or topics, and from there to other passages. You can also search the collection or open a passage at random.',
+    'There are no reader accounts, rankings or advertisements. Each passage has a page of its own, where the words come first.',
+  ] },
+  'editorial-policy': { heading: 'Editorial policy', builtIn: [
+    'Passages are chosen one by one for their interest as reading, from works of any period. This is a selection, not a complete record of any author or subject.',
+    'We aim to keep the original wording, spelling, punctuation, paragraphs and line breaks, as plain text, without rewriting or paraphrasing. Where something is left out or added, it should be marked. A note about a passage is kept apart from the quoted words and labelled as editorial context.',
+    'A passage carries whatever is known about its source: author, work, edition, translator, dates, page or section, and a source link. What is not known is left out. It is not guessed or filled in.',
+    `Attribution may be incomplete or mistaken, so check an important quotation against a reliable edition.${hasContact ? ' If you notice an error, you are welcome to write to the address on the Contact page.' : ''}`,
+  ] },
   privacy: { heading: 'Privacy', builtIn: [
-    `You can read ${brand} without an account. The website has no reader accounts, analytics, advertising or tracking, and reading its public pages sets no cookies. Its fonts and scripts are served by the website itself.`,
-    'Your colour theme, reading text size and saved passages are kept in your browser\'s local storage. The theme and text size stay on your device. For saved passages only an identifier for each is stored, and clearing your browser data removes all of these.',
-    'Opening My Commonplace sends the identifiers of your saved passages to this website so that it can show their current text. We do not store them or link them to you, but they are part of the requested address, so hosting logs may record them.',
-    'Copy and Share use your device\'s own clipboard and sharing features, and only when you choose them.',
-    'The services that host the website and its database process each request in order to answer it, and may keep technical logs such as IP address, time, requested page and browser type.',
-    'Signing in is only for the administrator. It uses an email address, a password and a second verification step, handled by our authentication provider. It sets cookies that keep the administrator signed in and protect forms; the website records administrative sessions and actions; and unsaved writing may be kept in the administrator\'s own browser.',
-    'If a contact address is published here and you write to it, your address and message are received by email and used to read and answer you.',
+    `You can read ${brand} without an account. The website includes no analytics, advertising or tracking, sets no cookies while you read its public pages, and serves its own fonts and scripts.`,
+    'Your colour theme, reading text size and saved passages are kept in your browser\'s local storage. The theme and text size stay on your device. For saved passages only an identifier for each is stored. Clearing your browser data removes all of these.',
+    'Some requests carry what you ask for. Search words, filters and page choices are part of the web address, and opening My Commonplace sends the identifiers of your saved passages so that their current text can be shown. The website keeps no record of its own of these, but they are part of the requested address, so hosting logs may record them.',
+    'The services that host the website and its database process requests in order to answer them. They may keep technical logs, such as IP address, time, requested page and browser type, for running and protecting the service. How long those logs are kept depends on the providers.',
+    'Copy, Share and Create image use your device. An image is made in your browser and is not uploaded; what you copy or share goes only where you send it. Source links lead to other websites, which have their own practices.',
+    'A private sign-in page, used to maintain the collection, is not meant for visitors. Opening it sets a security cookie.',
+    ...(hasContact ? ['If you write to the contact address, your email address and message are received by email and used to read and answer you.'] : []),
   ] },
   contact: { heading: 'Contact', builtIn: [] },
 })[slug];
@@ -43,10 +55,16 @@ export const infoDescription = (slug: InfoSlug, body: string, brand: string): st
 /** Only a well-formed address is ever shown or linked. */
 export const publicEmail = (value: string | null | undefined): string | null => z.email().safeParse(value).data ?? null;
 
-/** The saved settings for this request. A failed read shows the built-in values rather than breaking the page. */
-export async function loadSiteSettings(context: Pick<APIContext, 'request' | 'cookies' | 'locals'>): Promise<SiteSettings> {
-  const held = context.locals.siteSettings;
-  if (held) return held;
+type SettingsContext = Pick<APIContext, 'request' | 'cookies' | 'locals'>;
+
+/** The saved settings for this request, read once however many ask at the same time. */
+export function loadSiteSettings(context: SettingsContext): Promise<SiteSettings> {
+  context.locals.siteSettings ??= readSiteSettings(context);
+  return context.locals.siteSettings;
+}
+
+/** A failed read shows the built-in values rather than breaking the page. */
+async function readSiteSettings(context: SettingsContext): Promise<SiteSettings> {
   let settings = DEFAULT_SETTINGS;
   try {
     const client = createPublicSupabaseClient(context as APIContext);
@@ -55,7 +73,6 @@ export async function loadSiteSettings(context: Pick<APIContext, 'request' | 'co
   } catch {
     // The built-in values stand.
   }
-  context.locals.siteSettings = settings;
   return settings;
 }
 

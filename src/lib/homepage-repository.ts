@@ -104,7 +104,7 @@ export function buildDatabaseHomepage(archive: PublicArchive, sections: Homepage
       const book = id ? archive.getBookById(id) : undefined;
       if (!book) continue;
       const passages = show(chosen(section, (excerpt) => excerpt.bookSlug === book.slug));
-      const authors = archive.getBookAuthors(book).map((author) => author.name).join(', ') || 'Unknown author';
+      const authors = archive.getBookAuthors(book).map((author) => author.name).join(', ');
       if (passages.length) built.set(key, { key, heading, book: { title: book.title, slug: book.slug, author: authors }, passages });
     }
   }

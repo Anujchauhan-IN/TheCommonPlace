@@ -32,6 +32,7 @@ describe('public navigation (read-only)', () => {
       if (detail) { await check(detail, label); details.push(detail.split('/')[1] ?? ''); }
     }
     console.log(`detail pages checked: ${details.join(', ') || 'none (nothing published)'}`);
+    await check('/create-image', 'Create');
     for (const path of ['/about', '/contact', '/privacy', '/editorial-policy']) await check(path, null);
     await page.getByLabel('Open menu').click();
     const menu = page.locator('.site-menu__panel');
@@ -40,25 +41,6 @@ describe('public navigation (read-only)', () => {
     await page.goto(url('/admin/login'), { waitUntil: 'networkidle', timeout: 120_000 });
     expect(await page.locator('.mobile-tabbar').count()).toBe(0);
     expect(errors).toEqual([]);
-    await context.close();
-  });
-
-  it('filters each directory against the server without losing the focus', async () => {
-    const context = await browser.newContext(narrow);
-    const page = await context.newPage();
-    for (const [path, noun] of [['/authors', 'author'], ['/books', 'book'], ['/topics', 'topic']] as const) {
-      await visit(page, path);
-      const input = page.locator('#directory-query');
-      await input.pressSequentially('zzzz-nothing');
-      await page.waitForURL((address) => address.searchParams.get('q') === 'zzzz-nothing', { timeout: 120_000 });
-      expect(await page.locator('.directory-count').innerText(), path).toBe(`0 ${noun}s`);
-      expect(await page.locator('.inline-empty h2').innerText(), path).toBe(`No matching ${noun}s`);
-      expect(await input.evaluate((element) => element === element.ownerDocument.activeElement), path).toBe(true);
-      expect(new URL(page.url()).searchParams.get('q'), path).toBe('zzzz-nothing');
-      await input.fill('');
-      await page.waitForURL((address) => !address.search, { timeout: 120_000 });
-      expect(await page.locator('.inline-empty h2', { hasText: 'No matching' }).count(), path).toBe(0);
-    }
     await context.close();
   });
 

@@ -63,12 +63,3 @@ export function saveFontSize(store: Store | null, size: number): boolean {
   if (!store) return false;
   try { return write(store, PREFERENCES_KEY, { ...preferences(store), fontSize: size }); } catch { return false; }
 }
-
-export interface Citation { body: string; authors: string[]; work?: string | undefined; translator?: string | undefined; url: string }
-
-/** Unknown or missing attribution is left out, never written as "Unknown". */
-export function citation({ body, authors, work, translator, url }: Citation): string {
-  const source = [authors.join(', '), work].filter(Boolean).join(', ');
-  const lines = [source && `— ${source}`, translator && `Translated by ${translator}`, url].filter(Boolean);
-  return `${body.trim()}\n\n${lines.join('\n')}`;
-}

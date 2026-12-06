@@ -60,7 +60,7 @@ export function sitemapEntries(rows: SitemapRows): SitemapEntry[] {
     const modified = lastModified(row);
     entries.push({ path: recordPath('excerpts', row.slug), ...(modified ? { lastModified: modified } : {}) });
   }
-  for (const path of ['/about', '/editorial-policy', '/privacy', ...(rows.contact ? ['/contact'] : [])]) entries.push({ path });
+  for (const path of ['/create-image', '/about', '/editorial-policy', '/privacy', ...(rows.contact ? ['/contact'] : [])]) entries.push({ path });
   return entries;
 }
 

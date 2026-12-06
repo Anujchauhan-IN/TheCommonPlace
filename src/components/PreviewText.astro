@@ -1,0 +1,19 @@
+---
+import PassageText from './PassageText.astro';
+
+/** A passage shown as three lines with "See more", opened in place. Used by every public passage card. */
+interface Props {
+  /** Unique on the page; the id of the element holding the paragraphs. */
+  id: string;
+  body: string;
+  class?: string | undefined;
+}
+
+const { id, body, class: className } = Astro.props;
+---
+
+<PassageText body={body} class={className} previewId={id} />
+
+<script>
+  import '../lib/preview-text';
+</script>

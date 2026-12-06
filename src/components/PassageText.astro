@@ -2,15 +2,21 @@
 interface Props {
   body: string;
   class?: string | undefined;
+  /** Set for a collapsible preview: names the element holding the paragraphs. See PreviewText.astro. */
+  previewId?: string | undefined;
 }
 
-const { body, class: className } = Astro.props;
+const { body, class: className, previewId } = Astro.props;
 const newline = String.fromCharCode(10);
-const paragraphs = body.split(newline + newline);
+const paragraphs = body.split(newline + newline).map((paragraph) => paragraph.split(newline));
 ---
 
-<div class:list={['passage-text', className]}>
-  {paragraphs.map((paragraph) => (
-    <p>{paragraph.split(newline).map((line, index, lines) => <>{line}{index < lines.length - 1 && <br />}</>)}</p>
-  ))}
+<div class:list={['passage-text', className, { 'preview-text': previewId }]}>
+  {/* Before the text so that it can sit at the end of the third line. Shown by script only when text is hidden. */}
+  {previewId && <button class="preview-text__toggle" type="button" aria-expanded="false" aria-controls={previewId} hidden><span class="preview-text__label"><span aria-hidden="true">… </span><span data-label>See more</span></span></button>}
+  {previewId ? (
+    <div id={previewId}>{paragraphs.map((lines) => <p>{lines.map((line, index) => <>{line}{index < lines.length - 1 && <br />}</>)}</p>)}</div>
+  ) : (
+    paragraphs.map((lines) => <p>{lines.map((line, index) => <>{line}{index < lines.length - 1 && <br />}</>)}</p>)
+  )}
 </div>

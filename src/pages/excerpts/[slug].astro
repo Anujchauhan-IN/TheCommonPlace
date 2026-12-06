@@ -8,7 +8,6 @@ import TopicLabel from '../../components/TopicLabel.astro';
 import HomepagePlacementStatus from '../../components/admin/HomepagePlacementStatus.astro';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { attributedAuthors, authorLine } from '../../lib/public-content';
-import { citation } from '../../lib/reader';
 import { isPublicAddress, loadReadingPage } from '../../lib/public-pages';
 import { breadcrumbData, configuredOrigin, quotationData, recordPath, summary } from '../../lib/seo';
 import { loadSavedHomepage } from '../../server/homepage-editor';
@@ -28,15 +27,23 @@ const book = found?.archive.getExcerptBook(found.excerpt);
 const adminClient = excerpt?.id && Astro.locals.showAdministration ? createRequestSupabaseClient(Astro) : null;
 const homepage = adminClient ? await loadSavedHomepage(adminClient).catch(() => null) : null;
 const title = excerpt?.title?.trim() || null;
-const heading = title ?? (authors.length ? `Passage by ${authorLine(authors)}` : 'Passage');
 const details = found?.details ?? {};
 // Without a permanent origin nothing is shared rather than sharing a temporary address.
 const origin = configuredOrigin(Astro.url);
 const path = excerpt ? recordPath('excerpts', excerpt.slug) : undefined;
 const shareUrl = origin && path ? origin + path : '';
+// Only recorded attribution is ever shown: the archive's placeholders have no address and are left out.
 const credited = authors.filter((author) => author.slug);
 const work = book?.slug ? book.title : excerpt?.sourceTitle;
-const copyText = excerpt ? citation({ body: excerpt.body, authors: credited.map((author) => author.name), work, translator: excerpt.translator, url: shareUrl }) : '';
+const heading = title ?? (credited.length ? `Passage by ${authorLine(credited)}` : 'Passage');
+const edition = details.edition ?? excerpt?.edition;
+const hasFacts = Boolean(book?.publicationLabel || details.sourceDate || excerpt?.chapter || excerpt?.pageReference || edition || excerpt?.translator);
+const topics = found ? found.excerpt.topicSlugs.flatMap((slug) => found.archive.getTopic(slug) ?? []) : [];
+const hasSource = Boolean(credited.length || work || excerpt?.chapter || excerpt?.pageReference || excerpt?.sourceUrl);
+// With nothing visible above the passage, the header draws no rule or space.
+const bare = !title && !credited.length && !work && !hasFacts && !topics.length;
+// Copy takes the passage and nothing else.
+const copyText = excerpt?.body ?? '';
 // Untitled passages are told apart by their opening words.
 const seoName = excerpt ? details.seoTitle ?? title ?? `“${summary(excerpt.body, 60)}”${credited.length ? ` — ${authorLine(credited)}` : ''}` : '';
 const attribution = [credited.length ? authorLine(credited) : '', work ?? ''].filter(Boolean).join(', ');
@@ -53,34 +60,41 @@ const structuredData = excerpt && path && origin ? [
       <Breadcrumbs items={crumbs} />
       {adminClient && excerpt.id && <HomepagePlacementStatus excerptId={excerpt.id} saved={homepage} published={true} />}
       <article class="reading-view">
-        <header>
+        <header class:list={{ 'reading-view__bare': bare }}>
           {title ? <h1>{title}</h1> : <h1 class="sr-only">{heading}</h1>}
-          {authors.map((author) => author.slug ? <a class="reading-view__author" href={'/authors/' + author.slug}>{author.name}</a> : <span class="reading-view__author">{author.name}</span>)}
-          <cite>{book.slug ? <a href={'/books/' + book.slug}>{book.title}</a> : book.title}</cite>
-          <dl class="reading-facts">
-            {book.publicationLabel && <><dt>First published</dt><dd>{book.publicationLabel}</dd></>}
-            {details.sourceDate && <><dt>Date</dt><dd>{details.sourceDate}</dd></>}
-            {excerpt.chapter && <><dt>Section</dt><dd>{excerpt.chapter}</dd></>}
-            {excerpt.pageReference && <><dt>Page</dt><dd>{excerpt.pageReference}</dd></>}
-            {(details.edition ?? excerpt.edition) && <><dt>Edition</dt><dd>{details.edition ?? excerpt.edition}</dd></>}
-            {excerpt.translator && <><dt>Translator</dt><dd>{excerpt.translator}</dd></>}
-          </dl>
-          <div class="reading-topics">{excerpt.topicSlugs.map((slug) => { const topic = found.archive.getTopic(slug); return topic && <TopicLabel label={topic.name} href={'/topics/' + topic.slug} />; })}</div>
+          {(credited.length > 0 || work || topics.length > 0) && (
+            <div class="reading-meta">
+              {credited.map((author) => <a class="reading-view__author" href={'/authors/' + author.slug}>{author.name}</a>)}
+              {work && <cite>{book.slug ? <a href={'/books/' + book.slug}>{work}</a> : work}</cite>}
+              {topics.length > 0 && <div class="reading-topics">{topics.map((topic) => <TopicLabel label={topic.name} href={'/topics/' + topic.slug} />)}</div>}
+            </div>
+          )}
+          {hasFacts && (
+            <dl class="reading-facts">
+              {book.publicationLabel && <div><dt>First published</dt><dd>{book.publicationLabel}</dd></div>}
+              {details.sourceDate && <div><dt>Date</dt><dd>{details.sourceDate}</dd></div>}
+              {excerpt.chapter && <div><dt>Section</dt><dd>{excerpt.chapter}</dd></div>}
+              {excerpt.pageReference && <div><dt>Page</dt><dd>{excerpt.pageReference}</dd></div>}
+              {edition && <div><dt>Edition</dt><dd>{edition}</dd></div>}
+              {excerpt.translator && <div><dt>Translator</dt><dd>{excerpt.translator}</dd></div>}
+            </dl>
+          )}
         </header>
-        <ReadingTools excerptId={excerpt.id} url={shareUrl || undefined} title={heading} copyText={copyText} />
         <blockquote class="reading-passage"><PassageText body={excerpt.body} /></blockquote>
+        <ReadingTools excerptId={excerpt.id} url={shareUrl || undefined} title={heading} copyText={copyText} imageAuthors={credited.map((author) => author.name)} />
         {excerpt.context && <aside class="editorial-context"><h2>Editorial context</h2><p>{excerpt.context}</p></aside>}
-        <section class="source-details">
-          <h2>Source details</h2>
-          <dl>
-            <dt>{authors.length > 1 ? 'Authors' : 'Author'}</dt>
-            <dd>{authors.map((author, index) => <>{index > 0 && ', '}{author.slug ? <a href={'/authors/' + author.slug}>{author.name}</a> : author.name}</>)}</dd>
-            <dt>Work</dt><dd><cite>{book.slug ? <a href={'/books/' + book.slug}>{book.title}</a> : book.title}</cite></dd>
-            {excerpt.chapter && <><dt>Section</dt><dd>{excerpt.chapter}</dd></>}
-            {excerpt.pageReference && <><dt>Page</dt><dd>{excerpt.pageReference}</dd></>}
-            {excerpt.sourceUrl && <><dt>Source</dt><dd class="source-details__url"><a href={excerpt.sourceUrl} rel="noopener noreferrer">{excerpt.sourceUrl}</a></dd></>}
-          </dl>
-        </section>
+        {hasSource && (
+          <section class="source-details">
+            <h2>Source details</h2>
+            <dl>
+              {credited.length > 0 && <><dt>{credited.length > 1 ? 'Authors' : 'Author'}</dt><dd>{credited.map((author, index) => <>{index > 0 && ', '}<a href={'/authors/' + author.slug}>{author.name}</a></>)}</dd></>}
+              {work && <><dt>Work</dt><dd><cite>{book.slug ? <a href={'/books/' + book.slug}>{work}</a> : work}</cite></dd></>}
+              {excerpt.chapter && <><dt>Section</dt><dd>{excerpt.chapter}</dd></>}
+              {excerpt.pageReference && <><dt>Page</dt><dd>{excerpt.pageReference}</dd></>}
+              {excerpt.sourceUrl && <><dt>Source</dt><dd class="source-details__url"><a href={excerpt.sourceUrl} rel="noopener noreferrer">{excerpt.sourceUrl}</a></dd></>}
+            </dl>
+          </section>
+        )}
       </article>
       {found.related.length > 0 && <section class="related-passages"><h2>Related passages</h2><div class="passage-list">{found.related.map((item) => <PublicPassage excerpt={item.excerpt} />)}</div></section>}
     </>

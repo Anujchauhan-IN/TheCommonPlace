@@ -31,7 +31,7 @@ const structuredData = found && path && origin ? [
   {found ? (
     <>
       <Breadcrumbs items={crumbs} />
-      <header class="identity-profile book-profile"><p class="eyebrow">Source work</p><div><span><h1>{found.book.title}</h1><p>{found.authors.map((author, index) => <>{index > 0 && ', '}<a href={'/authors/' + author.slug}>{author.name}</a></>)}</p></span>{found.book.publicationLabel && <dl><dt>First published</dt><dd>{found.book.publicationLabel}</dd></dl>}</div></header>
+      <header class="identity-profile book-profile"><p class="eyebrow">Source work</p><div><span><h1>{found.book.title}</h1>{found.authors.length > 0 && <p>{found.authors.map((author, index) => <>{index > 0 && ', '}<a href={'/authors/' + author.slug}>{author.name}</a></>)}</p>}</span>{found.book.publicationLabel && <dl><dt>First published</dt><dd>{found.book.publicationLabel}</dd></dl>}</div></header>
       {(found.originalTitle || found.description) && (
         <section class="editorial-context">
           <h2>About this work</h2>

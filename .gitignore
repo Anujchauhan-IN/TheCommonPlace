@@ -2,6 +2,7 @@ node_modules/
 dist/
 .astro/
 .wrangler/
+supabase/.temp/
 .env
 .env.*
 !.env.example

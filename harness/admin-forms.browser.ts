@@ -23,7 +23,8 @@ beforeAll(async () => {
   });
   const book = await container.renderToString(SourceRecordForm, { props: { collection: 'books', csrf: 'x', values: { title: 'A book', author_ids: [ADA] }, options: { authors, books: [] } } });
   const excerpt = await container.renderToString(ExcerptEditor, { props: { csrf: 'x', values: { ...emptyExcerptValues(), body: 'Body' }, options: { authors, books: [], editions: [], topics: [{ id: TIME, label: 'Time' }, { id: NATURE, label: 'Nature' }] } } });
-  const search = await container.renderToString(DirectorySearch, { props: { label: 'Filter authors', value: '', placeholder: 'Author name' } });
+  // Styles only: no page uses the component at present, so there is no built script to serve with it.
+  const search = (await container.renderToString(DirectorySearch, { props: { label: 'Filter authors', value: '', placeholder: 'Author name' } })).replace(/<script[\s\S]*?<\/script>/g, '');
   harness = await startHarness({ '/search': await inLayout('/admin/authors', search), '/admin/books/new': await inLayout('/admin/books/new', book), '/admin/excerpts/new': await inLayout('/admin/excerpts/new', excerpt) });
 });
 afterAll(async () => { await harness?.close(); });

@@ -65,7 +65,7 @@ const shape = (sections: DraftSection[]) => JSON.stringify(sections.map((section
 const dirty = saved ? shape(draft) !== shape(saved.sections) : false;
 const nameOf = (id: string) => {
   const excerpt = archive?.getExcerptById(id);
-  return excerpt ? `${excerptLabel(excerpt.title, excerpt.body)} — ${archive?.getExcerptAuthor(excerpt).name}` : hidden.get(id) ?? 'Unavailable record';
+  return excerpt ? [excerptLabel(excerpt.title, excerpt.body), archive?.getExcerptAuthor(excerpt).name].filter(Boolean).join(' — ') : hidden.get(id) ?? 'Unavailable record';
 };
 const entityOptions = (section: DraftSection) => {
   const options = section.key === 'author'
@@ -87,7 +87,7 @@ const excerptOptions = (section: DraftSection) => (archive?.excerpts ?? [])
 const previewContent = preview && archive ? (({ sections, selections }) => buildDatabaseHomepage(archive, sections, selections))(previewInput(draft)) : null;
 const target = (anchor: string) => `/admin/homepage#${anchor}`;
 ---
-<AdminLayout title="Homepage — Administration" heading="Homepage" csrf={csrf}>
+<AdminLayout title="Homepage Manager — Administration" heading="Homepage Manager" csrf={csrf}>
   {message && <p class="admin-inline-notice" role={failed ? 'alert' : 'status'}>{message}</p>}
   <p class="history-intro">Nothing changes on the website until you publish. Publishing an excerpt never places it here. Removing it from the homepage never unpublishes or deletes it.</p>
   {dirty && <p class="admin-inline-notice" role="status">You have unpublished homepage changes. They are lost if you leave this page.</p>}

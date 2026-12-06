@@ -3,6 +3,8 @@ import { expect, test } from '@playwright/test';
 test('renders the complete editorial homepage without passage metadata', async ({ page }) => {
   await page.goto('/');
   await expect(page).toHaveTitle('The Commonplace');
+  // querySelectorAll covers the whole page but not the development toolbar's shadow roots.
+  expect(await page.evaluate(() => document.querySelectorAll('h1').length)).toBe(1);
   await expect(page.getByRole('link', { name: 'The Commonplace home' })).toBeVisible();
 
   for (const heading of [
@@ -23,7 +25,16 @@ test('renders the complete editorial homepage without passage metadata', async (
   await expect(page.getByText('Beyond Good and Evil', { exact: true })).toHaveCount(0);
   await expect(page.getByText('Walden', { exact: true })).toHaveCount(0);
   await expect(page.getByText('1830–1886', { exact: true })).toHaveCount(0);
-  await expect(page.getByRole('link', { name: 'Emily Dickinson' })).toBeVisible();
+  // The spotlight's own link to the author; passage links also carry the name.
+  await expect(page.locator('a.identity-banner[href="/authors/emily-dickinson"]')).toHaveAccessibleName(/Emily Dickinson/);
+  await expect(page.locator('a.identity-banner[href="/authors/emily-dickinson"]')).toBeVisible();
+  // A screen reader must hear each passage, not a label that replaces it.
+  for (const card of await page.locator('[data-passage-card]').all()) {
+    const link = card.locator('a.passage-card__link');
+    const passage = (await card.locator('.passage-text p').first().textContent() ?? '').trim().slice(0, 30);
+    expect((await link.ariaSnapshot()).replace(/\\"/g, '"'), passage).toContain(passage.slice(0, 15));
+    await expect(link).not.toHaveAttribute('aria-label');
+  }
   await expect(page.getByRole('link', { name: 'Essays: First Series' })).toBeVisible();
 });
 
@@ -45,7 +56,10 @@ test('supports accessible narrow navigation and explicit theme selection', async
   const toggle = page.getByLabel('Open menu');
   const headerBoxBefore = await page.locator('.site-header').boundingBox();
   await toggle.click();
-  await expect(page.getByLabel('Close menu')).toHaveAttribute('aria-expanded', 'true');
+  // The backdrop is also named "Close menu", so the toggle is addressed directly.
+  const menuToggle = page.locator('.site-header .site-menu__toggle');
+  await expect(menuToggle).toHaveAccessibleName('Close menu');
+  await expect(menuToggle).toHaveAttribute('aria-expanded', 'true');
   await expect(page.getByRole('link', { name: 'My Commonplace' })).toBeVisible();
   expect(await page.locator('.site-header').boundingBox()).toEqual(headerBoxBefore);
 
@@ -54,8 +68,13 @@ test('supports accessible narrow navigation and explicit theme selection', async
   await expect(page.getByLabel('Open menu')).toHaveAttribute('aria-expanded', 'false');
 
   await page.getByLabel('Open menu').click();
-  await page.locator('main').click({ position: { x: 4, y: 4 } });
+  // A tap outside the panel: the backdrop takes it, closes the menu and nothing underneath is activated.
+  const panel = (await page.locator('.site-menu__panel').boundingBox())!;
+  expect(panel.x).toBeGreaterThan(4);
+  await page.mouse.click(4, 400);
   await expect(page.getByLabel('Open menu')).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.locator('.site-menu__panel')).toBeHidden();
+  await expect(page).toHaveURL('/');
 
   await page.getByLabel('Open menu').click();
   await page.getByRole('button', { name: 'Use dark theme' }).click();

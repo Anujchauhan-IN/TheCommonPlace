@@ -4,7 +4,7 @@ import ExcerptAction from './ExcerptAction.astro';
 import Icon from './Icon.astro';
 import PassageAttribution from './PassageAttribution.astro';
 import PassageLink from './PassageLink.astro';
-import PassageText from './PassageText.astro';
+import PreviewText from './PreviewText.astro';
 import SectionHeading from './SectionHeading.astro';
 
 /** `loadMore` offers older passages in place; the administration preview leaves it off. */
@@ -16,19 +16,20 @@ const { content, loadMore = false } = Astro.props;
   <section class="home-section featured" aria-labelledby="featured-heading">
     <SectionHeading id="featured-heading" title={section.heading} />
     {section.passages.map((passage) => (
-      <PassageLink href={`/excerpts/${passage.slug}`} body={passage.body} author={passage.author} class="featured-passage" textClass="featured-passage__text" openingQuote={true} />
+      <PassageLink href={`/excerpts/${passage.slug}`} previewId={`featured-${passage.slug}`} body={passage.body} author={passage.author} class="featured-passage" textClass="featured-passage__text" openingQuote={true} />
     ))}
   </section>
 ) : section.key === 'long-reading' ? (
   <section class="home-section long-reading" aria-labelledby="long-reading-heading">
     <SectionHeading id="long-reading-heading" title={section.heading} />
     {section.passages.map((passage) => (
-      <a class="long-reading__link" href={`/excerpts/${passage.slug}`} aria-label={`Read passage by ${passage.author}`}>
+      <div class="passage-card long-reading__card" data-passage-card>
+        <a class="passage-card__link long-reading__link" href={`/excerpts/${passage.slug}`} aria-labelledby={passage.author ? `long-${passage.slug} long-${passage.slug}-by` : `long-${passage.slug}`}></a>
         <article class="reading-column">
-          <PassageText body={passage.body} class="long-reading__text" />
-          <PassageAttribution author={passage.author} />
+          <PreviewText id={`long-${passage.slug}`} body={passage.body} class="long-reading__text" />
+          <PassageAttribution author={passage.author} id={`long-${passage.slug}-by`} />
         </article>
-      </a>
+      </div>
     ))}
   </section>
 ) : section.key === 'author' ? (
@@ -41,7 +42,7 @@ const { content, loadMore = false } = Astro.props;
     </a>
     <div class="author-passages">
       {section.passages.map((passage) => (
-        <PassageLink href={`/excerpts/${passage.slug}`} body={passage.body} author={passage.author} class="railed-passage author-passage" />
+        <PassageLink href={`/excerpts/${passage.slug}`} previewId={`author-${passage.slug}`} body={passage.body} author={passage.author} class="railed-passage author-passage" />
       ))}
     </div>
   </section>
@@ -52,12 +53,12 @@ const { content, loadMore = false } = Astro.props;
       <a class="book-identity" href={`/books/${section.book.slug}`}>
         <span>Selected book</span>
         <strong>{section.book.title}</strong>
-        <p>{section.book.author}</p>
+        {section.book.author && <p>{section.book.author}</p>}
         <Icon name="arrow" size={28} />
       </a>
       <div class="book-passages">
         {section.passages.map((passage) => (
-          <PassageLink href={`/excerpts/${passage.slug}`} body={passage.body} author={passage.author} class="book-passage" />
+          <PassageLink href={`/excerpts/${passage.slug}`} previewId={`book-${passage.slug}`} body={passage.body} author={passage.author} class="book-passage" />
         ))}
       </div>
     </div>
@@ -67,7 +68,7 @@ const { content, loadMore = false } = Astro.props;
     <SectionHeading id="recent-heading" title={section.heading} />
     <ol class="recent-list">
       {section.passages.map((passage) => (
-        <li><PassageLink href={`/excerpts/${passage.slug}`} body={passage.body} author={passage.author} class="recent-passage" /></li>
+        <li><PassageLink href={`/excerpts/${passage.slug}`} previewId={`recent-${passage.slug}`} body={passage.body} author={passage.author} class="recent-passage" /></li>
       ))}
     </ol>
     <div class="recent-more">
@@ -99,7 +100,10 @@ const { content, loadMore = false } = Astro.props;
         if (!next) throw new Error('batch_unavailable');
         const shown = new Set([...list.querySelectorAll('a')].map((link) => link.getAttribute('href')));
         const added = [...next.querySelectorAll('.recent-list > li')].filter((item) => !shown.has(item.querySelector('a')?.getAttribute('href') ?? null));
-        for (const item of added) list.appendChild(item);
+        for (const item of added) {
+          list.appendChild(item);
+          item.dispatchEvent(new CustomEvent('passages:added', { bubbles: true }));
+        }
         added[0]?.querySelector('a')?.focus({ preventScroll: true });
         const following = next.querySelector('a[data-load-more]')?.getAttribute('href');
         if (following) more.setAttribute('href', following);

@@ -1,4 +1,5 @@
 import type { MiddlewareHandler } from 'astro';
+import { loadSiteSettings } from '../lib/site-settings';
 import { authorizeAdministrator, requestHasSupabaseAuthCookie, type AdminAuthorization } from './admin-auth';
 import { getSupabaseConfiguration } from './supabase';
 
@@ -37,6 +38,15 @@ function notConfiguredResponse(): Response {
   return new Response(body, { status: 503, headers: { 'cache-control': 'no-store', 'retry-after': '60', 'content-type': 'text/html; charset=utf-8' } });
 }
 
+// Public addresses that draw no header, so have no use for the site settings.
+const noPagePaths = new Set(['/random', '/robots.txt', '/sitemap.xml', '/saved/passages']);
+
+type Prepare = (context: Parameters<MiddlewareHandler>[0]) => void;
+/** Starts the read every public page needs, so that it runs beside the page's own queries instead of after them. */
+const prepareSettings: Prepare = (context) => {
+  if (context.request.method === 'GET' && !noPagePaths.has(context.url.pathname)) void loadSiteSettings(context);
+};
+
 function harden(response: Response, url: URL, isAdmin: boolean): Response {
   response.headers.set('X-Content-Type-Options', 'nosniff');
   response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
@@ -46,12 +56,15 @@ function harden(response: Response, url: URL, isAdmin: boolean): Response {
   if (isAdmin || response.status >= 400) response.headers.set('X-Robots-Tag', 'noindex');
   if (url.protocol === 'https:') response.headers.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   if (isAdmin) response.headers.set('Cache-Control', 'private, no-store');
+  // Every dynamic response is uncacheable, a not-found page included. A route that set its own rule keeps it.
+  else if (!response.headers.has('Cache-Control')) response.headers.set('Cache-Control', 'no-store');
   return response;
 }
 
 export function createRequestMiddleware(
   authorize: AdministratorAuthorizer = authorizeAdministrator,
   contentAvailable: ContentAvailability = publicContentAvailable,
+  prepare: Prepare = prepareSettings,
 ): MiddlewareHandler {
   return async (context, next) => {
     const path = context.url.pathname;
@@ -64,12 +77,12 @@ export function createRequestMiddleware(
         // Access stays refused, but without claiming that the administrator is signed out.
         if (authorization.reason === 'unavailable') return harden(unavailableResponse(path.startsWith('/api/')), context.url, true);
         if (path.startsWith('/api/')) {
-          return new Response(JSON.stringify({ error: 'unauthorized' }), {
+          return harden(new Response(JSON.stringify({ error: 'unauthorized' }), {
             status: authorization.reason === 'not-admin' ? 403 : 401,
-            headers: { 'content-type': 'application/json', 'cache-control': 'private, no-store' },
-          });
+            headers: { 'content-type': 'application/json' },
+          }), context.url, true);
         }
-        return context.redirect(authorization.reason === 'mfa-required' ? '/admin/mfa' : '/admin/login', 303);
+        return harden(context.redirect(authorization.reason === 'mfa-required' ? '/admin/mfa' : '/admin/login', 303), context.url, true);
       }
       context.locals.showAdministration = true;
       context.locals.administratorId = authorization.userId;
@@ -83,6 +96,7 @@ export function createRequestMiddleware(
       return harden(notConfiguredResponse(), context.url, false);
     }
 
+    if (!isAdmin) prepare(context);
     return harden(await next(), context.url, isAdmin);
   };
 }

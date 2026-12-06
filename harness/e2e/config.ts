@@ -4,6 +4,7 @@ import { join } from 'node:path';
 /** Everything the authenticated suite writes. `.verification/` is git-ignored. */
 export const PRIVATE_DIR = '.verification/e2e';
 export const SESSION_FILE = join(PRIVATE_DIR, 'session.json');
+export const SECOND_SESSION_FILE = join(PRIVATE_DIR, 'session-second.json');
 
 export class Refused extends Error {}
 

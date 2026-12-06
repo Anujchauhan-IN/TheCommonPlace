@@ -1,13 +1,13 @@
 # The Commonplace — Progress
 
-Last updated: 3 December 2026
+Last updated: 6 December 2026
 
 ## Current status
-- Phases 00–06 and 08 are complete. Phase 07 was removed from the approved scope. Phase 09 has not begun.
-- Authoritative plan: `project-plan.md` (version 3.5).
-- Mandatory Phase 09 items are listed under the "Deferred to Phase 09" headings and in the Phase 08 section.
+- Phases 00–06 and 08 are complete. Phase 07 was removed from the approved scope. Phase 09 is in progress.
+- Authoritative plan: `project-plan.md` (version 3.9).
+- Phase 09 is in progress and not complete. Phase 06.4 (excerpt-to-image generation, plan 3.8) is implemented and awaits the operator's Android review. Open checks and launch blockers are in `docs/phase09-verification-report.md`; mandatory items are also listed under the "Deferred to Phase 09" headings and in the Phase 08 section.
 - Approved references inspected: `design/homepage-reference.png`, `design/excerpts-reference.png`, `design/authors-reference.png`, `design/books-reference.png`, `design/topic-reference.png`
-- Remote database state: the latest migration is `20261203080110`, applied and verified by the operator. Phase 08 added none.
+- Remote database state: the latest migration is `20261203090210`. All 22 migrations are recorded in the hosted database and match the 22 repository migration files (operator-confirmed, 5 December 2026). Hosted verification script results are in the 5 December section at the end.
 
 ## Phase checklist
 - [x] Phase 00 — Foundation
@@ -19,7 +19,7 @@ Last updated: 3 December 2026
 - [x] Phase 06 — Search and reader utilities
 - Phase 07 — Reader contact: removed from the approved scope
 - [x] Phase 08 — Editorial and SEO readiness
-- [ ] Phase 09 — Comprehensive verification
+- [ ] Phase 09 — Comprehensive verification (in progress; paused before Stage 4)
 - [ ] Phase 10 — Production deployment
 
 ## Phase 00 summary
@@ -731,7 +731,7 @@ Operator-confirmed: migration `20261201040410` applied and `database.types.ts` r
 
 ## Phase 05.3 site settings
 
-- Administrators edit brand name, description, footer text, contact email and the About, editorial policy, privacy and contact texts at `/admin/settings`, with unsaved preview, confirmed reset and confirmed save.
+- Administrators edit brand name, description, footer text, contact email and the About, editorial policy, privacy and contact texts at `/admin/settings`, with unsaved preview, confirmed reset and confirmed save. (Since 5 December 2026 there is no public footer, so the footer text is not shown publicly; the field and its preview remain.)
 - No migration. Each save is one revision-checked, single-row update under the existing RLS policies; a stale form changes nothing. This replaces the earlier proposal for a new database function.
 - Limitation: the `admin_activity` entry is written after the save, not in the same transaction; the page says if it fails.
 - The public layout, header, homepage eyebrows and information pages use the saved values. Blank values show the built-in text; the Contact menu link and address appear only when an email is saved. Page headings are fixed.
@@ -767,7 +767,7 @@ Operator-confirmed: migration `20261201040410` applied and `database.types.ts` r
 - Approved mutating E2E (`harness/e2e/08-bulk-purge.e2e.ts`), run `p055-a2`, temporary records only: 3 passed (select, deselect, cancel, select all matching; whole refusal when a record was restored meanwhile; one batch of all five record types deleted, list reloaded with no selection, a book outside the selection untouched). No test records remain. Run `p055-a1` stopped in setup on a wrong test assumption and cleaned up fully.
 - **How far dependencies can arise:** a source cannot be recycled while any excerpt or edition, recycled or not, still references it, and no save accepts a recycled source. So the interface does not put a record and its dependency in the bin together; delete the referencing record first, then recycle the source. The deletion order and dependency refusal in `admin_bulk_purge` are safeguards against states reached by races or direct SQL.
 - Dependency refusal and rollback after earlier deletions are therefore verified by the SQL script only (local and configured project), not end to end.
-- Simultaneous purge, restore and retry from separate sessions is **mandatory Phase 09 verification** (recorded in the plan).
+- Simultaneous purge, restore and retry from separate sessions is **mandatory Phase 09 verification** (recorded in the plan). Completed 6 December 2026; see "Phase 09 separate-session concurrency" below.
 
 **Bulk permanent deletion is closed.**
 
@@ -858,3 +858,143 @@ Phase 08 (Phase 07 was removed from the approved scope).
 - **Sitemap size:** add a sitemap index before the archive can reach 50,000 addresses (needs approval).
 - **Test content:** `/excerpts/test` and `/excerpts/scheduling-test` are public; remove or unpublish them with approval before launch.
 - Records for these checks must be isolated test data created with approval; existing content is never deleted.
+
+## Phase 09 comprehensive verification (in progress)
+- Plan: `docs/phase09-verification-plan.md` (approved 3 December 2026). `project-plan.md` 3.6 removes Duplicate excerpt and the account/security page and makes the activity log read-only.
+- Added `/admin/activity` (paginated, read-only; never reads metadata or the actor). Not yet opened with a real session.
+- Migration `20261203090110_activity_retention.sql` (`pg_cron`, 365 days; operator-applied) with `supabase/tests/phase09_retention.sql`.
+
+### Stage 1 — baseline and CI (done locally; CI unconfirmed until a push)
+- Defect, High: public pages and sign-in scrolled sideways at 320px with doubled text (masthead, headings, directory rows, book profile). Fixed in `global.css`; the bottom bar now scales with text.
+- Defect, Medium: the wordmark ran into the search button at 320px at normal size. Fixed.
+- Defect, High: homepage passage links had `aria-label="Read passage by …"`, which replaced the passage text for screen readers. Removed.
+- Stale tests: homepage author-link and menu locators; an outside-tap step that the later menu backdrop blocked. Rewritten with the same or stronger assertions; a 200% text spec was added.
+- Weak test: a publication browser test could pass on the page's existing link. Scoped to the dialog.
+- Passed: `check`, `lint`, `npm test` (278), `test:browser` (98, then the corrected file 17/17), `e2e/` specs (14, system Chromium, no database), all 21 migrations (22 in the repository since) and 18 SQL scripts on local PGlite (`pg_cron` stubbed).
+- Secret scan: no credential or token in 34 commits or in the built bundle; hits are test dummies and placeholders. F6 (administrator UUID in history) accepted.
+- Low, not changed: the menu backdrop is a second control named "Close menu". The CI-only flaky `/authors` overflow was not reproduced.
+
+### Stage 2 — done (3 December 2026)
+- Direct API check on the configured project passed: anonymous access (private data unreadable, public content limited to what is visible, writes and administrative functions refused) and fully authorized administrator reads.
+- End to end against `npm run dev`: 01, 09, 10 anonymous (6) and 02, 07 signed in (23) passed, including the new activity page and 11 admin pages at 320px with doubled text. Two assertions that counted JSON-LD data blocks as inline scripts were narrowed.
+- Accessibility pass on 18 public and sign-in routes (fixture server): six widths, both themes, doubled text, names, targets, contrast, keyboard order, reduced motion. Fixed: homepage had no `h1` (Low); footer, wordmark and some text links were under 44px (Medium). Remaining: the decorative, hidden quotation mark's contrast (exempt).
+- No public author, book or topic exists on the configured project; those paths wait for Stage 6.
+
+### Stage 3 — access checks passed; items remaining
+- Defect, High: an administrator session that had ended (idle limit or sign-out) could be re-established; the 12-hour limit held. Reproduced on a local database. Fix prepared in migration `20261203090210_admin_session_no_revival.sql`, with a rolled-back SQL check; the sign-in page returns to login for an ended session. Operator-confirmed applied; at the time not yet verified on the live project.
+- The session tooling gained checks for accounts without full administrator authorization.
+- Operator-run against the configured project (3 December 2026), all PASS: anonymous, administrator without the second factor, and non-administrator access was refused for administration, private data and writes; fully authorized administrator reads passed. The non-administrator was tested without a second factor; the non-administrator with a second factor is covered by SQL role checks only.
+- Not confirmed: deletion of the temporary non-administrator account.
+- Remaining at the time (current status in the 5 December section): the two rollback scripts on the configured project; live verification that an ended session stays ended; live idle expiry; the sign-out warning (no automated test existed); the authentication provider's rate limits to be recorded. The 12-hour limit is covered by the SQL check.
+
+## Phase 06.4 excerpt-to-image (awaiting review)
+- Create image on the public reading view only: `src/lib/quote-image/`, lazy-loaded; no dependency, migration or CSP change.
+- Watermark is on by default and removable (added at implementation; `project-plan.md` 3.7 does not yet mention that it is optional).
+- Verified 3 December 2026: lint, type check, build, 9 image and 7 reader unit tests, 14 image and reader browser tests (system Chromium), and a dev-server check on the two public passages. Review images: `.verification/review-06-4/`.
+- Rounded corners hold less text (about 600 characters in a square, against 850).
+- Not verified: Android device, real share sheet and downloads, screen reader.
+
+## Reading view refinement (3 December 2026, awaiting review)
+- The toolbar follows the passage as icon controls; text-size controls moved with it. Title, attribution, breadcrumbs, source details and related passages are quieter than the passage.
+- Missing author or source renders nothing on the reading view, including its related passages. Directories and homepage are unchanged. `project-plan.md` 14.2 still says to display "Unknown author/Unknown source"; not edited.
+- Passed: check, lint, build, 5 focused unit files, browser tests (reading page, reader, image, SEO), reader end-to-end (read-only). Not run: `e2e/` specs, 09-discovery, Android.
+
+## Phase 06.4 and reading refinements, final policy (3 December 2026, awaiting Android review)
+- Plan 3.8: images only up to 1,000 characters; passage selection removed. Copy takes the passage text only and confirms on its button. Missing author or source renders nothing on every public page. The footer is compact and darker (the footer was removed on 5 December 2026; see below).
+- Fixed: at large text sizes the pinned image preview covered the dialog's controls and was cut off on wide layouts.
+- Earlier entries above about passage selection, rounded-corner capacity, attributed copy and "plan 14.2" are superseded.
+- Not run: Android, `e2e/` specs, `09-discovery`.
+
+## Footer position and colour (4 December 2026; superseded)
+- Superseded on 5 December 2026: the footer was removed (see "Site footer removal"). The entries below are historical.
+- Public pages are a full-height flex column, so the footer rests at the foot of short pages and follows long ones, just above the bottom navigation. Signed in on a phone, the Compose button's room moved inside the footer; at 600 to 639px the bar no longer covers it.
+- Footer colour uses approved design tokens only (5 December 2026): the light theme's ink value as the ground in both themes, with canvas and surface text in light mode and ink and muted text in dark mode. This replaces the earlier cool slate values added beside the tokens; light mode is now noticeably darker. Targeted footer browser checks passed on 5 December.
+- Verified: new `harness/footer.browser.ts`, public browser suites, a one-off check that header and content positions were unchanged. Not run: Android.
+
+## Site footer removal (5 December 2026)
+- `project-plan.md` 3.9: the site footer is removed from all pages, with the styles that existed only for it. About, Editorial policy and Privacy (and Contact when configured) remain in the menu. The header, menu and mobile bottom navigation are unchanged.
+- The admin "Footer text" setting and its preview remain; the text is no longer shown publicly.
+- Verified in an isolated copy without a database: lint, type check, 294 unit tests, build, and the footer-absence, reading-page and phone-navigation browser tests. Not run: `e2e/` specs, the authenticated settings suite, Android.
+
+## Header search and Excerpts archive layout (5 December 2026, awaiting Android review)
+- `project-plan.md` 3.9: the header search icon opens a field inside the header (`public/scripts/search.js`); ×, the icon or Escape closes it. Without JavaScript the icon remains a link to `/search`. The header menu and mobile bottom navigation are unchanged.
+- The search fields on `/excerpts` and `/search` are removed; filters, sorting and the random link remain. Searches go to `/search` with `q`; from `/excerpts` or `/search` the active filters and sort order are kept. Unapplied filter choices are not sent. Existing `/excerpts?q=` addresses still work.
+- Phones (below 640px), `/excerpts` only: compact heading, description, sort row and count; Filters and the random link share a row. At 360×740 with sample data the first passage text moved from 555px to 337px from the top.
+- Verified in an isolated copy without a database: build, type check, lint, 294 unit tests, search, homepage, reading-page, footer-absence and phone-navigation browser tests, and temporary layout checks from 320px to 1280px.
+- Open: at 640px with doubled text the desktop navigation links make pages scroll sideways (present without the search row). Not run: `e2e/` specs, authenticated suites, Android.
+
+## Site-wide search and directory search fields (5 December 2026, awaiting Android review)
+- `project-plan.md` 3.10. Authors, Bookshelf and Topics no longer show a search field (superseding the directory filtering recorded earlier). `DirectorySearch.astro` is kept but unused, so its live-filter browser test is skipped. Authors and Bookshelf are compacted below 640px; a `?q=` directory address still filters and offers "Clear filter".
+- `/search?q=` shows Excerpts (existing search, unchanged), Authors, Books, Topics and Information pages, each with a count (`src/lib/site-search.ts`). All reads use the anonymous client under existing row-level security. No migration, schema or dependency change.
+- Limits: excerpt body text matches whole words only (partial matching there needs a change to the database search function); 20 results per other group, without paging; at most 8 words; books found through an author's name are capped at 200 for each word.
+- Verified in an isolated copy: build, type check, lint, 301 unit tests, and search, phone-navigation, footer-absence, SEO and reader browser tests with sample data. Read-only checks against the configured project: punctuation and operator queries returned without errors, and filter escaping matched the public passages. It held 2 public passages and no public authors, books or topics, so those three groups are not verified against real data.
+- Not run: `e2e/` specs, authenticated suites, Android.
+
+## Information pages (4 December 2026, awaiting review)
+- Built-in About, Editorial policy and Privacy text rewritten for readers (`src/lib/site-settings.ts`). Administrator operations removed; search words, on-device images and the sign-in page's cookie are disclosed; no retention period is claimed. Contact sentences appear only when an address is set.
+- Text saved in Settings still takes precedence. Revisit the privacy text when hosting or contact arrangements change, and confirm log retention with the providers before launch.
+
+## Phase 09 continuation (4 December 2026)
+- Full check-by-check results, defects, blockers and operator actions: `docs/phase09-verification-report.md`. Phase 09 is not complete.
+- Passed live: idle expiry and no revival (the Stage 3 session fix), mutating suites 03-06 and 08, new suites 11 (populated pages, visibility, bulk) and 12 (concurrency, one session).
+- Fixed: passage-card labels that hid text from screen readers (High); missing cache and security headers on redirects, refusals and 404 (Medium).
+- Pending operator: redirect-row cleanup, hosted SQL scripts, rate limits, two sign-ins, backup drill, Android.
+
+## Phase 09 verification (5 December 2026)
+- Hosted database, operator-run: `phase04_8_manual.sql` (both leftover counts zero), the retention check (no test entries left behind) and the session-expiry check (no test sessions left behind) passed. All 22 migrations are recorded and match the 22 repository files.
+- Migration rollback procedures were not independently tested; the three scripts above verify behaviour and end in `ROLLBACK`.
+- Isolated working-tree copy: `npm ci`, `check` (0 diagnostics), `lint`, `npm test` (294 tests, 42 files) and `npm run build` passed. No database was configured and `SITE_URL` was a localhost stand-in, so these do not exercise Supabase, sign-in or real content. The Cloudflare Worker runtime itself was not executed. Browser tests were not rerun.
+- Dependency audit (read-only; full detail in the report): npm lists 5 affected packages (1 low, 4 high) from two advisories.
+  - High, GHSA-37g9-w4hg-h9qr, `ws` `>=8.0.0 <8.23.0` (installed 8.22.0 and 8.21.0). The four high entries (`ws`, `miniflare`, `wrangler`, `@cloudflare/vite-plugin`) are this one advisory reached through several paths, not four independent vulnerabilities.
+  - Paths: `@astrojs/cloudflare` → `@cloudflare/vite-plugin` → `ws`, also through `miniflare` and through `wrangler` 4.168.0 → `miniflare`; and direct development dependency `wrangler` 4.169.1 → `miniflare` → `ws`.
+  - Low, GHSA-3924-r96c-gp9w, `minimatch` `>=11.0.6 <=11.0.9` (installed 11.0.9): separate, development only, `eslint` → `minimatch`.
+  - Exposure of the deployed application is unverified; the known findings are primarily associated with development and build tooling. npm's dependency-tree classification (`--omit=dev` still lists the four high entries) is not confirmed exposure.
+  - None of these packages appears among the sources of the 107 inspected build source maps. This does not prove the Cloudflare Worker is free of runtime exposure, and the Cloudflare runtime has not been executed or verified.
+  - Possible remediation, not applied or tested: `wrangler` 4.171.0 and the available `@cloudflare/vite-plugin` fix; needs separate approval.
+- Local E2E specs: 14/14 passed on an isolated copy of the uncommitted working tree (fixtures without a database, system Chromium, one worker, no retries). This is not a CI pass.
+- GitHub Actions: the latest run (`5d91cf5`, 3 December) failed with three E2E failures and one flaky test. Local fixes are neither committed nor pushed; details are in the report.
+- Backups: the CLI listed no physical backup and showed point-in-time recovery disabled. Dashboard retention is unconfirmed and no restore has been tried, so recovery is unverified.
+- Deferred and not to be run: sign-out verification. Unverified: concurrent homepage and settings saves, and search during a name edit.
+- `project-plan.md` 3.8 is approved. Phase 09 is not complete.
+
+## Image text, archive previews and Homepage Manager (5 December 2026, awaiting Android review)
+- Homepage passages show a three-line preview with "See more"; `/excerpts` cards now do the same. The card opens the passage; author and book links keep their own destinations; "Open passage" is removed there (`/search` is unchanged).
+- Create image: editable image-only text (the passage is unchanged), × button, closes on an outside press, no flicker on design changes, keyboard-aware layout, status line below the buttons.
+- Admin heading and menu label are "Homepage Manager" (route unchanged); its buttons have shade, edge and hover, focus, pressed and disabled states. Fixed: the publish button was unreadable while pressed and looked enabled while disabled.
+- Open: `project-plan.md` and `AGENTS.md` do not record the previews or editable image text; `AGENTS.md` still says never to truncate homepage excerpts. Needs approval.
+- Verified on the working tree: `check`, `lint`, `npm test` (301), `build`, `git diff --check`, and all browser files in groups (system Chromium, sample data). Not run: `e2e/` specs, authenticated suites, Android.
+
+## Previews on every passage list; author name with edited image text (5 December 2026, awaiting Android review)
+- Every public passage card now has the three-line preview and opens its passage: also search results, topic, author and book pages, the Bookshelf, related passages and My Commonplace (superseding "`/search` is unchanged" above). "Open passage" is removed. Preview behaviour moved to `src/lib/preview-text.ts`.
+- Create image: editing the text leaves the author out unless "Keep author name" is ticked; every further edit clears the tick. Text restored exactly to the passage shows the author again, with no checkbox.
+- Open: the `project-plan.md` and `AGENTS.md` conflict noted above now covers all passage lists.
+- Verified: `check`, `lint`, `npm test` (301), `build`, `git diff --check`, all 19 browser files in groups (168 passed, 1 skipped; system Chromium, substitute data). Not run: `e2e/` specs, authenticated suites (09 and 10 updated for the new card link), Android.
+
+## Kept author choice, image dialog and excerpt header (5 December 2026, awaiting Android review)
+- "Keep author name" is no longer cleared by typing (superseding the entry above); only the reader changes it, and it is remembered if the text is restored and edited again. The checkbox is smaller, and the sentence under the editor about image-only edits is removed.
+- Excerpt page: compact header with author, work and small topic pills in a wrapping row; from 1024px "Source details" stands beside the passage.
+- Verified: `check`, `lint`, `npm test` (301), `build`, `git diff --check`; all 19 browser files run singly (the files rendering the excerpt page were rerun after the last stylesheet change); read-only dev-server check of three public passages at 360, 740 and 1280px. Not run: `e2e/` specs, authenticated suites, Android, a real share sheet.
+
+## Create Image page, Bookshelf and plain directory headings (6 December 2026, awaiting Android review)
+- New public page `/create-image`, last in the primary navigation (the bottom bar reads "Create"; its accessible name is "Create Image") and in the sitemap. It shares the dialog's editor (`mountQuoteEditor`); empty text, no author, nothing sent or stored.
+- `/books` lists books only (superseding the preview cards recorded above) and no longer loads preview passages. Book, author and topic pages keep theirs.
+- Content totals are removed from the Excerpts archive, directories and author pages; search and My Commonplace keep theirs. "Archive", "Directory" and "Topics" eyebrows are removed; the Topics heading is "Topics". Detail-page type labels are kept.
+- Open: `project-plan.md` does not record the page or the sixth navigation item; needs approval to edit.
+- Verified: `check`, `lint`, `npm test` (301), `build`, `git diff --check`, all 20 browser files run singly (sample data), read-only dev-server page checks. Not run: `e2e/` specs, authenticated suites (07 and 09 updated), Android, a real share sheet.
+
+## Public page performance and blank image preview (6 December 2026, awaiting review)
+- Cause of multi-second stalls on the development device: its resolver delays or fails paired IPv4/IPv6 lookups (`EAI_AGAIN`); IPv4-only lookups did not stall. Not fixed by application changes. The library's 1/2/4s retries added to it.
+- Passage sets and Bookshelf load with embedded queries (row-level security unchanged); site settings load once, beside page data. Requests per page: home 8 to 5, excerpts 9 to 6, passage 14 to 9. Old and new builds rendered 16 pages identically.
+- Public reads: up to four attempts with short pauses, none started after 12s, 15s limit per attempt. Administrator and sign-in requests are unchanged.
+- `/create-image` shows the chosen design bare while there is no usable text; the passage dialog is unchanged.
+- Verified: `check`, `lint`, `npm test` (309), `build`, `git diff --check`, 20 browser files (175 passed, 1 skipped). Not run: `e2e/` specs, authenticated suites, Android, production (nothing deployed).
+- Open: detail pages answer a generic 500 when the database is unreachable; search still makes 11 requests with some repeats.
+
+## Phase 09 separate-session concurrency (6 December 2026)
+- The mandatory separate-session check is complete. Two administrator accounts were signed in separately (both AAL2, different user and session ids, verified before each run). Details and logs: `docs/phase09-verification-report.md`, section "Separate-session concurrency".
+- `p09-sep1`: 6 of 7 passed. Scenario 4 failed because the test reused one operation identifier from two administrators; the database correctly refused it (`22023`) and deleted nothing extra. Test-design flaw, not a defect.
+- Scenario 4 of `harness/e2e/12-concurrency.e2e.ts` was corrected (each administrator's own identifier; own retry repeats the original result; cross-administrator reuse is refused; final state always asserted). `p09-sep2`: **7 of 7 passed**. No deadlock; delete-versus-restore outcomes vary run to run and are always whole.
+- Independent read-only cleanup check: nothing carrying `E2E-p09-sep` remains (topics, authors, books, editions, excerpts, working drafts, redirects, revisions); positive control matched the six known older redirect rows. Limits: marker-based only; audit entries and revision numbers remain; no pre-run baseline for the older `test*` slugs, working drafts and binned excerpts.
+- Limitations of the suite: one execution per scenario; administrator 2 won scenario 4 (other direction untested); loser's error code not pinned; winners not logged in scenarios 1, 5, 7. Low, undecided: single deletion accepts another administrator's operation identifier; bulk deletion refuses it.
+- Completion estimate about 50% (15 of 49 requirement rows strictly verified); the earlier 60–65% was too generous. Still open in Stage 5: second-device editing, concurrent homepage and settings saves, search during a name edit.
+- Not changed: application code, migrations, database records, Git state. Nothing staged or committed.

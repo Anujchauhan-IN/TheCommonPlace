@@ -1,4 +1,7 @@
 ---
+import Icon from './Icon.astro';
+import { imageAllowed, IMAGE_LIMIT_MESSAGE } from '../lib/quote-image/limit';
+
 interface Props {
   /** Absent for development fixtures, which cannot be saved. */
   excerptId?: string | undefined;
@@ -6,22 +9,32 @@ interface Props {
   url?: string | undefined;
   title: string;
   copyText: string;
+  /** Recorded author names for the image; empty when none. The image button is offered only when given. */
+  imageAuthors?: string[] | undefined;
 }
 
-const { excerptId, url, title, copyText } = Astro.props;
+const { excerptId, url, title, copyText, imageAuthors } = Astro.props;
+// The text that is copied is the passage itself, so it is also what the image limit is measured on.
+const tooLong = !imageAllowed(copyText);
 ---
 
 <div class="reading-tools" data-reading-tools data-excerpt-id={excerptId} data-share-url={url} data-share-title={title} hidden>
+  <div class="reading-tools__actions" role="group" aria-label="Passage actions">
+    <button type="button" data-copy aria-label="Copy" title="Copy"><span class="reading-tools__copy-icon"><Icon name="copy" size={20} /></span><span class="reading-tools__copied-icon"><Icon name="check" size={20} /></span></button>
+    {excerptId && <button type="button" data-save aria-pressed="false" aria-label="Save" title="Save"><Icon name="bookmark" size={20} /></button>}
+    {url && <button type="button" data-share aria-label="Share" title="Share"><Icon name="share" size={20} /></button>}
+    {imageAuthors && <button type="button" data-image data-authors={JSON.stringify(imageAuthors)} aria-haspopup="dialog" aria-label="Create image" title={tooLong ? IMAGE_LIMIT_MESSAGE : 'Create image'} disabled={tooLong} aria-describedby={tooLong ? 'image-limit' : undefined}><Icon name="image" size={20} /></button>}
+  </div>
   <div class="reading-tools__size" role="group" aria-label="Reading text size">
     <button type="button" data-size-step="-1" aria-label="Smaller text">A−</button>
     <span data-size-value aria-live="polite"></span>
     <button type="button" data-size-step="1" aria-label="Larger text">A+</button>
   </div>
-  {excerptId && <button type="button" data-save aria-pressed="false">Save</button>}
-  <button type="button" data-copy>Copy</button>
-  {url && <button type="button" data-share>Share</button>}
+  {imageAuthors && tooLong && <p class="reading-tools__note" id="image-limit">{IMAGE_LIMIT_MESSAGE}</p>}
   <p role="status" data-tool-status></p>
-  <textarea data-copy-text readonly rows="8" aria-label="Text to copy" hidden>{copyText}</textarea>
+  <span class="sr-only" role="status" data-copy-status></span>
+  {/* The parser drops one leading line break, so one is added: the value is the passage exactly. */}
+  <textarea data-copy-text readonly rows="8" aria-label="Text to copy" hidden>{'\n' + copyText}</textarea>
 </div>
 
 <script>
@@ -45,7 +58,10 @@ const { excerptId, url, title, copyText } = Astro.props;
     for (const step of steps) step.addEventListener('click', () => {
       const index = FONT_SIZES.findIndex((item) => item === size) + Number(step.dataset.sizeStep);
       size = FONT_SIZES[index] ?? size;
+      // The controls follow the passage, so the page is moved with them: the button stays under the finger.
+      const before = step.getBoundingClientRect().top;
       showSize();
+      window.scrollBy({ top: step.getBoundingClientRect().top - before, behavior: 'instant' });
       say(saveFontSize(store, size) ? '' : 'This browser did not keep the text size.');
     });
     showSize();
@@ -55,7 +71,8 @@ const { excerptId, url, title, copyText } = Astro.props;
     const showSaved = () => {
       const saved = Boolean(id && readBookmarks(store)?.includes(id));
       save?.setAttribute('aria-pressed', String(saved));
-      if (save) save.textContent = saved ? 'Saved' : 'Save';
+      save?.setAttribute('aria-label', saved ? 'Saved' : 'Save');
+      save?.setAttribute('title', saved ? 'Saved' : 'Save');
     };
     save?.addEventListener('click', () => {
       if (!id) return;
@@ -82,7 +99,34 @@ const { excerptId, url, title, copyText } = Astro.props;
       }
     };
     const full = text?.value ?? '';
-    tools.querySelector('[data-copy]')?.addEventListener('click', () => void copy(full, 'Copied with attribution.'));
+    // Copy confirms on the button itself. Only the latest tap may confirm, and each restarts the one timer.
+    const copyButton = tools.querySelector<HTMLButtonElement>('[data-copy]');
+    const announced = tools.querySelector<HTMLElement>('[data-copy-status]');
+    let attempt = 0;
+    let restore = 0;
+    const rest = () => {
+      window.clearTimeout(restore);
+      delete copyButton?.dataset.copied;
+      if (announced) announced.textContent = '';
+    };
+    copyButton?.addEventListener('click', () => void (async () => {
+      const current = ++attempt;
+      rest();
+      say('');
+      try {
+        await navigator.clipboard.writeText(full);
+        if (current !== attempt) return;
+        if (text) text.hidden = true;
+        copyButton.dataset.copied = 'true';
+        if (announced) announced.textContent = 'Excerpt copied.';
+        restore = window.setTimeout(rest, 1500);
+      } catch {
+        if (current !== attempt) return;
+        // Clipboard access can be refused; the reader can still copy the selected text by hand.
+        if (text) { text.value = full; text.hidden = false; text.focus(); text.select(); }
+        say('Copying was not allowed. The text is selected so you can copy it.');
+      }
+    })());
     tools.querySelector('[data-share]')?.addEventListener('click', () => void (async () => {
       const url = tools.dataset.shareUrl ?? window.location.href;
       if (typeof navigator.share === 'function') {
@@ -96,6 +140,21 @@ const { excerptId, url, title, copyText } = Astro.props;
         }
       }
       await copy(url, 'Link copied.');
+    })());
+
+    const image = tools.querySelector<HTMLButtonElement>('[data-image]');
+    image?.addEventListener('click', () => void (async () => {
+      // The passage is read from the page, exactly as published: its paragraphs and line breaks.
+      const body = [...document.querySelectorAll('.reading-passage .passage-text > p')]
+        .map((paragraph) => [...paragraph.childNodes].map((node) => (node.nodeName === 'BR' ? '\n' : node.textContent ?? '')).join(''))
+        .join('\n\n');
+      try {
+        const { openQuoteImage } = await import('../lib/quote-image/dialog');
+        say('');
+        openQuoteImage({ body, authors: JSON.parse(image.dataset.authors ?? '[]') as string[], opener: image });
+      } catch {
+        say('Image creation could not be loaded. Reload the page and try again.');
+      }
     })());
 
     tools.hidden = false;

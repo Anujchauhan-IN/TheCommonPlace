@@ -9,7 +9,7 @@ interface Props {
 }
 
 const { slug, body, settings } = Astro.props;
-const { heading, builtIn } = infoPage(slug, settings.brand);
+const { heading, builtIn } = infoPage(slug, settings.brand, Boolean(settings.contactEmail));
 ---
 <article class="prose-page">
   <p class="eyebrow">Information</p>

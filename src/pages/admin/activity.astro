@@ -1,0 +1,27 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import { formatIst } from '../../lib/publication/state';
+import { listActivity, type ActivityPage } from '../../server/activity-log';
+import { issueCsrfToken } from '../../server/security';
+import { createRequestSupabaseClient } from '../../server/supabase';
+
+// Middleware has already required membership, AAL2 and an active administrator session. This page only reads.
+Astro.response.headers.set('Cache-Control','private, no-store');
+if(Astro.request.method!=='GET'&&Astro.request.method!=='HEAD')return new Response(null,{status:405,headers:{allow:'GET, HEAD','cache-control':'private, no-store'}});
+const csrf=issueCsrfToken(Astro);
+const supabase=createRequestSupabaseClient(Astro);
+let listing:ActivityPage|null=null;
+try{if(supabase)listing=await listActivity(supabase,Astro.url);}catch{listing=null;}
+if(!listing)Astro.response.status=503;
+---
+<AdminLayout title="Activity log — Administration" heading="Activity log" csrf={csrf}>
+  <p class="history-intro">Administrative changes, newest first. Entries are kept for 365 days.</p>
+  {!listing?<p class="admin-inline-notice" role="alert">The activity log could not be loaded. Try again.</p>
+  :listing.entries.length===0?<p class="history-intro">No activity yet.</p>
+  :<>
+    <ol class="recycle-list">{listing.entries.map((entry)=><li>
+      <div class="recycle-list__summary">{entry.href?<a href={entry.href}><strong>{entry.label}</strong></a>:<strong>{entry.label}</strong>}<small><time datetime={entry.createdAt}>{formatIst(entry.createdAt)}</time></small></div>
+    </li>)}</ol>
+    {listing.pageCount>1&&<nav class="admin-pagination" aria-label="Activity log pages"><a href={`?page=${Math.max(1,listing.page-1)}`} aria-disabled={listing.page<=1}>Previous</a><span>Page {listing.page} of {listing.pageCount}</span><a href={`?page=${Math.min(listing.pageCount,listing.page+1)}`} aria-disabled={listing.page>=listing.pageCount}>Next</a></nav>}
+  </>}
+</AdminLayout>

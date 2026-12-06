@@ -3,12 +3,15 @@ interface Props {
   author: string;
   work?: string;
   compact?: boolean;
+  id?: string;
 }
 
-const { author, work, compact = false } = Astro.props;
+const { author, work, compact = false, id } = Astro.props;
 ---
 
-<p class:list={['attribution', { 'attribution--compact': compact }]}>
-  <span class="attribution__author">{author}</span>
-  {work && <cite class="attribution__work">{work}</cite>}
-</p>
+{(author || work) && (
+  <p class:list={['attribution', { 'attribution--compact': compact }]} id={id}>
+    {author && <span class="attribution__author">{author}</span>}
+    {work && <cite class="attribution__work">{work}</cite>}
+  </p>
+)}

@@ -15,6 +15,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 </BaseLayout>
 
 <script>
+  import '../lib/preview-text';
   import { deviceStorage, readBookmarks, removeBookmarks } from '../lib/reader';
 
   const SIZE = 20;
@@ -56,6 +57,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
         const items = [...found.children];
         const present = new Set(items.map((item) => item.getAttribute('data-saved-id')));
         list.replaceChildren(...items);
+        list.dispatchEvent(new CustomEvent('passages:added', { bubbles: true }));
         unavailable = wanted.filter((id) => !present.has(id));
         status.textContent = `${ids.length} saved ${ids.length === 1 ? 'passage' : 'passages'}`;
         missing.hidden = !unavailable.length;

@@ -1,0 +1,22 @@
+---
+/** The standalone image tool. Nothing typed here leaves the device or is stored. */
+---
+
+<div class="quote-page" data-image-creator></div>
+<p class="inline-empty" data-image-creator-failed role="alert" hidden>The image tool could not be loaded. Reload the page and try again.</p>
+<noscript><div class="inline-empty"><h2>JavaScript is needed</h2><p>Images are drawn by your browser and can only be made with JavaScript.</p></div></noscript>
+
+<script>
+  const host = document.querySelector<HTMLElement>('[data-image-creator]');
+  if (host) {
+    void (async () => {
+      try {
+        const { mountQuoteEditor } = await import('../lib/quote-image/dialog');
+        mountQuoteEditor(host, { placeholder: 'Type or paste your text', blankPreview: true });
+      } catch {
+        const failed = document.querySelector<HTMLElement>('[data-image-creator-failed]');
+        if (failed) failed.hidden = false;
+      }
+    })();
+  }
+</script>

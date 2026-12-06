@@ -65,7 +65,7 @@ describe('attribution', () => {
     const [standalone, worked, bare] = archive.excerpts;
     expect(archive.getExcerptBook(standalone!)).toMatchObject({ slug: '', title: 'The Gazette' });
     expect(archive.getExcerptBook(worked!).title).toBe('Work');
-    expect(archive.getExcerptBook(bare!).title).toBe('Unknown source');
+    expect(archive.getExcerptBook(bare!).title).toBe('');
   });
 
   it('lists a passage under every author of its work', () => {

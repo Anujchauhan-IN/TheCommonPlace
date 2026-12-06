@@ -49,5 +49,7 @@ const content = homepage.status === 'ready' ? homepage.content : undefined;
     </section>
   )}
 
+  {/* The reading page has no visible title; the heading names it for screen readers. */}
+  {!cursor && content && content.length > 0 && <h1 class="sr-only">{brand}</h1>}
   {!cursor && content && <HomepageSections content={content} loadMore={true} />}
 </BaseLayout>

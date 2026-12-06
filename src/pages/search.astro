@@ -1,16 +1,48 @@
 ---
 import ExcerptBrowser from '../components/ExcerptBrowser.astro';
+import SearchGroup from '../components/SearchGroup.astro';
 import BaseLayout from '../layouts/BaseLayout.astro';
+import { filterCount, parseSearchQuery } from '../lib/discovery';
+import { searchSite, searchTerms } from '../lib/site-search';
 import { loadExcerptBrowser } from '../server/excerpt-browser';
 
-const browser = await loadExcerptBrowser(Astro, false);
+const { q } = parseSearchQuery(Astro.url.searchParams);
+const terms = q ? searchTerms(q) : [];
+let siteFailed = false;
+const [browser, site] = await Promise.all([
+  loadExcerptBrowser(Astro, false),
+  q && terms ? searchSite(Astro, terms).catch((error: unknown) => {
+    console.error('[site search]', error instanceof Error ? error.message : 'unknown error');
+    siteFailed = true;
+    return null;
+  }) : null,
+]);
 if (browser instanceof Response) return browser;
 if (browser.failed) {
   Astro.response.status = 503;
   Astro.response.headers.set('Retry-After', '60');
 }
+
+const groups = site ? [
+  { id: 'results-authors', heading: 'Authors', noun: ['author', 'authors'] as [string, string], group: site.authors },
+  { id: 'results-books', heading: 'Books', noun: ['book', 'books'] as [string, string], group: site.books },
+  { id: 'results-topics', heading: 'Topics', noun: ['topic', 'topics'] as [string, string], group: site.topics },
+  { id: 'results-pages', heading: 'Information pages', noun: ['page', 'pages'] as [string, string], group: site.pages },
+] : [];
+const excerptTotal = browser.results?.total;
+const nothing = Boolean(q) && excerptTotal === 0 && groups.length > 0 && groups.every(({ group }) => group.total === 0);
 ---
 <BaseLayout title="Search — The Commonplace" noindex={true}>
-  <header class="page-intro"><p class="eyebrow">Archive</p><h1>Search</h1></header>
-  <ExcerptBrowser path="/search" {...browser} />
+  <header class="page-intro"><h1>Search</h1></header>
+  {groups.length > 0 && !nothing && (
+    <nav class="search-jump" aria-label="Result groups">
+      {excerptTotal !== undefined && <a href="#results-excerpts">Excerpts ({excerptTotal})</a>}
+      {groups.map(({ id, heading, group }) => <a href={`#${id}`}>{heading} ({group.total})</a>)}
+    </nav>
+  )}
+  <ExcerptBrowser path="/search" {...browser} grouped={Boolean(q) && !nothing} nothing={nothing} />
+  {!nothing && groups.map((entry) => <SearchGroup {...entry} />)}
+  {groups.length > 0 && !nothing && filterCount(browser.query) > 0 && <p class="search-note">Filters apply to excerpts only.</p>}
+  {siteFailed && <div class="inline-empty search-note" role="alert"><h2>Part of the search is unavailable</h2><p>Authors, books, topics and information pages could not be searched. Try again shortly.</p></div>}
+  {q && !terms && <p class="search-note">Authors, books, topics and information pages are searched with plain words and quoted phrases. <code>OR</code> and <code>-</code> apply to excerpts only.</p>}
 </BaseLayout>
