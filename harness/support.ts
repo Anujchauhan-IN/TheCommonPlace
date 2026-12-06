@@ -1,4 +1,4 @@
-import { chromium, firefox, webkit, type Browser, type BrowserContextOptions } from '@playwright/test';
+import { chromium, firefox, webkit, type Browser, type BrowserContext, type BrowserContextOptions, type Page } from '@playwright/test';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -105,4 +105,17 @@ export async function openPage(harness: Harness, path: string, options: BrowserC
     await Promise.all([page.waitForRequest((request) => request.method() === 'POST', { timeout: 10_000 }), interaction()]);
   };
   return { page, context, errors, posts, submit, close: () => context.close() };
+}
+
+/**
+ * Clipboard access for a page under test. Chromium is granted the real clipboard. Playwright cannot grant clipboard permissions
+ * in Firefox or WebKit (and their own prompts are not scriptable), so there the page gets an in-memory clipboard: the text the
+ * application writes is still what is checked, but not the system clipboard. Call after the final navigation, which resets it.
+ */
+export async function useClipboard(context: BrowserContext, page: Page): Promise<void> {
+  if (engine === 'chromium') { await context.grantPermissions(['clipboard-read', 'clipboard-write']); return; }
+  await page.evaluate(() => {
+    let held = '';
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: (text: string) => { held = text; return Promise.resolve(); }, readText: () => Promise.resolve(held) } });
+  });
 }

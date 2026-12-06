@@ -1,7 +1,7 @@
 import { experimental_AstroContainer as AstroContainer } from 'astro/container';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import HomepageEditor from '../src/pages/admin/homepage.astro';
-import { openPage, startHarness, type Harness } from './support';
+import { engine, openPage, startHarness, type Harness } from './support';
 
 const { ids } = vi.hoisted(() => ({ ids: { one: '40000000-0000-4000-8000-000000000001', two: '40000000-0000-4000-8000-000000000002', author: '40000000-0000-4000-8000-000000000003' } }));
 vi.mock('../src/server/supabase', () => ({ createRequestSupabaseClient: () => ({}), createPublicSupabaseClient: () => null }));
@@ -106,8 +106,13 @@ describe('homepage editor', () => {
       await publish.focus();
       await page.waitForTimeout(250);
       const resting = await paint();
-      // Space held down presses the button without the pointer being over it.
-      await page.keyboard.down('Space');
+      // Space held down presses the button without the pointer being over it. Firefox does not style a button :active for a key,
+      // so there the pointer holds it instead.
+      if (engine === 'firefox') {
+        const box = (await publish.boundingBox())!;
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await page.mouse.down();
+      } else await page.keyboard.down('Space');
       await page.waitForTimeout(250);
       const pressed = await paint();
       // A darker fill of the same colour, never the pale shade of the other buttons.
@@ -117,7 +122,7 @@ describe('homepage editor', () => {
       expect(pressed.shadow).toContain('inset');
       // Focus leaves before the key is released, so nothing is submitted.
       await publish.blur();
-      await page.keyboard.up('Space');
+      if (engine === 'firefox') { await page.mouse.move(0, 0); await page.mouse.up(); } else await page.keyboard.up('Space');
       await publish.evaluate((element: HTMLButtonElement) => { element.disabled = true; });
       await page.waitForTimeout(250);
       const off = await paint();

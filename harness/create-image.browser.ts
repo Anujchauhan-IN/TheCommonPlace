@@ -7,7 +7,7 @@ import CreateImagePage from '../src/pages/create-image.astro';
 import ExcerptsPage from '../src/pages/excerpts/index.astro';
 import TopicsPage from '../src/pages/topics/index.astro';
 import { SIZES, TEMPLATES } from '../src/lib/quote-image/templates';
-import { openPage, startHarness, type Harness } from './support';
+import { engine, openPage, startHarness, useClipboard, type Harness } from './support';
 
 vi.mock('../src/server/supabase', () => ({ createPublicSupabaseClient: () => null, createRequestSupabaseClient: () => null }));
 vi.mock('../src/server/excerpt-browser', () => ({
@@ -68,9 +68,9 @@ describe('standalone Create Image page', () => {
   it('starts empty and without an author, follows typing and pasting, and sends and stores nothing', async () => {
     const { page, context, errors, posts, close } = await openPage(harness, '/create-image', desktop);
     await stubShare(context);
-    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     await page.reload({ waitUntil: 'networkidle' });
     await editor(page).waitFor();
+    await useClipboard(context, page);
     const requests: string[] = [];
     page.on('request', (request) => { if (!/^(blob|data):|\.woff2$/.test(request.url())) requests.push(request.url()); });
     expect(await editor(page).inputValue()).toBe('');
@@ -92,7 +92,9 @@ describe('standalone Create Image page', () => {
 
     await page.evaluate(() => navigator.clipboard.writeText('A pasted line.\nAnd a second.'));
     await editor(page).fill('');
-    await editor(page).press('Control+V');
+    // Chromium pastes from the real clipboard; elsewhere the same text is inserted as a paste would, through the page's clipboard.
+    if (engine === 'chromium') await editor(page).press('Control+V');
+    else await page.keyboard.insertText(await page.evaluate(() => navigator.clipboard.readText()));
     await page.waitForFunction(() => document.querySelector('.quote-page canvas[role="img"]')!.getAttribute('aria-label')!.includes('And a second.'));
     await ready(page);
     expect(await onScreen(page) === typed).toBe(false);

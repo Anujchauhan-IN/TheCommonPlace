@@ -35,7 +35,7 @@ const editionOptions = offered(options.editions, [value('edition_id')], (item) =
 const topicOptions = offered(options.topics, selectedTopics, unavailable);
 ---
 
-<form method="post" class="excerpt-editor" data-excerpt-editor>
+<form method="post" class="excerpt-editor" autocomplete="off" data-excerpt-editor>
   <input type="hidden" name="csrf" value={csrf} />
   {(id || draft) && <input type="hidden" name="revision" value={draft ? draft.base ?? '' : revision ?? ''} />}
   <div class="excerpt-editor__toolbar">

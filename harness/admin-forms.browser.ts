@@ -107,7 +107,9 @@ describe('shared focus styling', () => {
           await page.keyboard.press('Shift');
           await control.focus();
           expect(await control.evaluate((element) => { const style = getComputedStyle(element); return [style.outlineStyle, style.outlineWidth, style.outlineOffset]; }), selector).toEqual(['solid', '2px', '-2px']);
-          expect(await geometry()).toEqual(before);
+          // Document-relative positions add a fractional scroll offset, so engines differ in the last binary digits.
+          const after = await geometry();
+          before.forEach((value, index) => expect(after[index], selector).toBeCloseTo(value, 2));
         }
         await close();
       }
@@ -255,8 +257,10 @@ describe('excerpt editor', () => {
       if (kind === 'edition') await page.locator('[data-reference] > summary').tap();
       const focused = () => search.evaluate((element) => element === document.activeElement);
       expect(await search.getAttribute('placeholder')).toBe(`Search ${kind === 'topic' ? 'topics' : kind}`);
-      const target = await toggle.boundingBox();
-      expect([target?.width, (target?.height ?? 0) >= 44]).toEqual([44, true]);
+      // The full 44px target is required. The laid-out CSS height is checked, because a rectangle taken at a fractional position can
+      // differ in the last digits between engines; the rectangle stays in the message so a real shortfall can be seen.
+      const target = await toggle.evaluate((element) => { const box = element.getBoundingClientRect(); return { width: box.width, height: box.height, laidOut: parseFloat(getComputedStyle(element).height) }; });
+      expect([target.width, target.laidOut >= 44], JSON.stringify(target)).toEqual([44, true]);
       await toggle.tap();
       expect([await isOpen(), await focused(), await toggle.getAttribute('aria-expanded')]).toEqual([true, false, 'true']);
       await toggle.tap();

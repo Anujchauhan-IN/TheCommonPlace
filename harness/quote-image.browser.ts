@@ -280,9 +280,13 @@ describe('create image', () => {
         });
         const result = await check();
         if (result.wide.length || result.small.length || !result.inside) problems.push(`${width} ${theme} ${JSON.stringify(result)}`);
+        // The window must open unscrolled; a scrolled body would hide the start of the controls behind the pinned preview. This is
+        // reported on its own, then the order is measured from the top, so the two causes cannot hide each other.
+        const scrolled = await dialog(page).locator('.quote-dialog__body').evaluate((element) => { const was = element.scrollTop; element.scrollTop = 0; return was; });
+        if (scrolled !== 0) problems.push(`${width} ${theme}: the window opened scrolled by ${scrolled}px`);
         const preview = await canvas(page).boundingBox();
         const controls = await dialog(page).locator('.quote-dialog__controls').boundingBox();
-        if (!preview || !controls || (width < 760 ? controls.y < preview.y + preview.height : controls.x < preview.x + preview.width)) problems.push(`${width}: controls are not ${width < 760 ? 'beneath' : 'beside'} the preview`);
+        if (!preview || !controls || (width < 760 ? controls.y < preview.y + preview.height : controls.x < preview.x + preview.width)) problems.push(`${width}: controls are not ${width < 760 ? 'beneath' : 'beside'} the preview ${JSON.stringify({ preview, controls, scrolled })}`);
         if (width === 360 || width === 1280) await page.screenshot({ path: `.verification/review-06-4/dialog-${width}-${theme}.png` });
         await page.locator('html').evaluate((element) => { element.style.fontSize = '36px'; });
         const enlarged = await check();

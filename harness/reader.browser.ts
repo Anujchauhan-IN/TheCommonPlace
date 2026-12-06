@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import ReadingPage from '../src/pages/excerpts/[slug].astro';
 import SavedPage from '../src/pages/saved.astro';
 import ReadingTools from '../src/components/ReadingTools.astro';
-import { openPage, startHarness, type Harness } from './support';
+import { openPage, startHarness, useClipboard, type Harness } from './support';
 
 vi.mock('../src/server/supabase', () => ({ createPublicSupabaseClient: () => null, createRequestSupabaseClient: () => null }));
 
@@ -55,7 +55,7 @@ describe('reading tools', () => {
 
   it('saves and removes, copies, and shares with a copy fallback', async () => {
     const { page, context, errors, close } = await openPage(harness, '/tools', narrow);
-    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await useClipboard(context, page);
     const save = page.locator('[data-save]');
     await save.click();
     expect([await save.getAttribute('aria-pressed'), await save.getAttribute('aria-label')]).toEqual(['true', 'Saved']);
@@ -77,7 +77,7 @@ describe('reading tools', () => {
 
   it('copies the passage exactly, confirms on the button for about 1.5 seconds and survives repeated taps', async () => {
     const { page, context, errors, close } = await openPage(harness, '/exact', narrow);
-    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await useClipboard(context, page);
     const button = page.locator('[data-copy]');
     const icons = () => button.evaluate((element) => [...element.querySelectorAll('span')].map((span) => getComputedStyle(span).display !== 'none'));
     const announced = page.locator('[data-copy-status]');
