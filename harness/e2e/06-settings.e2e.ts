@@ -111,12 +111,13 @@ describe.skipIf(!mutation)('site settings (changes the saved settings, then rest
     expect(home).not.toContain(`Stale ${tag}`);
   });
 
-  it('hides the contact link and address once the email is cleared', async () => {
+  it('keeps the Contact page and its link when the email is cleared, without claiming an address', async () => {
     const { page } = session;
     await openSettings(page, 'general');
     await fillForm(page, { contact_email: '' });
     await confirmSave(page);
-    expect(await publicPage('/')).not.toContain('href="/contact"');
+    // Contact is an ordinary informational page: only its published and hidden state decide whether it is listed.
+    expect(await publicPage('/')).toContain('href="/contact"');
     const contact = await publicPage('/contact');
     expect(contact).not.toContain('mailto:');
     expect(contact).toContain('No public contact address has been configured.');

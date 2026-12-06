@@ -1,6 +1,6 @@
 # The Commonplace
 
-Foundation for an Astro SSR literary archive targeting Cloudflare Workers.
+Astro SSR website for a personal reading space, targeting Cloudflare Workers.
 
 ## Requirements
 - Node 22.23.4 (see `.nvmrc`)

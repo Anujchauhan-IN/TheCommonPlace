@@ -3,7 +3,10 @@ import type { APIContext } from 'astro';
 import { containsValue, excerptAround, searchSite, searchTerms } from '../src/lib/site-search';
 
 type Row = Record<string, unknown>;
-const state = vi.hoisted((): { tables: Record<string, Record<string, unknown>[]>; requests: string[]; fail: string } => ({ tables: {}, requests: [], fail: '' }));
+const state = vi.hoisted((): { tables: Record<string, Record<string, unknown>[]>; requests: string[]; fail: string; missingColumn: string } => ({ tables: {}, requests: [], fail: '', missingColumn: '' }));
+
+/** A column value as text for ordering (numbers and strings only). */
+const cell = (row: Row, key: string): string => { const value = row[key]; return typeof value === 'string' || typeof value === 'number' ? String(value) : ''; };
 
 /** The comma-separated conditions of an `or` list, respecting quoted values and the `in` brackets. */
 const conditions = (list: string): string[] => list.match(/\w+\.(?:ilike\."(?:\\.|[^"\\])*"|in\.\([^)]*\))/g) ?? [];
@@ -24,16 +27,23 @@ vi.mock('../src/server/supabase', () => ({
     from(table: string) {
       state.requests.push(table);
       let rows = state.tables[table] ?? [];
+      let missing = '';
+      const keys: string[] = [];
       let limit = Infinity;
       const query = {
         select: () => query,
-        order: () => query,
+        // Ordering by a column the table does not have is an error, as in PostgreSQL (42703, undefined column).
+        order: (column: string) => {
+          if (column === state.missingColumn) missing = column;
+          else if (table === 'pages') { keys.push(column); rows = [...rows].sort((x, y) => keys.reduce((result, key) => result || cell(x, key).localeCompare(cell(y, key), undefined, { numeric: true }), 0)); }
+          return query;
+        },
         or: (list: string) => { rows = rows.filter((row) => conditions(list).some((condition) => holds(row, condition))); return query; },
         in: (column: string, values: string[]) => { rows = rows.filter((row) => values.includes(String(row[column]))); return query; },
         limit: (size: number) => { limit = size; return query; },
         range: (from: number, to: number) => { limit = to - from + 1; return query; },
         maybeSingle: () => Promise.resolve({ data: rows[0] ?? null, error: null }),
-        then: (done: (value: unknown) => unknown) => Promise.resolve(done(state.fail === table ? { data: null, error: { message: 'down' }, count: null } : { data: rows.slice(0, limit), error: null, count: rows.length })),
+        then: (done: (value: unknown) => unknown) => Promise.resolve(done(missing ? { data: null, error: { code: '42703', message: `column ${missing} does not exist` }, count: null } : state.fail === table ? { data: null, error: { message: 'down' }, count: null } : { data: rows.slice(0, limit), error: null, count: rows.length })),
       };
       return query;
     },
@@ -50,6 +60,7 @@ const links = async (q: string) => {
 beforeEach(() => {
   state.requests = [];
   state.fail = '';
+  state.missingColumn = '';
   state.tables = {
     authors: [
       { id: 'a1', name: 'Ada Lovelace', slug: 'ada', biography: 'Wrote notes on the analytical engine.', book_authors: [{ book_id: 'b1' }] },
@@ -120,5 +131,53 @@ describe('site search', () => {
     expect(state.requests).toEqual([]);
     state.fail = 'books';
     await expect(find('sea')).rejects.toThrow('Site search failed');
+  });
+});
+
+describe('site search of informational pages', () => {
+  it('searches the pages the database returns, added ones included, and not a page that is unpublished, hidden or deleted', async () => {
+    state.tables.pages = [{ slug: 'privacy', title: 'Privacy', body: 'We keep no ledger of readers.' }, { slug: 'reading-notes', title: 'Reading notes', body: 'How a notebook is kept.' }];
+    expect(await links('notebook')).toEqual(['/reading-notes']);
+    expect(await links('ledger')).toEqual(['/privacy']);
+    // About is absent (its row is not public): its built-in text must not be found.
+    expect(await links('personal reading space')).toEqual([]);
+  });
+
+  it('finds a renamed seeded page at its new address', async () => {
+    state.tables.pages = [{ slug: 'about-us', title: 'About us', body: 'Passages from the books I have read.' }];
+    expect(await links('passages from the books')).toEqual(['/about-us']);
+  });
+
+  it('finds the Contact page by its own text, and by nothing it does not say', async () => {
+    state.tables.pages = [{ slug: 'contact', title: 'Contact', body: 'Write to the editor.' }];
+    expect(await links('editor')).toEqual(['/contact']);
+    expect(await links('mailto')).toEqual([]);
+  });
+});
+
+describe('site search of pages before and after the informational-pages migration', () => {
+  const pages = () => [
+    { slug: 'privacy', title: 'Privacy', body: 'Notes on the shared ledger.', position: 3 },
+    { slug: 'about', title: 'About', body: 'The ledger begins here.', position: 1 },
+    { slug: 'reading-notes', title: 'Reading notes', body: 'A ledger of notes.', position: 2 },
+  ];
+
+  it('lists matching pages in the administrator\'s order once the position column exists', async () => {
+    state.tables.pages = pages();
+    expect(await links('ledger')).toEqual(['/about', '/reading-notes', '/privacy']);
+  });
+
+  it('still works before the migration, when there is no position column, in title order', async () => {
+    state.missingColumn = 'position';
+    state.tables.pages = pages().map(({ slug, title, body }) => ({ slug, title, body }));
+    expect(await links('ledger')).toEqual(['/about', '/privacy', '/reading-notes']);
+    // The other groups are unaffected.
+    expect(await links('analytical')).toEqual(['/authors/ada']);
+  });
+
+  it('retries only for an undefined column, and reports any other failure', async () => {
+    state.tables.pages = pages();
+    state.fail = 'pages';
+    await expect(find('ledger')).rejects.toThrow('Site search failed');
   });
 });

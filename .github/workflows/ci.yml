@@ -1,6 +1,8 @@
 name: CI
 
 on:
+  # Also runnable by hand from the Actions tab, on any branch, to run the cross-browser job without a pull request.
+  workflow_dispatch:
   pull_request:
   push:
     branches: [main]
@@ -25,4 +27,29 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e
+      - run: npm run test:e2e -- --project=chromium
+
+  # The component harness and the public-page specs in each engine. Playwright's WebKit is not Safari on an iPhone;
+  # real-device Safari stays a manual check.
+  browsers:
+    runs-on: ubuntu-latest
+    needs: verify
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    env:
+      SITE_URL: http://127.0.0.1:4321
+      HARNESS_BROWSER: ${{ matrix.browser }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - run: npx vitest run --config harness/vitest.config.ts
+      - run: npm run test:e2e -- --project=${{ matrix.browser }}${{ matrix.browser == 'webkit' && ' --project=webkit-phone' || '' }}

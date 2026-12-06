@@ -12,5 +12,7 @@ declare namespace App {
     administratorId?: string;
     /** Read once per request. */
     siteSettings?: Promise<import('./lib/site-settings').SiteSettings>;
+    /** The public Utilities pages, read once per request. */
+    utilityPages?: Promise<import('./lib/info-pages').UtilityPage[]>;
   }
 }

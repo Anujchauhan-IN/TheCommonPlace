@@ -3,13 +3,15 @@ import type { APIContext } from 'astro';
 import { createPublicSupabaseClient } from '../server/supabase';
 import { loadPublicArchive, readAll } from './content-repository';
 import { summary } from './seo';
-import { infoPage, loadSiteSettings, type InfoSlug } from './site-settings';
+import { pageHeading } from './info-pages';
+import { infoPage, INFO_SLUGS, loadSiteSettings, type InfoSlug } from './site-settings';
 
 export const GROUP_LIMIT = 20;
 const MAX_TERMS = 8;
 /** The most books of matching authors added to a book query, so that its address stays a reasonable length. */
 const MAX_AUTHOR_BOOKS = 200;
-const SEARCHED_PAGES = ['about', 'editorial-policy', 'privacy'] as const satisfies readonly InfoSlug[];
+/** Without a database (development fixtures) the built-in pages are searched. */
+const FIXTURE_PAGES = ['about', 'editorial-policy', 'privacy'] as const satisfies readonly InfoSlug[];
 
 export interface SiteResult { href: string; title: string; detail?: string | undefined }
 export interface SiteGroup { total: number; items: SiteResult[] }
@@ -90,14 +92,31 @@ async function searchTopics(client: Client, terms: string[]): Promise<SiteGroup>
   return group(data.map((row) => ({ href: `/topics/${String(row.slug)}`, title: row.name, detail: excerptAround(row.description, terms) })), count ?? data.length);
 }
 
-/** Matches what the page shows: the saved text, or the built-in text while it is blank. */
+/**
+ * The pages in the administrator's order. The `position` column exists only after the informational-pages migration, so
+ * before it (error 42703, undefined column) the same pages are read in title order: search works on either schema.
+ */
+async function readPages(client: Client) {
+  const ordered = await client.from('pages').select('slug,title,body').order('position').order('title');
+  if (ordered.error?.code !== '42703') return ordered;
+  return client.from('pages').select('slug,title,body').order('title');
+}
+
+/**
+ * Matches what each page shows: the saved text, or the built-in text while it is blank. The rows are the pages the
+ * database lets the public read, so unpublished, hidden and deleted pages are never found.
+ */
 async function searchPages(context: APIContext, client: Client | null, terms: string[]): Promise<SiteGroup> {
   const settings = await loadSiteSettings(context);
-  const saved = client ? await client.from('pages').select('slug,body').in('slug', [...SEARCHED_PAGES]) : null;
+  const saved = client ? await readPages(client) : null;
   if (saved?.error) throw failure(saved.error);
-  return group(SEARCHED_PAGES.flatMap((slug) => {
-    const { heading, builtIn } = infoPage(slug, settings.brand, Boolean(settings.contactEmail));
-    const body = saved?.data.find((row) => String(row.slug) === slug)?.body.trim() || builtIn.join(' ');
+  const rows: { slug: string; title: string; body: string }[] = saved
+    ? saved.data.map((row) => ({ slug: String(row.slug), title: String((row as { title?: string }).title ?? '').trim(), body: row.body.trim() }))
+    : FIXTURE_PAGES.map((slug) => ({ slug, title: '', body: '' }));
+  return group(rows.flatMap(({ slug, title, body: saved }) => {
+    const built = (INFO_SLUGS as readonly string[]).includes(slug) ? infoPage(slug as InfoSlug, settings.brand, Boolean(settings.contactEmail)) : null;
+    const heading = title ? pageHeading({ slug, title }, settings.brand) : built?.heading ?? slug;
+    const body = saved || built?.builtIn.join(' ') || '';
     return terms.every((term) => has(heading, term) || has(body.replace(/\s+/g, ' '), term))
       ? [{ href: `/${slug}`, title: heading, detail: excerptAround(body, terms) }] : [];
   }));

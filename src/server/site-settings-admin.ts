@@ -11,7 +11,8 @@ export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 export interface GeneralValues { brand: string; description: string; footer_text: string; contact_email: string }
 export interface SavedSettings {
   general: GeneralValues & { revision: number };
-  pages: Record<InfoSlug, { body: string; revision: number }>;
+  /** The text of About, Editorial policy, Privacy and Contact, for those that still exist. */
+  pages: Partial<Record<InfoSlug, { body: string; revision: number }>>;
 }
 
 export async function loadAdminSettings(client: AdminClient): Promise<SavedSettings> {
@@ -20,10 +21,10 @@ export async function loadAdminSettings(client: AdminClient): Promise<SavedSetti
     client.from('pages').select('slug,body,revision'),
   ]);
   if (settings.error || pages.error) throw new Error('settings_unavailable');
-  const bySlug = Object.fromEntries(INFO_SLUGS.map((slug) => {
+  // A page an administrator renamed or deleted is simply absent: it is managed under Pages.
+  const bySlug = Object.fromEntries(INFO_SLUGS.flatMap((slug) => {
     const row = pages.data.find((page) => String(page.slug) === slug);
-    if (!row) throw new Error('settings_incomplete');
-    return [slug, { body: row.body, revision: row.revision }];
+    return row ? [[slug, { body: row.body, revision: row.revision }]] : [];
   })) as SavedSettings['pages'];
   return { general: { ...settings.data, contact_email: settings.data.contact_email ?? '' }, pages: bySlug };
 }

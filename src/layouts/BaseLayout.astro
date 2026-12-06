@@ -57,6 +57,9 @@ const showTabBar = !Astro.url.pathname.startsWith('/admin');
     {canonical && structuredData.map((data) => <script is:inline type="application/ld+json" set:html={serializeJsonLd(data)} />)}
     <meta name="theme-color" content="#17382D" />
     <title>{title}</title>
+    {/* The masthead and navigation use these two faces. Requested with the document rather than after the stylesheet is read, they are ready for the first paint, so the header is not drawn in a fallback face and then resized. */}
+    <link rel="preload" href="/fonts/source-serif-4/source-serif-4-regular.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/source-serif-4/source-serif-4-semibold.woff2" as="font" type="font/woff2" crossorigin />
     <script is:inline src="/scripts/theme.js"></script>
     <script is:inline src="/scripts/menu.js"></script>
     <script is:inline src="/scripts/search.js"></script>

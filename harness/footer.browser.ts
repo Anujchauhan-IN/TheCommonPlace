@@ -1,10 +1,10 @@
 import { experimental_AstroContainer as AstroContainer } from 'astro/container';
 import { mkdirSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import AboutPage from '../src/pages/about.astro';
 import ExcerptsPage from '../src/pages/excerpts/index.astro';
 import HomePage from '../src/pages/index.astro';
 import ReadingPage from '../src/pages/excerpts/[slug].astro';
+import InfoRoute from '../src/pages/[slug].astro';
 import { openPage, startHarness, type Harness } from './support';
 
 vi.mock('../src/server/supabase', () => ({ createPublicSupabaseClient: () => null, createRequestSupabaseClient: () => null }));
@@ -26,7 +26,7 @@ beforeAll(async () => {
     pages[`/short${suffix}`] = await render(ReadingPage, '/excerpts/short', { slug: 'short' });
     pages[`/home${suffix}`] = await render(HomePage, '/');
     pages[`/directory${suffix}`] = await render(ExcerptsPage, '/excerpts');
-    pages[`/about${suffix}`] = await render(AboutPage, '/about');
+    pages[`/about${suffix}`] = await render(InfoRoute, '/about', { slug: 'about' });
   }
   harness = await startHarness(pages);
 }, 120_000);

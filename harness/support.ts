@@ -1,4 +1,4 @@
-import { chromium, type Browser, type BrowserContextOptions } from '@playwright/test';
+import { chromium, firefox, webkit, type Browser, type BrowserContextOptions } from '@playwright/test';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -18,12 +18,32 @@ function withBuiltAssets(html: string): string {
   return linked.replace('</head>', `${css}</head>`);
 }
 
-/** The system Chromium where present (Android/Alpine); shared by the component harness and the authenticated suite. */
-export const launchChromium = (headless = true): Promise<Browser> => chromium.launch({
-  headless,
-  ...(existsSync(SYSTEM_CHROMIUM) ? { executablePath: SYSTEM_CHROMIUM } : {}),
-  args: ['--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage'],
-});
+const ENGINES = { chromium, firefox, webkit } as const;
+export type Engine = keyof typeof ENGINES;
+/** HARNESS_BROWSER selects the engine; Chromium is the default. Firefox and WebKit run in CI, not on Android. */
+export const engine: Engine = ((name: string | undefined): Engine => {
+  if (name === undefined || name === '') return 'chromium';
+  if (name !== 'chromium' && name !== 'firefox' && name !== 'webkit') throw new Error(`HARNESS_BROWSER must be chromium, firefox or webkit, not "${name}".`);
+  return name;
+})(process.env.HARNESS_BROWSER);
+
+/**
+ * The selected engine. For Chromium, the system build where present (Android/Alpine); shared by the component harness
+ * and the authenticated suite. Playwright's WebKit is an engine test, not Safari on an iPhone.
+ */
+export const launchBrowser = (headless = true): Promise<Browser> => engine === 'chromium'
+  ? chromium.launch({ headless, ...(existsSync(SYSTEM_CHROMIUM) ? { executablePath: SYSTEM_CHROMIUM } : {}), args: ['--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage'] })
+  : ENGINES[engine].launch({ headless });
+/** The name the suites already import. */
+export const launchChromium = launchBrowser;
+
+/** Firefox cannot emulate a mobile device (isMobile); it still gets the viewport and touch. */
+export const forEngine = (options: BrowserContextOptions): BrowserContextOptions => {
+  if (engine !== 'firefox' || !options.isMobile) return options;
+  const rest = { ...options };
+  delete rest.isMobile;
+  return rest;
+};
 
 export interface Harness { url: string; browser: Browser; close(): Promise<void> }
 
@@ -72,7 +92,7 @@ export const mobile: BrowserContextOptions = { viewport: { width: 360, height: 7
 
 /** Opens a page and records script errors, CSP refusals and the first submitted form body. */
 export async function openPage(harness: Harness, path: string, options: BrowserContextOptions = mobile) {
-  const context = await harness.browser.newContext(options);
+  const context = await harness.browser.newContext(forEngine(options));
   const page = await context.newPage();
   const errors: string[] = [];
   const posts: URLSearchParams[] = [];

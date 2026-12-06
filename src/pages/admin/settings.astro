@@ -27,10 +27,13 @@ try {
 }
 
 let general = saved?.general ?? { brand: '', description: '', footer_text: '', contact_email: '' };
-let body = section === 'general' ? '' : saved?.pages[section].body ?? '';
-let revision = section === 'general' ? saved?.general.revision ?? 0 : saved?.pages[section].revision ?? 0;
+const pageSaved = section === 'general' ? undefined : saved?.pages[section];
+// About, Editorial policy, Privacy and Contact are ordinary pages: when one was renamed or deleted, it is managed under Pages.
+const pageGone = Boolean(saved) && section !== 'general' && !pageSaved;
+let body = pageSaved?.body ?? '';
+let revision = section === 'general' ? saved?.general.revision ?? 0 : pageSaved?.revision ?? 0;
 
-if (Astro.request.method === 'POST' && supabase && saved) {
+if (Astro.request.method === 'POST' && supabase && saved && !pageGone) {
   const form = await readFormDataWithinLimit(Astro);
   const shown = Number(form?.get('revision'));
   if (!form || !verifySameOrigin(Astro) || !verifyCsrfToken(Astro, form.get('csrf')) || form.get('admin_id') !== adminId || !Number.isInteger(shown) || shown < 1) {
@@ -68,7 +71,9 @@ const labels: Record<SettingsSection, string> = { general: 'Site details', about
     {SETTINGS_SECTIONS.map((key) => <a href={`/admin/settings?section=${key}`} aria-current={key === section ? 'page' : undefined}>{labels[key]}</a>)}
   </nav>
   {message && <p class="admin-inline-notice" role={failed ? 'alert' : 'status'}>{message}</p>}
-  {saved && <>
+  {pageGone && <p class="history-intro">There is no page at this address now: it was renamed or deleted. Manage every informational page under <a href="/admin/pages">Pages</a>.</p>}
+  {saved && !pageGone && <>
+    {section !== 'general' && <p class="history-intro">You can also edit the title, address and search details, and publish, hide, order or delete this page, under <a href="/admin/pages">Pages</a>.</p>}
     <form method="post" action={here} class="settings-form homepage-editor">
       <input type="hidden" name="csrf" value={csrf} />
       <input type="hidden" name="admin_id" value={adminId} />
@@ -78,7 +83,7 @@ const labels: Record<SettingsSection, string> = { general: 'Site details', about
         <label>Description<textarea name="description" rows="3" maxlength="2000">{general.description}</textarea></label>
         <label>Footer text<textarea name="footer_text" rows="3" maxlength="20000">{general.footer_text}</textarea></label>
         <label>Contact email<input type="email" name="contact_email" maxlength="320" value={general.contact_email} /></label>
-        <p class="homepage-editor__empty">Left blank, no address and no Contact menu link are shown. The address is public once saved.</p>
+        <p class="homepage-editor__empty">Left blank, no address is shown on the Contact page. The address is public once saved.</p>
       </> : <>
         <label>{labels[section]} text<textarea name="body" rows="14" maxlength="20000">{body}</textarea></label>
         <p class="homepage-editor__empty">Plain text; a blank line starts a new paragraph. {infoPage(section, settings.brand).builtIn.length ? 'Left blank, the built-in text is shown.' : 'The contact address from Site details appears below this text.'}</p>

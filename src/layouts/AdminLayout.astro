@@ -19,7 +19,7 @@ const path = Astro.url.pathname;
 const status = Astro.url.searchParams.get('status');
 const isFormRoute = /\/(new|edit)\/?$/.test(path);
 // The homepage editor is a form too.
-const showFloatingCompose = !isFormRoute && path !== '/admin/homepage' && path !== '/admin/settings' && !path.endsWith('/placement');
+const showFloatingCompose = !isFormRoute && path !== '/admin/homepage' && path !== '/admin/settings' && !path.startsWith('/admin/pages') && !path.endsWith('/placement');
 // Pages added later join the group they belong to; Management is where site settings go.
 const workspace = [
   { label: 'Dashboard', href: '/admin', icon: 'dashboard' as const },
@@ -33,6 +33,7 @@ const library = [
 ];
 const management = [
   { label: 'Homepage Manager', href: '/admin/homepage', icon: 'library' as const },
+  { label: 'Pages', href: '/admin/pages', icon: 'drafts' as const },
   { label: 'Settings', href: '/admin/settings', icon: 'info' as const },
   { label: 'Recycle bin', href: '/admin/recycle', icon: 'trash' as const },
   { label: 'Export', href: '/admin/export', icon: 'download' as const },

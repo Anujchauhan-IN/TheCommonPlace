@@ -88,13 +88,20 @@ describe('source metadata labels', () => {
 });
 
 const excerpt = (id: string, author: string | null, book: string | null) => ({ id, slug: id, author_id: author, book_id: book, publish_at: '2026-01-02T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' });
-const base: SitemapRows = { excerpts: [], authors: [], books: [], topics: [], bookAuthors: [], excerptTopics: [], contact: false };
+const base: SitemapRows = { excerpts: [], authors: [], books: [], topics: [], bookAuthors: [], excerptTopics: [], pages: ['about', 'editorial-policy', 'privacy'] };
 const paths = (rows: SitemapRows) => sitemapEntries(rows).map((entry) => entry.path);
 
 describe('sitemap', () => {
   it('lists only informational pages for an empty archive', () => {
-    expect(paths(base)).toEqual(['/create-image', '/about', '/editorial-policy', '/privacy']);
-    expect(paths({ ...base, contact: true })).toContain('/contact');
+    expect(paths(base)).toEqual(['/about', '/editorial-policy', '/privacy']);
+    // Contact is listed like any other page when the pages query gives it.
+    expect(paths({ ...base, pages: [...base.pages, 'contact'] })).toContain('/contact');
+  });
+
+  it('never lists the image tool, and lists exactly the pages it is given, in order', () => {
+    expect(paths(base)).not.toContain('/create-image');
+    expect(paths({ ...base, pages: ['privacy', 'reading-notes'] })).toEqual(['/privacy', '/reading-notes']);
+    expect(paths({ ...base, pages: [] })).toEqual([]);
   });
 
   it('lists a source only for passages attributed to it', () => {

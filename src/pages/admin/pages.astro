@@ -1,0 +1,106 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import { deletePage, isPageState, loadAdminPages, movePage, setPageState, type AdminPage, type PageResult } from '../../server/info-pages-admin';
+import { issueCsrfToken, readFormDataWithinLimit, verifyCsrfToken, verifySameOrigin } from '../../server/security';
+import { createRequestSupabaseClient } from '../../server/supabase';
+
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+const csrf = issueCsrfToken(Astro);
+const supabase = createRequestSupabaseClient(Astro);
+const adminId = Astro.locals.administratorId ?? '';
+let message: string | null = Astro.url.searchParams.get('done');
+let failed = false;
+
+if (Astro.request.method === 'POST') {
+  const form = await readFormDataWithinLimit(Astro);
+  const slug = form?.get('slug');
+  const shown = Number(form?.get('revision'));
+  const op = form?.get('op');
+  if (!form || !supabase || !verifySameOrigin(Astro) || !verifyCsrfToken(Astro, form.get('csrf')) || form.get('admin_id') !== adminId || typeof slug !== 'string') {
+    Astro.response.status = 403;
+    message = 'The form expired or could not be verified. Nothing was changed.';
+    failed = true;
+  } else {
+    let result: PageResult;
+    try {
+      const page = (await loadAdminPages(supabase)).find((item) => item.slug === slug);
+      if (!page) result = { ok: false, message: 'That page no longer exists. Nothing was changed.' };
+      else if (op === 'up' || op === 'down') result = await movePage(supabase, slug, op);
+      else if (op === 'delete') {
+        result = form.get('confirmed') === 'yes' && Number.isInteger(shown)
+          ? await deletePage(supabase, adminId, page, shown)
+          : { ok: false, message: 'Deleting needs confirmation. Enable JavaScript and try again. Nothing was changed.' };
+      } else if (isPageState(op) && Number.isInteger(shown)) result = await setPageState(supabase, adminId, page, shown, op);
+      else result = { ok: false, message: 'That action is not available. Nothing was changed.' };
+    } catch {
+      result = { ok: false, message: 'The pages could not be loaded. Nothing was changed.' };
+    }
+    if (result.ok) {
+      const done: Record<string, string> = { publish: 'published', unpublish: 'unpublished', hide: 'hidden', restore: 'restored', delete: 'deleted permanently', up: 'moved up', down: 'moved down' };
+      return Astro.redirect(`/admin/pages?${new URLSearchParams({ done: `The page ${done[String(op)] ?? 'updated'}.${result.audited ? '' : ' The activity record could not be written.'}` })}`, 303);
+    }
+    Astro.response.status = 409;
+    message = result.message;
+    failed = true;
+  }
+}
+
+let pages: AdminPage[] = [];
+try {
+  if (supabase) pages = await loadAdminPages(supabase);
+} catch {
+  message = 'The pages could not be loaded. Nothing was changed.';
+  failed = true;
+  Astro.response.status = 503;
+}
+const stateOf = (page: AdminPage) => page.hidden ? 'Hidden' : page.published ? 'Published' : 'Unpublished';
+---
+<AdminLayout title="Pages — Administration" heading="Informational pages" csrf={csrf}>
+  {message && <p class="admin-inline-notice" role={failed ? 'alert' : 'status'}>{message}</p>}
+  <p class="history-intro">These pages appear in the Utilities menu, in this order, while they are published and not hidden. Search, My Commonplace, Random passage and Appearance are features of the website and are not managed here. The contact address shown on a Contact page is set in Site settings.</p>
+  <p class="bulk-entry"><a href="/admin/pages/new">Add a page</a></p>
+  <ol class="recycle-list">
+    {pages.map((page, index) => (
+      <li>
+        <div class="recycle-list__summary">
+          <span class="recycle-list__type">{stateOf(page)}</span>
+          <a href={`/admin/pages/${page.slug}`}><strong>{page.title}</strong></a>
+          <small>/{page.slug}</small>
+        </div>
+        <form method="post" class="recycle-list__actions" data-page-row data-title={page.title}>
+          <input type="hidden" name="csrf" value={csrf} />
+          <input type="hidden" name="admin_id" value={adminId} />
+          <input type="hidden" name="slug" value={page.slug} />
+          <input type="hidden" name="revision" value={page.revision} />
+          <button type="submit" name="op" value={page.published ? 'unpublish' : 'publish'}>{page.published ? 'Unpublish' : 'Publish'}</button>
+          <button type="submit" name="op" value={page.hidden ? 'restore' : 'hide'}>{page.hidden ? 'Restore' : 'Hide'}</button>
+          <button type="submit" name="op" value="up" disabled={index === 0} aria-label={`Move ${page.title} up`}>Up</button>
+          <button type="submit" name="op" value="down" disabled={index === pages.length - 1} aria-label={`Move ${page.title} down`}>Down</button>
+          <button type="submit" name="op" value="delete" data-delete>Delete</button>
+        </form>
+      </li>
+    ))}
+  </ol>
+  {pages.length === 0 && !failed && <p class="history-intro">There are no pages.</p>}
+</AdminLayout>
+
+<script>
+  import { confirmDialog } from '../../lib/confirm-dialog';
+  for (const row of document.querySelectorAll<HTMLFormElement>('[data-page-row]')) {
+    row.addEventListener('submit', (event) => {
+      const button = event.submitter;
+      if (!(button instanceof HTMLButtonElement) || button.value !== 'delete') return;
+      event.preventDefault();
+      void confirmDialog({ title: 'Delete this page permanently?', text: `"${row.dataset.title ?? 'This page'}" and its address are removed and cannot be restored. To keep it, hide or unpublish it instead.`, confirm: 'Delete', typed: 'DELETE' }).then((yes) => {
+        if (!yes) return;
+        for (const [name, value] of [['op', 'delete'], ['confirmed', 'yes']]) {
+          const field = document.createElement('input');
+          field.type = 'hidden'; field.name = name ?? ''; field.value = value ?? '';
+          row.appendChild(field);
+        }
+        row.submit();
+      });
+    });
+  }
+  window.addEventListener('pageshow', (event) => { if (event.persisted) window.location.reload(); });
+</script>

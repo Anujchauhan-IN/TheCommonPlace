@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { addBookmark, BOOKMARKS_KEY, MAX_BOOKMARKS, PREFERENCES_KEY, readBookmarks, readFontSize, removeBookmarks, saveFontSize } from '../src/lib/reader';
+import { IMAGE_LIMIT } from '../src/lib/quote-image/limit';
 import { infoPage } from '../src/lib/site-settings';
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -74,5 +75,21 @@ describe('privacy text', () => {
     const script = readFileSync('public/scripts/theme.js', 'utf8');
     expect(script).toContain(PREFERENCES_KEY);
     expect(script).toContain('[16, 18, 20, 22, 24]');
+  });
+});
+
+describe('about and editorial policy text', () => {
+  const about = infoPage('about', 'Brand').builtIn.join(' ');
+  const policy = infoPage('editorial-policy', 'Brand').builtIn.join(' ');
+
+  it('presents a personal reading space, not an institution, and names what visitors can do', () => {
+    expect(about).toMatch(/my personal reading space/);
+    for (const phrase of ['search', 'at random', 'save passages', 'turn it into an image', 'Create Image page']) expect(about).toContain(phrase);
+    for (const text of [about, policy]) expect(text).not.toMatch(/\b(we|our|institution\w*|curat\w*|scholar\w*|expert\w*|peer-review\w*|archive)\b/i);
+  });
+
+  it('states the selection, attribution, ownership and image rules as the website implements them', () => {
+    for (const phrase of ['my own reading interests and editorial judgement', 'not an official assessment', 'not exhaustive', 'I claim no ownership', 'not guessed or filled in', 'not uploaded', 'watermark']) expect(policy).toContain(phrase);
+    expect(policy).toContain(IMAGE_LIMIT.toLocaleString('en-US') + ' characters');
   });
 });

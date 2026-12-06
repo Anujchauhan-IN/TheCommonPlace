@@ -1,6 +1,7 @@
 ---
 import { parseSearchQuery, searchRecord } from '../lib/discovery';
 import { isCurrentSection, PRIMARY_NAVIGATION } from '../lib/navigation';
+import { loadUtilityPages } from '../lib/info-pages';
 import { loadSiteSettings } from '../lib/site-settings';
 import FloatingComposeAction from './admin/FloatingComposeAction.astro';
 import Icon from './Icon.astro';
@@ -16,16 +17,15 @@ const { showAdministration = false } = Astro.props;
 // On a passage, the random link asks for a different one.
 const reading = /^\/excerpts\/([^/]+)$/.exec(Astro.url.pathname)?.[1];
 
+// Search, My Commonplace and Random passage are features of the website, fixed here; the informational pages that
+// follow (About, Contact and the rest) are the published, visible pages from the database, in the administrator's order.
+const [{ brand }, pages] = await Promise.all([loadSiteSettings(Astro), loadUtilityPages(Astro)]);
 const secondary: { label: string; href: string; icon?: IconName }[] = [
   { label: 'Search', href: '/search', icon: 'search' },
   { label: 'My Commonplace', href: '/saved', icon: 'bookmark' },
   { label: 'Random passage', href: reading ? `/random?not=${reading}` : '/random', icon: 'arrow' },
-  { label: 'About', href: '/about', icon: 'info' },
-  { label: 'Editorial policy', href: '/editorial-policy', icon: 'info' },
-  { label: 'Privacy', href: '/privacy', icon: 'info' },
+  ...pages.map((page) => ({ label: page.title, href: `/${page.slug}`, icon: 'info' as const })),
 ];
-const { brand, contactEmail } = await loadSiteSettings(Astro);
-if (contactEmail) secondary.push({ label: 'Contact', href: '/contact', icon: 'info' });
 
 const path = Astro.url.pathname;
 const showCompose = showAdministration && !path.startsWith('/admin/');

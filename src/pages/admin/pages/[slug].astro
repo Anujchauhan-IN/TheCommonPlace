@@ -1,0 +1,53 @@
+---
+import InfoPageForm from '../../../components/admin/InfoPageForm.astro';
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+import { loadAdminPage, savePage, valuesFromForm, type AdminPage, type PageValues } from '../../../server/info-pages-admin';
+import { issueCsrfToken, readFormDataWithinLimit, verifyCsrfToken, verifySameOrigin } from '../../../server/security';
+import { createRequestSupabaseClient } from '../../../server/supabase';
+
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+const csrf = issueCsrfToken(Astro);
+const supabase = createRequestSupabaseClient(Astro);
+const adminId = Astro.locals.administratorId ?? '';
+const slug = Astro.params.slug ?? '';
+let page: AdminPage | null = null;
+let message: string | null = Astro.url.searchParams.has('created') ? 'Page created. It is unpublished until you publish it from the list.' : Astro.url.searchParams.has('saved') ? 'Saved. The website shows the new text immediately.' : null;
+let failed = false;
+try {
+  if (supabase) page = await loadAdminPage(supabase, slug);
+} catch {
+  message = 'The page could not be loaded. Nothing was changed.';
+  failed = true;
+  Astro.response.status = 503;
+}
+if (!page && !failed) return Astro.rewrite('/404');
+
+let values: PageValues = { slug, title: page?.title ?? '', body: page?.body ?? '', seo_title: page?.seoTitle ?? '', seo_description: page?.seoDescription ?? '' };
+let revision = page?.revision ?? 0;
+if (Astro.request.method === 'POST' && supabase && page) {
+  const form = await readFormDataWithinLimit(Astro);
+  const shown = Number(form?.get('revision'));
+  if (!form || !verifySameOrigin(Astro) || !verifyCsrfToken(Astro, form.get('csrf')) || form.get('admin_id') !== adminId || !Number.isInteger(shown) || shown < 1) {
+    Astro.response.status = 403;
+    message = 'The form expired or could not be verified. Nothing was changed.';
+    failed = true;
+  } else {
+    values = valuesFromForm(form);
+    revision = shown;
+    const result = await savePage(supabase, adminId, page, shown, values);
+    if (result.ok) return Astro.redirect(`/admin/pages/${result.slug}?saved=1`, 303);
+    Astro.response.status = 409;
+    message = result.message;
+    failed = true;
+  }
+}
+---
+<AdminLayout title={`${page?.title ?? 'Page'} — Administration`} heading="Edit page" csrf={csrf}>
+  {message && <p class="admin-inline-notice" role={failed ? 'alert' : 'status'}>{message}</p>}
+  {page && <>
+    <p class="history-intro">{page.hidden ? 'Hidden' : page.published ? 'Published' : 'Unpublished'}{page.published && !page.hidden ? ` · public at /${page.slug}` : ' · not public'}. Publish, hide, order and delete from <a href="/admin/pages">the list</a>.</p>
+    <InfoPageForm action={`/admin/pages/${page.slug}`} csrf={csrf} adminId={adminId} values={values} revision={revision} submitLabel="Save" />
+    <form method="get" action={`/admin/pages/${page.slug}`} class="homepage-editor__reset"><button type="submit">Reset to saved</button></form>
+    <p><a href="/admin/pages">Back to the pages</a></p>
+  </>}
+</AdminLayout>

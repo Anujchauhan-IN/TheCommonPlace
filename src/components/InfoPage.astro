@@ -1,15 +1,20 @@
 ---
-import { infoPage, type InfoSlug, type SiteSettings } from '../lib/site-settings';
+import { INFO_SLUGS, infoPage, type InfoSlug, type SiteSettings } from '../lib/site-settings';
+import { pageHeading } from '../lib/info-pages';
 import PassageText from './PassageText.astro';
 
 interface Props {
-  slug: InfoSlug;
+  slug: string;
   body: string;
   settings: SiteSettings;
+  /** The saved title; the built-in heading is used when there is none. */
+  title?: string | undefined;
 }
 
-const { slug, body, settings } = Astro.props;
-const { heading, builtIn } = infoPage(slug, settings.brand, Boolean(settings.contactEmail));
+const { slug, body, settings, title } = Astro.props;
+const fixed = (INFO_SLUGS as readonly string[]).includes(slug) ? infoPage(slug as InfoSlug, settings.brand, Boolean(settings.contactEmail)) : null;
+const heading = title ? pageHeading({ slug, title }, settings.brand) : fixed?.heading ?? '';
+const builtIn = fixed?.builtIn ?? [];
 ---
 <article class="prose-page">
   <p class="eyebrow">Information</p>

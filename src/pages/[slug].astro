@@ -1,0 +1,28 @@
+---
+import InfoPage from '../components/InfoPage.astro';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { builtInTitle, infoMeta, isIndexablePage, isPageSlug, isReservedPageSlug, loadInfoPage } from '../lib/info-pages';
+import { INFO_SLUGS, loadSiteSettings } from '../lib/site-settings';
+import { resolvePublicRedirect } from '../server/public-redirects';
+
+// Every informational page, including About, Editorial policy, Privacy and Contact. Addresses the application itself
+// uses are reserved and never reach this route, because the specific routes are matched first; names that could not be
+// a page are refused before any lookup. An unpublished, hidden, deleted or unknown page answers 404.
+const slug = Astro.params.slug ?? '';
+if (!isPageSlug(slug) || isReservedPageSlug(slug)) return Astro.rewrite('/404');
+
+const [settings, result] = await Promise.all([loadSiteSettings(Astro), loadInfoPage(Astro, slug)]);
+if (result.status === 'missing') {
+  // A page whose address changed keeps working, but only while the page it moved to is public.
+  const moved = await resolvePublicRedirect(Astro, `/${slug}`, async (target) => (await loadInfoPage(Astro, target)).status === 'ready');
+  if (moved) return Astro.redirect(moved, 301);
+  return Astro.rewrite('/404');
+}
+// Without a readable database (development without Supabase) the four built-in pages still show their built-in text.
+if (result.status === 'unavailable' && !(INFO_SLUGS as readonly string[]).includes(slug)) return Astro.rewrite('/404');
+const page = result.status === 'ready' ? result.page : null;
+const meta = infoMeta(page, slug, builtInTitle(slug), settings);
+// A Contact page with neither an address nor text has nothing to index. It stays reachable while it is published.
+const empty = !isIndexablePage(slug, page?.body ?? '', settings.contactEmail);
+---
+<BaseLayout title={meta.title} description={meta.description} noindex={empty ? 'follow' : false}><InfoPage slug={slug} body={page?.body ?? ''} title={page?.title} settings={settings} /></BaseLayout>

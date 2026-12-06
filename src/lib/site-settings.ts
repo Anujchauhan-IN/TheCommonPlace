@@ -12,7 +12,7 @@ export interface SiteSettings {
 
 export const DEFAULT_SETTINGS: SiteSettings = {
   brand: 'The Commonplace',
-  description: 'A text-first literary archive of noteworthy passages and substantial readings.',
+  description: 'A personal reading space: passages from the books I have read, shared with other readers.',
   footerText: '',
   contactEmail: null,
 };
@@ -26,14 +26,17 @@ export type InfoSlug = (typeof INFO_SLUGS)[number];
  */
 export const infoPage = (slug: InfoSlug, brand: string, hasContact = false): { heading: string; builtIn: string[] } => ({
   about: { heading: `About ${brand}`, builtIn: [
-    `${brand} is a text-first literary archive: passages worth reading slowly, from short quotations to longer extracts of literature, philosophy, political thought, history and other published writing, ancient or recent.`,
-    'It is made for attentive reading and for noticing connections. Where the details are recorded, you can move from a passage to its author, book or topics, and from there to other passages. You can also search the collection or open a passage at random.',
-    'There are no reader accounts, rankings or advertisements. Each passage has a page of its own, where the words come first.',
+    `${brand} is my personal reading space, shared with anyone who would like to read along. It is a commonplace book kept in public: passages I have read and wanted to hold on to, gathered in one place.`,
+    'What is here follows my own reading interests and experience. It is not a survey of literature or an official collection. Some passages are short quotations; others are longer extracts from literature, philosophy, history and other published writing.',
+    'You can read the passages, and from each one follow its author, its book or its topics to see what else is here. You can search the collection, open a passage at random, and save passages in your browser to come back to. You can also copy or share a passage, turn it into an image, or use the separate Create Image page to make an image from any words you type or paste.',
+    'I share it because reading is better in company. A passage means more to me beside its source and the other things I have read, and I would like other readers to be able to wander the same way. There are no reader accounts, rankings or advertisements; the words come first.',
   ] },
   'editorial-policy': { heading: 'Editorial policy', builtIn: [
-    'Passages are chosen one by one for their interest as reading, from works of any period. This is a selection, not a complete record of any author or subject.',
-    'We aim to keep the original wording, spelling, punctuation, paragraphs and line breaks, as plain text, without rewriting or paraphrasing. Where something is left out or added, it should be marked. A note about a passage is kept apart from the quoted words and labelled as editorial context.',
-    'A passage carries whatever is known about its source: author, work, edition, translator, dates, page or section, and a source link. What is not known is left out. It is not guessed or filled in.',
+    'I choose passages one at a time, for what they give me as reading. The selection follows my own reading interests and editorial judgement. It is not an official assessment of any author, book or period.',
+    'The collection is not exhaustive. A writer or work being absent says nothing about its worth, and being included is not a ranking.',
+    'I aim to keep the original wording, spelling, punctuation, paragraphs and line breaks, as plain text, without rewriting or paraphrasing. Where something is left out or added, it should be marked. A note about a passage is kept apart from the quoted words and labelled as editorial context.',
+    'A passage carries whatever is known about its source: author, work, edition, translator, dates, page or section, and a source link. What is not known is left out. It is not guessed or filled in. The words belong to their authors and to whoever holds the rights to them; I claim no ownership of any work quoted here.',
+    'Images are another way of presenting a passage. An image made from a passage names its author. If you change the words in the image, the author\'s name is left out unless you choose to keep it, because edited words are not necessarily the author\'s. A website watermark with the site\'s address can be switched on or off. Images are drawn in your browser and are not uploaded, and passages longer than 1,000 characters cannot be made into images.',
     `Attribution may be incomplete or mistaken, so check an important quotation against a reliable edition.${hasContact ? ' If you notice an error, you are welcome to write to the address on the Contact page.' : ''}`,
   ] },
   privacy: { heading: 'Privacy', builtIn: [

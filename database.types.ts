@@ -750,7 +750,10 @@ export type Database = {
         Row: {
           body: string
           created_at: string
+          hidden: boolean
           id: string
+          position: number
+          published: boolean
           revision: number
           seo_description: string | null
           seo_title: string | null
@@ -762,7 +765,10 @@ export type Database = {
         Insert: {
           body: string
           created_at?: string
+          hidden?: boolean
           id?: string
+          position?: number
+          published?: boolean
           revision?: number
           seo_description?: string | null
           seo_title?: string | null
@@ -773,7 +779,10 @@ export type Database = {
         Update: {
           body?: string
           created_at?: string
+          hidden?: boolean
           id?: string
+          position?: number
+          published?: boolean
           revision?: number
           seo_description?: string | null
           seo_title?: string | null
@@ -1421,6 +1430,7 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      admin_move_info_page: { Args: { p_direction: string; p_slug: string }; Returns: undefined }
       admin_save_homepage: { Args: { p_sections: Json }; Returns: undefined }
       admin_save_topic: {
         Args: {

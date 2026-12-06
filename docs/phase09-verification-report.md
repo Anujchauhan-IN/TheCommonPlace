@@ -184,3 +184,28 @@ Also still open: non-administrator AAL2 live, co-author spotlight through the pl
 6. Decide: may the populated dataset (about 110 temporary records) be created through direct database calls rather than the interface, which takes hours on this device?
 
 Sign-out verification is deferred by the operator and must not be run until asked.
+
+## Navigation flicker (6 December 2026)
+- **Reproduced: yes.** Public pages are full-document loads (no view transitions, no client router). In Chromium, sampling the masthead on every frame after clicking Authors on the built pages showed the header drawn twice: first in the fallback serif, then resized when Source Serif 4 arrived. Mobile 360px: wordmark 225.3 to 213.2px wide, header 66.8 to 67.8px high. Desktop 1280px: 388.4 to 367.4px wide, 127.8 to 128.8px high. This happened even with no network delay.
+- **Cause:** `font-display: swap` with fonts that were only requested after the stylesheet was parsed (no preload). Not the cause: scrollbar, theme (theme.js is a blocking head script), hydration, animations.
+- **Fix:** `src/layouts/BaseLayout.astro` preloads the two faces the masthead and navigation use (Source Serif 4 regular and semibold). No JavaScript, no animation, no change to transitions or font loading rules.
+- **After:** with the fonts available, the header has one box for every sampled frame on mobile and desktop. **Remaining limit:** with an artificial 250 ms font delay (a first visit on a slow link) one swap still occurs; that is inherent to `swap`, and later navigations use the cached files. Real-device and Safari/Firefox behaviour NOT RUN.
+- **Regression test:** `harness/nav-stability.browser.ts` (3 tests, passing).
+- **Gate:** `check` 0 errors, `lint`, `npm test` 349 passed (45 files), `build`, `git diff --check` clean; browser suite 21 files, 178 passed, 1 skipped.
+- Not committed, pushed or deployed.
+
+## Dynamic informational pages, SEO and readiness (6 December 2026)
+- **Feature:** see the PROGRESS.md entry of the same date. The four seeded pages (About, Editorial policy, Privacy, Contact) follow the same rules as pages an administrator adds; only the application's routes and files are reserved.
+- **Tests:**
+  - `tests/phase09-info-pages.test.ts`: address rules and reserved-list parity with the migration, validation, every administrator operation, and the full lifecycle for each of the four seeded pages (edit, rename, publish, unpublish, hide, restore, move, delete, Utilities, direct access); Contact indexing rule; migration text checks (no per-page rule, no protected column).
+  - `tests/phase09-sitemap-pages.test.ts`: sitemap from the database, Contact rule, built-in fallback only before the migration.
+  - `tests/site-search.test.ts` additions and `tests/phase08-seo.test.ts` updates.
+  - `harness/info-routes.browser.ts`: route level, for each seeded page: served; 404 when unpublished, hidden or deleted; 301 after rename while the target is public and 404 otherwise; application routes can never be claimed; the Utilities menu; Contact with and without an address.
+  - `harness/info-pages.browser.ts`: page manager at 320px, delete only after typing DELETE, the seeded About page offered every action.
+  - `supabase/tests/phase09_info_pages.sql`: database lifecycle for all four seeded pages, reserved addresses, RLS, anonymous, non-administrator and AAL1 denial. Passed on PGlite only.
+  - `harness/e2e/06-settings.e2e.ts` updated (Contact stays after the email is cleared); it needs a live project and was not run.
+- **Local read-only probes (dev server, before the final correction):** `/create-image` `noindex, follow` with no canonical; unknown and reserved addresses 404; sitemap without `/create-image`, `/search`, `/saved`, `/admin`. `/excerpts/test` and `/excerpts/scheduling-test` are in the sitemap (existing test content, left untouched, owner cleanup).
+- **Admin security probes:** all `/admin/pages*` requests without a session redirect to login (303); a cross-origin POST is refused (403); admin responses are `private, no-store` and noindex; CSRF cookie HttpOnly, SameSite=Lax, Secure on https. AAL2, session expiry and RLS are covered by the existing suites and the SQL test, and were not re-run against production.
+- **Configuration (presence only):** Supabase URL valid and matching the linked project; publishable key valid; `SITE_URL` in `.env` is a development value and must be the production origin in Cloudflare; `.env` git-ignored. Owner actions: production variables, backup, migration after review.
+- **Backup risk:** the Free plan has no scheduled backups; take a manual dump (docs/supabase-phase03.md, Backups) before applying the migration or deploying. No restore drill was run.
+- **Unverified:** Firefox and WebKit (CI only; run by a pull request, a push to main, or Run workflow on the Actions tab), TalkBack, real-device Safari, the live admin lifecycle against Supabase (needs the migration), the 13 authenticated suites in `harness/e2e/` and the `e2e/` Playwright specs.

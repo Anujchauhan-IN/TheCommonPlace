@@ -3,8 +3,9 @@ import type { APIContext } from 'astro';
 import { createPublicSupabaseClient } from '../server/supabase';
 import { readAll } from './content-repository';
 import { PAGE_SIZE } from './discovery';
-import { pagePath, recordPath, type Section } from './seo';
+import { BUILT_IN_PAGES, isIndexablePage } from './info-pages';
 import { publicEmail } from './site-settings';
+import { pagePath, recordPath, type Section } from './seo';
 
 /** The limit of one sitemap file. Beyond it the archive needs a sitemap index. */
 export const SITEMAP_LIMIT = 50_000;
@@ -16,8 +17,8 @@ export interface SitemapRows {
   topics: { id: string; slug: string }[];
   bookAuthors: { book_id: string; author_id: string }[];
   excerptTopics: { excerpt_id: string; topic_id: string }[];
-  /** True when the contact page shows an address or saved text. */
-  contact: boolean;
+  /** The informational pages that are published and not hidden, as addresses without the leading slash. */
+  pages: string[];
 }
 
 export interface SitemapEntry { path: string; lastModified?: string }
@@ -60,7 +61,8 @@ export function sitemapEntries(rows: SitemapRows): SitemapEntry[] {
     const modified = lastModified(row);
     entries.push({ path: recordPath('excerpts', row.slug), ...(modified ? { lastModified: modified } : {}) });
   }
-  for (const path of ['/create-image', '/about', '/editorial-policy', '/privacy', ...(rows.contact ? ['/contact'] : [])]) entries.push({ path });
+  // The image tool is not listed: it is a tool, not content, and is marked noindex.
+  for (const slug of rows.pages) entries.push({ path: `/${slug}` });
   return entries;
 }
 
@@ -82,7 +84,7 @@ const exact = { count: 'exact' } as const;
 export async function loadSitemapRows(context: APIContext): Promise<SitemapRows> {
   const client = createPublicSupabaseClient(context);
   if (!client) throw new Error('Public content query failed: not configured');
-  const [excerpts, authors, books, topics, bookAuthors, excerptTopics, settings, contactPage] = await Promise.all([
+  const [excerpts, authors, books, topics, bookAuthors, excerptTopics, settings, pages] = await Promise.all([
     readAll((from, to) => client.from('excerpts').select('id,slug,author_id,book_id,publish_at,updated_at', exact).order('id').range(from, to)),
     readAll((from, to) => client.from('authors').select('id,slug', exact).order('id').range(from, to)),
     readAll((from, to) => client.from('books').select('id,slug', exact).order('id').range(from, to)),
@@ -90,15 +92,18 @@ export async function loadSitemapRows(context: APIContext): Promise<SitemapRows>
     readAll((from, to) => client.from('book_authors').select('book_id,author_id', exact).order('book_id').order('author_id').range(from, to)),
     readAll((from, to) => client.from('excerpt_topics').select('excerpt_id,topic_id', exact).order('excerpt_id').order('topic_id').range(from, to)),
     client.from('site_settings').select('contact_email').eq('id', 1).maybeSingle(),
-    client.from('pages').select('body').eq('slug', 'contact').maybeSingle(),
+    client.from('pages').select('slug,body').order('position').order('title').order('id'),
   ]);
-  if (settings.error || contactPage.error) throw new Error('Public content query failed');
+  if (settings.error) throw new Error('Public content query failed');
+  const contactEmail = publicEmail(settings.data?.contact_email);
+  // Before the informational-pages migration the order column does not exist: the three built-in pages are listed.
+  if (pages.error && pages.error.code !== '42703') throw new Error('Public content query failed');
   return {
     excerpts: excerpts.map((row) => ({ ...row, slug: String(row.slug) })),
     authors: authors.map((row) => ({ id: row.id, slug: String(row.slug) })),
     books: books.map((row) => ({ id: row.id, slug: String(row.slug) })),
     topics: topics.map((row) => ({ id: row.id, slug: String(row.slug) })),
     bookAuthors, excerptTopics,
-    contact: Boolean(publicEmail(settings.data?.contact_email) || contactPage.data?.body.trim()),
+    pages: pages.error ? BUILT_IN_PAGES.map((page) => page.slug) : (pages.data ?? []).filter((row) => isIndexablePage(String(row.slug), row.body, contactEmail)).map((row) => String(row.slug)),
   };
 }

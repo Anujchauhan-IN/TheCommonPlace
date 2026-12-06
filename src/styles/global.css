@@ -184,7 +184,10 @@ button {
   z-index: 100;
   top: 8px;
   left: 8px;
-  padding: 10px 14px;
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  padding: 0 14px;
   background: var(--ink);
   color: var(--canvas);
   font-family: var(--sans);
@@ -1606,6 +1609,12 @@ main {
 .inline-empty {
   padding: 24px;
   border: 1px solid var(--rules);
+}
+
+[data-saved-empty] > a {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
 }
 
 .inline-empty h2,
@@ -3093,6 +3102,25 @@ main {
 .public-passage.passage-card .public-passage__meta a {
   position: relative;
   z-index: 2;
+}
+
+/*
+ * A finger-sized target for the attribution links. The extra area runs below the line, into the card's own bottom
+ * padding, so it never reaches the "See more" control above or the next card, and the card looks as before.
+ */
+.public-passage.passage-card {
+  padding-bottom: 25px;
+}
+
+.public-passage.passage-card .public-passage__meta a::after {
+  position: absolute;
+  inset: 0 0 -26px;
+  content: "";
+}
+
+.public-passage.passage-card .public-passage__meta a {
+  display: inline-block;
+  min-width: 44px;
 }
 
 .public-passage.passage-card:has(> .passage-card__link:hover) .passage-text {
