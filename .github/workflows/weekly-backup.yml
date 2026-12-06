@@ -1,0 +1,91 @@
+name: Weekly database backup
+
+# Encrypted backup of the authoritative Supabase database to Google Drive. Setup, secrets, retention and recovery:
+# "Automated weekly backups" in docs/supabase-phase03.md. It only READS the database; it never restores.
+on:
+  schedule:
+    # Sundays 03:23 UTC. GitHub may delay scheduled runs; it disables them after 60 days without repository activity.
+    - cron: '23 3 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One backup at a time. A run that is already going is never cancelled by a newer one.
+concurrency:
+  group: weekly-database-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    # Secrets are only ever used from the default branch, also for manual runs.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      BACKUP_REMOTE: gdrive:TheCommonplace-Backups
+      BACKUP_KEEP: '2'
+      BACKUP_DUMP_TIMEOUT_SECONDS: '2400'
+      BACKUP_SNAPSHOT_TIMEOUT_SECONDS: '120'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      # The server runs PostgreSQL 17; pg_dump must be at least as new. Ubuntu's own package is older.
+      - name: Install PostgreSQL 17 client and rclone
+        run: |
+          set -eu
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y -qq postgresql-client-17 rclone
+          echo /usr/lib/postgresql/17/bin >> "$GITHUB_PATH"
+
+      # Secrets become owner-only files in the runner's temporary folder, outside the repository. Nothing is printed.
+      - name: Prepare credentials
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+          BACKUP_SSL_ROOT_CERT_PEM: ${{ secrets.BACKUP_SSL_ROOT_CERT_PEM }}
+          RCLONE_CONF: ${{ secrets.RCLONE_CONF }}
+        run: |
+          set -eu
+          umask 077
+          dir="$RUNNER_TEMP/commonplace-secrets"
+          mkdir -p "$dir" "$RUNNER_TEMP/commonplace-backups"
+          printf '%s' "$BACKUP_PASSPHRASE" > "$dir/passphrase"
+          printf '%s\n' "$BACKUP_SSL_ROOT_CERT_PEM" > "$dir/supabase-ca.crt"
+          printf '%s\n' "$RCLONE_CONF" > "$dir/rclone.conf"
+          {
+            echo "BACKUP_PASSPHRASE_FILE=$dir/passphrase"
+            echo "BACKUP_SSL_ROOT_CERT=$dir/supabase-ca.crt"
+            echo "RCLONE_CONFIG=$dir/rclone.conf"
+            echo "BACKUP_DIR=$RUNNER_TEMP/commonplace-backups"
+          } >> "$GITHUB_ENV"
+
+      # The existing script: one consistent snapshot, encryption, and its own decrypt-and-inspect check before the file gets a name.
+      - name: Dump and encrypt
+        env:
+          BACKUP_DB_URL: ${{ secrets.BACKUP_DB_URL }}
+          BACKUP_AUTHORITATIVE_REF: ${{ secrets.BACKUP_AUTHORITATIVE_REF }}
+          BACKUP_SSL_ROOT_CERT_SHA256: ${{ secrets.BACKUP_SSL_ROOT_CERT_SHA256 }}
+        run: node scripts/backup.mjs dump
+
+      # Verified again from the file on disk, then uploaded, downloaded and verified once more before anything old is removed.
+      - name: Verify, upload and apply retention
+        run: |
+          set -eu
+          files=$(find "$BACKUP_DIR" -maxdepth 1 -name 'commonplace-*.sql.enc' -type f)
+          [ "$(printf '%s\n' "$files" | wc -l)" -eq 1 ] || { echo 'Expected exactly one backup file.'; exit 1; }
+          node scripts/backup.mjs verify "$files"
+          node scripts/backup-ci.mjs publish "$files"
+
+      # Runs even after a failure, so no secret or backup stays on the runner's disk.
+      - name: Remove credentials and local copies
+        if: always()
+        run: |
+          set -u
+          /usr/bin/find "$RUNNER_TEMP/commonplace-secrets" "$RUNNER_TEMP/commonplace-backups" -type f -delete 2>/dev/null || true

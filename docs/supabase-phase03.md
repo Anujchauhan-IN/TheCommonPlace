@@ -391,7 +391,64 @@ node scripts/backup.mjs dump
 node scripts/backup.mjs verify ~/commonplace-backups/<file>.sql.enc
 ```
 Then download `/admin/export`, encrypt it (`node scripts/backup-crypto.mjs encrypt < export.json > export.json.enc`, same variables) and delete the plaintext download. Copy the `.enc` files off this device, keep the passphrase in a password manager that does not live only on this device, and note the date and SHA-256 outside the repository. `verify` proves a file is intact and complete as dumped; it does not prove that it restores.
-Retention: the four latest weekly backups and one monthly backup for three months; remove older files by exact name. Take a backup before any data-changing migration.
+Retention of manual backups: the four latest weekly backups and one monthly backup for three months; remove older files by exact name. The automated workflow (next section) keeps two. Take a backup before any data-changing migration.
+
+### Automated weekly backups (GitHub Actions)
+`.github/workflows/weekly-backup.yml` runs every Sunday at 03:23 UTC and on demand (Actions → "Weekly database backup" → Run workflow, from `main`). It runs on a GitHub-hosted runner, so it does not depend on the Android device. It reuses the scripts above: `scripts/backup.mjs dump` (snapshot, encryption, its own decrypt-and-inspect check, TLS `verify-full`, authoritative-project check, time limits, sanitized output), `scripts/backup.mjs verify` again on the finished file, then `scripts/backup-ci.mjs publish`, which only uploads and trims. The workflow only reads the database. It never restores.
+
+**What is already configured, and what is not.**
+| Already in place (nothing to repeat) | Still to do in GitHub |
+|---|---|
+| The `gdrive` rclone remote, authorised on the Android device | Add the six secrets below (`RCLONE_CONF` is copied from that remote, no new Google setup) |
+| The folder `gdrive:TheCommonplace-Backups`, holding an uploaded and verified encrypted backup and manifest (`rclone check`: 0 differences, 2 matching files) | Merge the workflow into `main` (it only runs from `main`) |
+| The backup scripts, passphrase, Supabase CA certificate and session-pooler URL used for manual backups | Run the workflow once by hand and check the result |
+
+**Google Drive authentication.** The workflow uses the existing `gdrive` remote. No new OAuth client, rclone remote or Drive folder is created. GitHub cannot read the Android device, so the remote's configuration is copied once into the `RCLONE_CONF` secret. The workflow writes it to an owner-only file on the runner for the length of the job and deletes it afterwards. It needs only the `[gdrive]` section.
+
+*Copying the existing `[gdrive]` section into the secret without displaying it.* Never paste it into chat, a commit or a log: it contains an OAuth token that gives access to the Drive. Pick one method.
+- **A. GitHub CLI in AcodeX Terminal** (if `gh` is installed and signed in with `gh auth status`; `gh auth login` otherwise). The section is written to a private temporary file, sent straight to GitHub, and the file is removed. Nothing is printed. Replace `OWNER/REPO` with this repository.
+  ```
+  umask 077
+  cfg="$(rclone config file | tail -n 1)"
+  tmp="$HOME/.gdrive-section.conf"
+  awk '/^\[/{on=($0=="[gdrive]")} on' "$cfg" > "$tmp"
+  grep -c '^\[' "$tmp"            # must print 1 (only a count is shown)
+  gh secret set RCLONE_CONF --repo OWNER/REPO < "$tmp"
+  /bin/busybox unlink "$tmp"
+  ```
+  Do not use `cat`, `echo` or `set -x` on the file, and do not use plain `rm` on this device (see CLAUDE.md). The output of `rclone config file` is only a path.
+- **B. Copy and paste in the browser.** Open the path printed by `rclone config file` in the Acode editor, select only the lines from `[gdrive]` up to (not including) the next `[` section header, copy, and paste into GitHub → Settings → Secrets and variables → Actions → New repository secret → name `RCLONE_CONF`. Close the file without editing it, and clear the clipboard afterwards (copy any unrelated word).
+In both cases the secret must start with the line `[gdrive]`. GitHub never shows a secret again; to change it, set it again.
+
+*What to know about the copy.* It is a snapshot of the token. Google access tokens last about an hour and are renewed from the long-lived refresh token during each run, which stays valid unless the Google account's access for rclone is revoked or the Google Cloud app that issued it is in "Testing" status (refresh tokens then expire after 7 days). If the workflow's login ever fails while the Android remote still works, copy the section again by the same steps. The Android device and the workflow share one grant, so revoking rclone's access in the Google account's security page cuts off both.
+
+**Secrets** (Settings → Secrets and variables → Actions → Repository secrets; an Environment limited to `main` is a stricter alternative). Nothing is stored in the repository.
+| Secret | Content |
+|---|---|
+| `BACKUP_DB_URL` | Session-pooler URL, `postgresql://postgres.<ref>:<percent-encoded password>@<pooler host>:5432/postgres?sslmode=verify-full`. Use a database user that can read everything (the `postgres` role). Reset the database password to a fresh one dedicated to this job. |
+| `BACKUP_AUTHORITATIVE_REF` | The TheCommonplace project reference (the part before `.supabase.co`). The dump refuses a URL naming any other project. |
+| `BACKUP_SSL_ROOT_CERT_PEM` | The full text of the Supabase CA certificate (Dashboard → Database → Settings → SSL configuration). |
+| `BACKUP_SSL_ROOT_CERT_SHA256` | Optional but recommended: the certificate's SHA-256 fingerprint (see "Obtaining and checking the CA certificate"). An empty secret disables the pin. |
+| `BACKUP_PASSPHRASE` | The backup passphrase (at least 20 characters, as `backup-crypto.mjs` requires). Keep a copy in a password manager that does not live only on one device: without it the backups cannot be opened, and GitHub never shows a secret again. |
+| `RCLONE_CONF` | The `[gdrive]` section of the existing rclone configuration, copied as described above. |
+The runner writes these to owner-only files in its temporary folder, outside the repository, and deletes the files at the end of the job even after a failure. Nothing is uploaded as a workflow artifact, no step prints a secret, and tool output passes through the same sanitizers as local runs. The job runs only from `main`, with `contents: read`, a 60-minute limit, and one run at a time (`concurrency`, never cancelling a run in progress).
+
+**What a run does, in order, and what stops it.**
+1. Dump and encrypt (`backup.mjs dump`): any failure leaves no file.
+2. `backup.mjs verify` on the finished file and its manifest copy; then `backup-ci.mjs` verifies again and requires the manifest copy's SHA-256 to match.
+3. List the Drive folder. A failed login or a missing folder stops the run here, before any upload. The folder is never created by the job.
+4. Upload as `weekly-<name>.sql.enc.partial`, download it again, compare its SHA-256 with the manifest copy and run `verify` on the downloaded copy. A mismatch stops the run with the partial file left in place.
+5. Rename to `weekly-<name>.sql.enc` (never over an existing file) and upload `weekly-<name>.sql.enc.manifest.json`. A backup counts as complete only with both files.
+6. Retention, from a fresh listing: keep the two newest complete automated backups, remove older complete pairs and older interrupted `.partial` uploads, by exact file name, to the Drive trash (recoverable for 30 days). It refuses to delete anything if the new backup is not shown complete and among the newest, or if it would delete more than six files.
+A failure at any step fails the run (GitHub emails the repository's notification recipients) and never reaches the steps after it. A failure in step 6 leaves the new, verified backup in place together with extra older ones.
+
+**Which files are managed.** Only names of the form `weekly-commonplace-<UTC stamp>-<8 hex>.sql.enc` and their `.manifest.json` are listed for deletion. Everything else in `gdrive:TheCommonplace-Backups`, including backups you made by hand, is never modified or removed. Retention therefore keeps two automated backups plus whatever else you put there. The older local weekly/monthly retention advice above applies to manual backups only.
+
+**Manual recovery.** Download both `weekly-<name>.sql.enc` and its `.manifest.json` from Drive into one folder (Drive → trash holds deleted ones for 30 days), set `BACKUP_PASSPHRASE_FILE` to a file holding the passphrase, and run `node scripts/backup.mjs verify <file>.sql.enc`. Restoring needs the explicit authorisation and empty isolated project described under "Restore"; the workflow never does it. The automated backups are encrypted, so losing `BACKUP_PASSPHRASE` loses them.
+
+**First run.** Run the workflow once by hand and check: the Drive folder shows the new pair, the log shows "Uploaded and verified", and the second run (a week later, or by hand) keeps both. Until a restore drill has been run, these backups are verified intact, not proven restorable.
+
+**Limits.** GitHub disables scheduled workflows after 60 days without repository activity (a failed or skipped schedule is not reported as a failure; check the Actions tab occasionally). The test suite (`tests/backup-ci.test.ts`) drives the upload and retention against a stand-in rclone whose Drive is a local folder, and reads the workflow file; it cannot prove that the Google login, the PostgreSQL 17 client installation or the Supabase connection work from GitHub. Only a real run does.
 
 ### Restore (needs explicit authorisation each time)
 `BACKUP_RESTORE_URL` (same rules; `BACKUP_RESTORE_PASSWORD_FILE` optional) names an **empty** target project.
