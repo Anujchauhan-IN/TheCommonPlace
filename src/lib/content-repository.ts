@@ -130,7 +130,8 @@ export function archiveFromRows(rows: Rows): PublicArchive {
   const topics: TopicFixture[] = rows.topics.map((row) => ({ id: row.id, slug: String(row.slug), name: row.name, description: row.description ?? '', icon: 'knowledge' }));
   const excerpts: ExcerptFixture[] = rows.excerpts.map((row, index) => {
     const edition = row.edition_id ? editionById.get(row.edition_id) : undefined;
-    const authorIds = row.author_id ? [row.author_id] : (row.book_id ? bookAuthorIds.get(row.book_id) ?? [] : []);
+    // A passage is attributed only to its own author. The work's authors belong to the work and are never borrowed.
+    const authorIds = row.author_id ? [row.author_id] : [];
     const effectiveAuthor = authorIds[0] ? authorById.get(authorIds[0]) : undefined;
     const authorSlug = effectiveAuthor ? String(effectiveAuthor.slug) : '';
     const attributed = authorIds.flatMap((id) => { const author = authorById.get(id); return author ? [{ slug: String(author.slug), name: author.name }] : []; });

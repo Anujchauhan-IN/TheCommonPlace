@@ -7,7 +7,7 @@ import CreateImagePage from '../src/pages/create-image.astro';
 import ExcerptsPage from '../src/pages/excerpts/index.astro';
 import TopicsPage from '../src/pages/topics/index.astro';
 import { SIZES, TEMPLATES } from '../src/lib/quote-image/templates';
-import { engine, openPage, startHarness, useClipboard, type Harness } from './support';
+import { openPage, startHarness, useClipboard, type Harness } from './support';
 
 vi.mock('../src/server/supabase', () => ({ createPublicSupabaseClient: () => null, createRequestSupabaseClient: () => null }));
 vi.mock('../src/server/excerpt-browser', () => ({
@@ -92,9 +92,8 @@ describe('standalone Create Image page', () => {
 
     await page.evaluate(() => navigator.clipboard.writeText('A pasted line.\nAnd a second.'));
     await editor(page).fill('');
-    // Chromium pastes from the real clipboard; elsewhere the same text is inserted as a paste would, through the page's clipboard.
-    if (engine === 'chromium') await editor(page).press('Control+V');
-    else await page.keyboard.insertText(await page.evaluate(() => navigator.clipboard.readText()));
+    // A real paste from the system clipboard.
+    await editor(page).press('Control+V');
     await page.waitForFunction(() => document.querySelector('.quote-page canvas[role="img"]')!.getAttribute('aria-label')!.includes('And a second.'));
     await ready(page);
     expect(await onScreen(page) === typed).toBe(false);

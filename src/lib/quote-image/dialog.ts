@@ -304,4 +304,6 @@ export function openQuoteImage({ body, authors, opener }: { body: string; author
 
   dialog.showModal();
   dialog.querySelector<HTMLInputElement>('input[name="quote-template"]:checked')?.focus({ preventScroll: true });
+  // Some engines scroll the focused choice into view despite preventScroll; the window must open at its start, with the preview above the controls.
+  dialog.querySelector('.quote-dialog__body')?.scrollTo({ top: 0, behavior: 'instant' });
 }

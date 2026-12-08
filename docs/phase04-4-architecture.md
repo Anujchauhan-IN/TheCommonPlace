@@ -51,7 +51,7 @@ Status: **approved with corrections and implemented** (1 December 2026). The mig
 - Search and duplicate detection use committed rows; a never-saved draft's row holds its first autosaved text. Autosave does not change directory ordering.
 - Deleting a never-confirmed new draft while offline removes the device copy; a server copy from a lost response remains in Drafts.
 - Restoring a recycled draft arrives with Phase 04.7. Discard and delete need JavaScript.
-- A source referenced only by a working draft can be recycled; commit then fails and keeps the text. Phase 04.7 permanent deletion must account for this.
+- A source referenced only by a working draft can be recycled; commit then fails and keeps the text. Phase 04.7 permanent deletion must account for this. _Later change (8 December 2026): with migration `20261208100110`, a stored draft drops recycled or permanently deleted sources, so the commit no longer fails for that reason; see `project-plan.md` section 14.4._
 - `admin_save_excerpt_v2` remains callable; the application now reaches it only through commit.
 
 ## Offline phase (Phase 08.5, design not yet approved)

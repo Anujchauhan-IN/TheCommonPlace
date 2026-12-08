@@ -28,24 +28,19 @@ interface Candidate { id: string; publishAt: string; score: number }
 
 /** Shared topics count one each, the same work two, a shared author one. */
 async function relatedIds(client: Client, id: string): Promise<string[]> {
-  const own = await client.from('excerpts').select('author_id,book_id,excerpt_topics(topic_id),books(book_authors(author_id))').eq('id', id).single();
+  const own = await client.from('excerpts').select('author_id,book_id,excerpt_topics(topic_id)').eq('id', id).single();
   if (own.error) throw new Error(`Public content query failed: ${own.error.message}`);
   const bookId = own.data.book_id;
   const topicIds = own.data.excerpt_topics.map((row) => row.topic_id);
-  let authorIds = own.data.author_id ? [own.data.author_id] : [];
-  if (!own.data.author_id && bookId) authorIds = own.data.books?.book_authors.map((row) => row.author_id) ?? [];
-  const theirBooks = authorIds.length ? await client.from('book_authors').select('book_id').in('author_id', authorIds).limit(100) : null;
-  if (theirBooks?.error) throw new Error(`Public content query failed: ${theirBooks.error.message}`);
-  const authorBookIds = [...new Set(theirBooks?.data.map((row) => row.book_id) ?? [])];
+  const authorIds = own.data.author_id ? [own.data.author_id] : [];
 
   const newest = <T extends { order: (column: string, options: { ascending: boolean }) => T }>(query: T) =>
     query.order('publish_at', { ascending: false }).order('id', { ascending: false });
   const columns = 'id,publish_at';
-  const [byTopic, byBook, byAuthor, byAuthorBook] = await Promise.all([
+  const [byTopic, byBook, byAuthor] = await Promise.all([
     topicIds.length ? newest(client.from('excerpts').select('id,publish_at,excerpt_topics!inner(topic_id)').in('excerpt_topics.topic_id', topicIds).neq('id', id)).limit(CANDIDATES) : null,
     bookId ? newest(client.from('excerpts').select(columns).eq('book_id', bookId).neq('id', id)).limit(CANDIDATES) : null,
     authorIds.length ? newest(client.from('excerpts').select(columns).in('author_id', authorIds).neq('id', id)).limit(CANDIDATES) : null,
-    authorBookIds.length ? newest(client.from('excerpts').select(columns).in('book_id', authorBookIds).is('author_id', null).neq('id', id)).limit(CANDIDATES) : null,
   ]);
   const candidates = new Map<string, Candidate & { topics: number; book: boolean; author: boolean }>();
   const candidate = (row: { id: string; publish_at: string | null }) => {
@@ -53,10 +48,10 @@ async function relatedIds(client: Client, id: string): Promise<string[]> {
     candidates.set(row.id, found);
     return found;
   };
-  for (const result of [byTopic, byBook, byAuthor, byAuthorBook]) if (result?.error) throw new Error(`Public content query failed: ${result.error.message}`);
+  for (const result of [byTopic, byBook, byAuthor]) if (result?.error) throw new Error(`Public content query failed: ${result.error.message}`);
   for (const row of byTopic?.data ?? []) candidate(row).topics = row.excerpt_topics.length;
   for (const row of byBook?.data ?? []) candidate(row).book = true;
-  for (const row of [...byAuthor?.data ?? [], ...byAuthorBook?.data ?? []]) candidate(row).author = true;
+  for (const row of byAuthor?.data ?? []) candidate(row).author = true;
   return [...candidates.values()]
     .map((item) => ({ ...item, score: item.topics + (item.book ? 2 : 0) + (item.author ? 1 : 0) }))
     .sort((a, b) => b.score - a.score || b.publishAt.localeCompare(a.publishAt) || b.id.localeCompare(a.id))
@@ -133,7 +128,7 @@ export async function loadAuthorPage(context: APIContext, slug: string): Promise
     const author = archive.getAuthor(slug);
     if (!author) return null;
     const attributed = archive.getExcerptsByAuthor(slug);
-    return { author, works: archive.books.filter((book) => book.authorSlugs.includes(slug) && attributed.some((item) => item.bookSlug === book.slug)), passages: await passagesBy(context, 'author', slug) };
+    return { author, works: archive.books.filter((book) => book.authorSlugs.includes(slug) && archive.excerpts.some((item) => item.bookSlug === book.slug && (!item.authorSlug || attributed.includes(item)))), passages: await passagesBy(context, 'author', slug) };
   }
   const id = await idFor(client, 'authors', slug);
   if (!id) return null;
@@ -148,7 +143,7 @@ export async function loadAuthorPage(context: APIContext, slug: string): Promise
   const author = archiveFromRows({ ...noRows, authors: rows }).getAuthorById(id);
   if (!author) return null;
   const bookIds = theirBooks.map((row) => row.book_id);
-  // A work is listed when it holds a passage attributed to this author.
+  // Works are the author's own books, listed unless every public passage from one is attributed to someone else.
   const attributed = bookIds.length ? await readAll((from, to) => client.from('excerpts').select('id,book_id', exact).in('book_id', bookIds).or(`author_id.is.null,author_id.eq.${id}`).order('id').range(from, to)) : [];
   const workIds = [...new Set(attributed.flatMap((row) => row.book_id ?? []))];
   const works = workIds.length ? archiveFromRows({ ...noRows, books: await bookRows(client, workIds) }).books : [];

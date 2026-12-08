@@ -30,10 +30,10 @@ const previewDetail=collection==='authors' ? value('lifespan_label') : collectio
 const previewBody=collection==='authors' ? value('biography') : collection==='books'||collection==='topics' ? value('description') : '';
 ---
 
-{dependencies && dependencies.publicImpact > 0 && (
+{dependencies && (dependencies.publicImpact > 0 || dependencies.publicThroughBooks) && (
   <aside class="admin-warning" role="note">
     <strong>Published-content impact</strong>
-    <p>{dependencies.publicImpact} public excerpt{dependencies.publicImpact===1?' uses':'s use'} this source. Saved metadata and slug changes appear publicly immediately.</p>
+    <p>{dependencies.publicImpact > 0 ? `${dependencies.publicImpact} public excerpt${dependencies.publicImpact===1?' uses':'s use'} this source.` : 'No public excerpt names this author, but a book listing them is public.'} Saved metadata and slug changes appear publicly immediately.</p>
   </aside>
 )}
 

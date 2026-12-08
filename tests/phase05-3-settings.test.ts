@@ -41,22 +41,21 @@ describe('public site settings', () => {
 
 describe('saving settings', () => {
   it('validates before writing anything', async () => {
-    expect(settingsProblems('general', { ...values, brand: '' }, '')).toContain('Enter a brand name.');
-    expect(settingsProblems('general', { ...values, contact_email: 'nobody' }, '')).toHaveLength(1);
-    expect(settingsProblems('about', values, 'x'.repeat(20001))).toHaveLength(1);
+    expect(settingsProblems({ ...values, brand: '' })).toContain('Enter a brand name.');
+    expect(settingsProblems({ ...values, contact_email: 'nobody' })).toHaveLength(1);
     const { client, calls } = fakeClient([{ revision: 2 }]);
-    expect((await saveSettings(client, 'admin', 'general', 1, { ...values, brand: '' }, '')).ok).toBe(false);
+    expect((await saveSettings(client, 'admin', 1, { ...values, brand: '' })).ok).toBe(false);
     expect(calls).toEqual([]);
   });
   it('updates only the shown revision and records the change', async () => {
     const { client, calls } = fakeClient([{ revision: 4 }]);
-    expect(await saveSettings(client, 'admin', 'privacy', 3, values, 'Text')).toEqual({ ok: true, audited: true });
-    expect(calls.slice(0, 3)).toEqual([['update', 'pages', { body: 'Text' }], ['eq', 'slug', 'privacy'], ['eq', 'revision', 3]]);
-    expect(calls[3]).toEqual(['insert', 'admin_activity', { actor_id: 'admin', action: 'settings.saved', entity_type: 'settings', metadata: { section: 'privacy' } }]);
+    expect(await saveSettings(client, 'admin', 3, values)).toEqual({ ok: true, audited: true });
+    expect(calls.slice(0, 3)).toEqual([['update', 'site_settings', { ...values, contact_email: null }], ['eq', 'id', 1], ['eq', 'revision', 3]]);
+    expect(calls[3]).toEqual(['insert', 'admin_activity', { actor_id: 'admin', action: 'settings.saved', entity_type: 'settings', metadata: { section: 'general' } }]);
   });
   it('refuses a stale save without recording it', async () => {
     const { client, calls } = fakeClient([]);
-    expect(await saveSettings(client, 'admin', 'general', 1, values, '')).toMatchObject({ ok: false, message: expect.stringContaining('changed elsewhere') as unknown });
+    expect(await saveSettings(client, 'admin', 1, values)).toMatchObject({ ok: false, message: expect.stringContaining('changed elsewhere') as unknown });
     expect(calls.some((call) => call[0] === 'insert')).toBe(false);
     expect(calls[0]).toEqual(['update', 'site_settings', { ...values, contact_email: null }]);
   });

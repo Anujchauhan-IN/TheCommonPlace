@@ -161,17 +161,17 @@ describe('site settings (read-only)', () => {
   it('loads every section and previews without saving', async () => {
     const { page } = session;
     for (const section of ['general', 'about', 'editorial-policy', 'privacy', 'contact']) {
-      expect((await visit(page, `/admin/settings?section=${section}`))?.status(), section).toBe(200);
+      expect((await visit(page, section === 'general' ? '/admin/settings' : `/admin/pages/${section}`))?.status(), section).toBe(200);
       expect(await page.locator('.admin-inline-notice[role="alert"]').count(), section).toBe(0);
       expect(await page.locator('.settings-form').count(), section).toBe(1);
       expect(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), section).toBe(true);
     }
-    await visit(page, '/admin/settings?section=about');
+    await visit(page, '/admin/pages/about');
     const revision = await page.locator('input[name="revision"]').inputValue();
     await page.locator('textarea[name="body"]').fill('Unsaved preview text');
     await Promise.all([page.waitForURL(/#preview$/, { timeout: 180_000 }), page.getByRole('button', { name: 'Preview' }).click()]);
     expect(await page.locator('#preview').innerText()).toContain('Unsaved preview text');
-    await visit(page, '/admin/settings?section=about');
+    await visit(page, '/admin/pages/about');
     expect(await page.locator('input[name="revision"]').inputValue()).toBe(revision);
     expect(await page.locator('textarea[name="body"]').inputValue()).not.toBe('Unsaved preview text');
   });

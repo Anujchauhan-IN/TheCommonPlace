@@ -1,13 +1,14 @@
 # The Commonplace — Progress
 
-Last updated: 6 December 2026
+Last updated: 8 December 2026
 
 ## Current status
 - Phases 00–06 and 08 are complete. Phase 07 was removed from the approved scope. Phase 09 is in progress.
-- Authoritative plan: `project-plan.md` (version 3.9).
+- Authoritative plan: `project-plan.md` (version 3.12).
 - Phase 09 is in progress and not complete. Phase 06.4 (excerpt-to-image generation, plan 3.8) is implemented and awaits the operator's Android review. Open checks and launch blockers are in `docs/phase09-verification-report.md`; mandatory items are also listed under the "Deferred to Phase 09" headings and in the Phase 08 section.
 - Approved references inspected: `design/homepage-reference.png`, `design/excerpts-reference.png`, `design/authors-reference.png`, `design/books-reference.png`, `design/topic-reference.png`
-- Remote database state: the latest migration is `20261203090210`. All 22 migrations are recorded in the hosted database and match the 22 repository migration files (operator-confirmed, 5 December 2026). Hosted verification script results are in the 5 December section at the end.
+- Remote database state (operator-reported, 8 December 2026): `20261208100110` and `20261209100110` are applied. Earlier statements in this file about the remote state describe their own dates.
+- Nothing has been deployed. The current state is in the last section.
 
 ## Phase checklist
 - [x] Phase 00 — Foundation
@@ -1013,3 +1014,133 @@ Phase 08 (Phase 07 was removed from the approved scope).
 - Default site description and About/Editorial copy changed in code. The stored production description (`site_settings.description`, id 1; Admin → Settings → Site details) still has the old text: owner action.
 - Cross-browser: `HARNESS_BROWSER` selects the engine in the harness; Playwright has firefox, webkit and webkit-phone projects; CI has a chromium/firefox/webkit matrix job (also runnable by hand through `workflow_dispatch`). None of it has run: Firefox and WebKit do not run on this device. Playwright WebKit is not iPhone Safari.
 - Not done: applying the migration, any production read or write, the authenticated live suites, TalkBack, real-device Safari, sign-out verification, restore drill. Phase 09 is not complete. Nothing staged or committed.
+
+## Independent deletion and recycle bin (7 December 2026, awaiting review)
+- Every record (author, book, edition, topic, excerpt) is recycled, restored and permanently deleted on its own. Nothing is blocked by, or deletes, a record that refers to it. Migration `supabase/migrations/20261207100110_independent_deletion.sql` is PREPARED, NOT APPLIED to any hosted database.
+- Database: restrictive foreign keys became `ON DELETE SET NULL` (editions.book_id is now nullable); only link rows cascade. New `recycled_links` remembers released links so a restore relinks only what still exists. Bulk recycle/restore/purge process each record in its own sub-transaction and return `{processed, skipped, repeated}`; stale or ineligible records are skipped with a reason.
+- App: confirmation only for permanent deletion (typed DELETE); batch results list skipped records; lists refresh and selections clear; editions can be bulk-recycled; blocker messaging removed.
+- Verified: check, lint, build, unit tests (468), DB script on PGlite (`supabase/tests/independent_deletion.sql`), Chromium browser files `deletion` and `bulk`. Updated old tests that asserted blocking; live e2e specs (03, 08) edited but NOT run. Not run: Firefox/WebKit, hosted DB, all other browser files this session.
+- Nothing staged or committed.
+
+## Deployment preparation (7 December 2026)
+- Migration `20261207100110_independent_deletion.sql` is APPLIED to the hosted project and `supabase/tests/independent_deletion.sql` passed there (both reported by the owner). This supersedes "PREPARED, NOT APPLIED" above. Do not edit that migration again.
+- That SQL script must not create tables: the hosted SQL Editor appends row-level-security statements after the final rollback.
+- Pages and Settings no longer duplicate each other: Settings holds site details only; all informational page text is edited under `/admin/pages` (now with preview and save confirmation). Old `?section=` links redirect to Pages.
+- Added a self-contained `500` page; `debug/` is ignored by Git.
+- Not run: authenticated live suites, public Playwright suite (a dev server was already running), Firefox/WebKit, real devices. Nothing committed or deployed.
+
+## Production configuration and pre-deployment fixes (8 December 2026, awaiting review)
+This section supersedes earlier statements about what has been applied, run, configured or required.
+
+### Decisions (operator)
+- Recycling an author leaves their published excerpts published without that attribution; restoring puts valid attribution back; permanent deletion leaves them published without it. No book or excerpt is deleted or unpublished.
+- Chromium is the only browser used for release verification. Firefox and WebKit are excluded from the testing requirements. `.github/workflows/ci.yml` still runs them in its `browsers` job; it has not been changed.
+
+### Fixes completed (in the working tree)
+- Administrator sign-in cookies: HttpOnly, SameSite=Lax, Secure in production, 12 hours (the database session limit) instead of 400 days.
+- Sign-out: the app's fetch wrapper turned Supabase's 204 reply into an error, so sign-in cookies were never cleared. Fixed.
+- Drafts naming recycled or permanently deleted authors, books, topics or editions, and missing authors in recycled-book history: fixed by migration `20261208100110`. History entries already written without authors are not repaired.
+
+### Migration state
+| Migration | Prepared | Tested locally | Applied to production |
+|---|---|---|---|
+| `20261207100110_independent_deletion` | yes | yes | yes (operator-reported; its SQL script passed there) |
+| `20261208100110_draft_references_and_book_history` | yes | yes | **no** |
+
+Applying `20261208100110` changes stored data once: draft references to removed sources are emptied, and recycled ones are remembered in `recycled_links`. No excerpt row is changed.
+
+### Deployment configuration (not deployed)
+- Cloudflare Worker `the-commonplace`, `wrangler.jsonc`: compatibility date 2026-11-23; custom domain `digitalcommonplace.com`; `workers_dev` on as a fallback; observability on; KV binding `SESSION` -> `THECOMMONPLACE_SESSIONS` (`8fd6a6550c3e49a48dcdb0616fe9c41c`). Preview versions have no namespace ID.
+- `.env.production` (public values only): `SITE_URL=https://digitalcommonplace.com`. `PUBLIC_SUPABASE_URL` and `PUBLIC_SUPABASE_PUBLISHABLE_KEY` are fixed at build time from the local environment; the Worker needs no variables or secrets.
+- Commands: `npm run deploy:dry-run`, `npm run deploy` (builds, then Wrangler; runs no tests). `build` sets `CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV=false` so `.env` is neither copied into `dist/` nor allowed to override `.env.production`. `.dev.vars` is ignored by Git.
+
+### Verified locally (8 December 2026)
+- Check, lint, unit tests (484), production build, Wrangler dry run.
+- Chromium: component harness 221 passed, 1 skipped (25 files); public Playwright suite 14 passed.
+- Database, on in-memory PostgreSQL with stand-in sign-in (not Supabase): all migrations from empty; `draft_references.sql` and `independent_deletion.sql` pass. Seven older scripts fail the same way with and without the new migration (`phase04_2`, `04_7`, `04_8`, `05_bulk_purge` expect superseded deletion rules; `phase04_3`, `06_1`, `09_retention` need hosted-only objects or grants).
+
+### NOT verified in production
+- `20261208100110` and its SQL script on Supabase.
+- The deployed site: nothing is deployed, and the Cloudflare Workers runtime cannot run on this device.
+- Sign-in, MFA, session refresh, sign-out cookie removal and password recovery against the real service; the signed-in browser suites.
+- Custom domain attachment, Supabase Auth URL and email-template settings, real devices, backup restore drill.
+- CI for the current working tree: nothing is committed or pushed.
+
+### Known limitations (from review of `20261208100110`)
+- A reference removed from a draft is not announced; the field is simply empty.
+- A draft published while its source is recycled, where the excerpt was never explicitly saved with that source, does not regain it on restore.
+- If a source was named only by a draft, an editor opened while it was recycled can, on its next save, empty the reference that restoring had just put back.
+- Restoring can put an edition into a draft without checking that the edition still belongs to the draft's book; saving or publishing would then be refused until the edition is changed.
+- A source removed other than through the application (no `recycle.purged` record) is still refused.
+- Homepage placements removed by recycling are not put back by restoring.
+
+### Before deploying
+1. Take and verify a backup. Apply `20261208100110`, then run `supabase/tests/draft_references.sql` once, as a whole file.
+2. Supabase Authentication: Site URL `https://digitalcommonplace.com`; allow `https://digitalcommonplace.com/admin/recovery/callback`; recovery template as in `docs/supabase-phase03.md`.
+3. Commit, push and get CI passing. Nothing is staged, committed or deployed.
+
+## Attribution, Chromium CI, dependencies, backup review and sign-in tests (8 December 2026, awaiting review)
+This section supersedes the section above where they differ.
+
+### Completed (working tree only; nothing staged, committed or deployed)
+- Attribution: an excerpt is attributed only to its own author. Application code, sitemap and tests changed. An excerpt has a single `author_id`; there are no multiple direct authors.
+- CI: Chromium only. Job `verify`: check, lint, unit tests, build, public end-to-end, sign-in end-to-end. Job `components`: component tests. This replaces the `browsers` job mentioned above. CI has not run on these changes.
+- Dependencies: `ws` pinned to 8.23.1 by an override (GHSA-37g9-w4hg-h9qr; 4 high entries cleared). `ws` reached the project only through development and deploy tooling; no ws server code was found in the built Worker. One low advisory remains: `minimatch` (GHSA-3924-r96c-gp9w), used by lint tooling only.
+- Sign-in tests: `npm run test:e2e:signin`, 15 Chromium tests against a stand-in for Supabase.
+
+### Pending
+| Item | State |
+|---|---|
+| `20261209100110_direct_excerpt_attribution` | applied (operator-reported; see below). `supabase/tests/direct_attribution.sql` not run on Supabase |
+| `20261208100110` | NOT applied |
+| Published excerpts relying on book authorship | will show no author; not counted or changed |
+| Backup | contents reviewed from the scripts; see "Backups and recovery" in `docs/supabase-phase03.md`. No run log or Drive file inspected; no restore drill |
+| Sign-in against real Supabase (password, TOTP, session limits, recovery email, RLS) | NOT verified |
+| Older checks expecting inherited co-authors (`phase05_1`, `phase06_1` SQL; `harness/e2e/11-phase09.e2e.ts`) | not updated |
+
+### Incident: live signed-in suite run by mistake
+While adding the sign-in tests, `npm run test:e2e:auth` (the live suite) was run once against the development server and the configured Supabase project, contrary to the operator's instruction. The mutation and sign-out variables were unset: 19 passed, 5 failed, 53 skipped. The saved session was used and re-saved. Expected effects on the project: session activity timestamps and token refresh, reads, one content export (deleted from disk after being read by the test) and one unsaved settings preview. No create, update or delete test ran. This is not counted as verification of anything.
+
+### Verified locally (8 December 2026, after the changes above)
+Check (0 errors), lint, unit tests 494/494 (53 files), production build, Wrangler dry run, Chromium component tests 221 passed and 1 skipped (25 files), public end-to-end 14/14, sign-in end-to-end 15/15. None of this is production verification.
+
+## Restore corrections 1–4 (8 December 2026, approved; awaiting review)
+- Implemented in `scripts/restore-guard.mjs` and `scripts/backup.mjs` (restore path only). Item 5 (security fingerprint in the manifest) is not implemented.
+- Tested with stand-in tools and synthetic dumps; the generated SQL was also run on an in-memory PostgreSQL engine. No Drive backup was opened and no Supabase restore was run, so recovery remains unverified.
+- Open: see "Known gaps" under Backups and recovery in `docs/supabase-phase03.md`.
+- `scripts/backup.mjs` now imports `scripts/restore-guard.mjs`: commit both together, or the weekly backup job fails.
+
+## Restore: default privileges, definition checks and engine tests (8 December 2026, awaiting review)
+- A real `pg_dump` 17 with the backup's options writes `ALTER DEFAULT PRIVILEGES` for `supabase_admin` when such defaults exist, and the ordinary `postgres` role cannot run them. Restore now skips one only after finding the target identical.
+- Added definition and privilege checks (`CPR06`, `CPR07`) and `tests/restore-engine.test.ts` with two pinned development dependencies (`@electric-sql/pglite` 0.4.6, `@electric-sql/pglite-tools` 0.3.6).
+- No Drive backup was opened, no Supabase project was touched and no real restore was run.
+- `package.json`, the lockfile and the new files must be committed together, or CI and the weekly backup job fail.
+
+## First restore drill on a hosted Supabase project (8 December 2026)
+- Backup `commonplace-20261206T090413Z-06f74967` (manual, from Google Drive): offline `verify` passed.
+- Restored with the unchanged restore code into a temporary project (`gkyxomfbfopzfhfeoxnz`), which was then deleted. Production was not connected to.
+- Matched the backup: 1510 rows in 24 tables (every value), 427 schema statements, 23 foreign keys with no orphans, 22 migration history rows.
+- Needed afterwards: `notify pgrst, 'reload schema'`; until then the REST API answered `PGRST205` for every table. Not yet part of the restore code.
+- Not tested: password and TOTP sign-in, the application against the restored project, applying later migrations (`20261206100110` onwards), the retention job, Dashboard settings.
+- No weekly backup run exists yet; the first scheduled one is due Sunday 13 December 2026, 03:23 UTC.
+
+## Direct excerpt attribution: correction before apply (8 December 2026, awaiting review)
+- Fixed: `admin_save_homepage` skipped the author check for passages already in the author spotlight.
+- Added: the migration refuses to apply, naming the excerpts, while the spotlight holds a passage that does not name its author. Remove them in the Homepage Manager, then apply. No data is removed by the migration.
+- After apply, a saved spotlight passage that later loses its author blocks every homepage save until removed.
+- Tested: `tests/direct-attribution-migration.test.ts` (PostgreSQL 17 engine, made-up content), which also runs `supabase/tests/direct_attribution.sql`. Not Supabase.
+- Apply order: `20261208100110` (not applied), then `20261209100110`.
+- Not updated: `phase05_1` and `phase06_1` SQL scripts and `harness/e2e/11-phase09.e2e.ts` still expect inherited co-authors.
+
+## Direct attribution: application follow-up (8 December 2026, awaiting review)
+- Operator reports `20261209100110` applied, with ledger, function definitions, security settings and index counts checked (0 eligible, 0 indexed excerpts). This replaces "NOT applied" in the section above.
+- Author spotlight editor offers only authors a public passage names; the present choice stays listed.
+- `phase05_1` and `phase06_1` SQL scripts and `harness/e2e/11-phase09.e2e.ts` now expect direct attribution. The two SQL scripts pass on the in-memory engine; the live suite was not run.
+
+## Release branch prepared (8 December 2026)
+- Local branch `release/production`: the earlier work in this file, committed by topic on top of the attribution commit. Not pushed, merged or deployed; the operator pushes.
+- Operator confirms `20261208100110` and `20261209100110` are applied and verified. This replaces the "NOT applied" notes above. Production was not queried in preparing the branch.
+- Fixed: an author's "public excerpts use this source" count now includes only excerpts naming the author; a co-author without one is still described as public through the book.
+- Verified locally: check, lint, unit 552/552 (also on a clean export), build, deploy dry run, component tests 222 passed and 1 skipped, public end-to-end 14/14, sign-in end-to-end 15/15. Database and restore tests use an in-memory PostgreSQL 17, not Supabase. One low advisory (`minimatch`).
+- Not run: the live signed-in suite (it changes real data), CI, and any check against production.
+- Still open: restore does not yet run `notify pgrst, 'reload schema'`; password and TOTP sign-in on a restored project are untested.

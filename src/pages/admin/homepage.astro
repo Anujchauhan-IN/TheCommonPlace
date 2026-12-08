@@ -5,7 +5,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
 import { loadPublicArchive, type PublicArchive } from '../../lib/content-repository';
 import { buildDatabaseHomepage } from '../../lib/homepage-repository';
 import { isAttributedTo } from '../../lib/public-content';
-import { applyEdit, draftFromForm, excerptLabel, holdsExcerpts, isSpotlight, loadHiddenLabels, loadSavedHomepage, passageWarning, placementOf, PLACEMENT_LIMIT, previewInput, saveHomepage, type DraftSection, type SavedHomepage } from '../../server/homepage-editor';
+import { applyEdit, authorSpotlightOptions, draftFromForm, excerptLabel, holdsExcerpts, isSpotlight, loadHiddenLabels, loadSavedHomepage, passageWarning, placementOf, PLACEMENT_LIMIT, previewInput, saveHomepage, type DraftSection, type SavedHomepage } from '../../server/homepage-editor';
 import { issueCsrfToken, readFormDataWithinLimit, verifyCsrfToken, verifySameOrigin } from '../../server/security';
 import { createRequestSupabaseClient } from '../../server/supabase';
 
@@ -68,14 +68,15 @@ const nameOf = (id: string) => {
   return excerpt ? [excerptLabel(excerpt.title, excerpt.body), archive?.getExcerptAuthor(excerpt).name].filter(Boolean).join(' — ') : hidden.get(id) ?? 'Unavailable record';
 };
 const entityOptions = (section: DraftSection) => {
-  const options = section.key === 'author'
-    ? (archive?.authors ?? []).map((author) => ({ id: author.id ?? '', label: author.name }))
-    : (archive?.books ?? []).map((book) => ({ id: book.id ?? '', label: book.title }));
+  if (section.key === 'author') return archive ? authorSpotlightOptions(archive, section.entityId, hidden) : [];
+  const options = (archive?.books ?? []).map((book) => ({ id: book.id ?? '', label: book.title }));
   options.sort((a, b) => a.label.localeCompare(b.label));
   if (section.entityId && !options.some((option) => option.id === section.entityId)) options.unshift({ id: section.entityId, label: `${hidden.get(section.entityId) ?? 'Unavailable record'} (not public)` });
   return options;
 };
-const entityHidden = (section: DraftSection) => Boolean(section.entityId && !(section.key === 'author' ? archive?.getAuthorById(section.entityId) : archive?.getBookById(section.entityId)));
+const entityHidden = (section: DraftSection) => Boolean(section.entityId && !(section.key === 'author'
+  ? archive?.getExcerptsByAuthor(archive.getAuthorById(section.entityId)?.slug ?? '').length
+  : archive?.getBookById(section.entityId)));
 const excerptOptions = (section: DraftSection) => (archive?.excerpts ?? [])
   .filter((excerpt) => section.key === 'author' ? Boolean(section.entityId) && isAttributedTo(excerpt, archive?.getAuthorById(section.entityId ?? '')?.slug)
     : section.key === 'bookshelf' ? Boolean(section.entityId) && archive?.getBookById(section.entityId ?? '')?.slug === excerpt.bookSlug : true)

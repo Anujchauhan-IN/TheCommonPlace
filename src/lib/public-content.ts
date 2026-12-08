@@ -44,7 +44,7 @@ export interface Attribution { slug: string; name: string }
 
 /** Recorded authors only: an unnamed fallback is no attribution at all. */
 export const attributedAuthors = (excerpt: ExcerptFixture, fallback: Attribution): Attribution[] => (excerpt.authors?.length ? excerpt.authors : [fallback]).filter((author) => author.name);
-/** True for the explicit author, or otherwise for any author of the work. */
+/** True only for an author the passage itself names, never one borrowed from its work. */
 export const isAttributedTo = (excerpt: ExcerptFixture, authorSlug: string | undefined): boolean =>
   Boolean(authorSlug) && (excerpt.authorSlugs ?? [excerpt.authorSlug]).includes(authorSlug as string);
 export const authorLine = (authors: Attribution[]): string => authors.map((author) => author.name).join(', ');

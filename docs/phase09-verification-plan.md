@@ -1,5 +1,7 @@
 # Phase 09 verification plan
 
+> **Note added 8 December 2026.** This document is kept as written. Since then, deletion became independent per record (no blocking by references; bulk actions are no longer all-or-nothing), and release verification uses Chromium only, so Firefox and WebKit are no longer requirements. Current rules: `project-plan.md` 3.11; current state: `PROGRESS.md`.
+
 Status: **approved** (3 December 2026); execution recorded in `PROGRESS.md`. Scope baseline: `project-plan.md` 3.6.
 
 Types: **A** automated (no account, no remote change) · **E** authenticated end-to-end on localhost · **M** manual by the operator · **X** external (hosted service, provider dashboard, deployed site). **†** changes remote data and needs approval.

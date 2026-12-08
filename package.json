@@ -10,13 +10,16 @@
   "scripts": {
     "dev": "astro dev --config astro.config.local.mjs",
     "dev:cloudflare": "astro dev",
-    "build": "astro build",
+    "build": "CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV=false astro build",
+    "deploy": "npm run build && wrangler deploy",
+    "deploy:dry-run": "npm run build && wrangler deploy --dry-run",
     "preview": "astro preview",
     "check": "astro check",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
-    "test:browser": "astro build && vitest run --config harness/vitest.config.ts",
+    "test:e2e:signin": "playwright test --config playwright.signin.config.ts",
+    "test:browser": "npm run build && vitest run --config harness/vitest.config.ts",
     "lint": "eslint . --max-warnings=0",
     "verify:phase03:postgrest": "node --env-file-if-exists=.env scripts/verify-phase03-postgrest.mjs",
     "e2e:session": "node harness/e2e/run.mjs session",
@@ -37,6 +40,8 @@
   "devDependencies": {
     "@astrojs/check": "0.9.12",
     "@cloudflare/workers-types": "5.20261129.1",
+    "@electric-sql/pglite": "0.4.6",
+    "@electric-sql/pglite-tools": "0.3.6",
     "@eslint/js": "10.0.1",
     "@playwright/test": "1.65.1",
     "@tailwindcss/vite": "4.3.5",
@@ -49,5 +54,8 @@
     "typescript-eslint": "8.74.0",
     "vitest": "5.1.2",
     "wrangler": "4.169.1"
+  },
+  "overrides": {
+    "ws": "8.23.1"
   }
 }

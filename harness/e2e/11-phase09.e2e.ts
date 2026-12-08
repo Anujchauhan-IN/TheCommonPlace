@@ -1,6 +1,6 @@
 /**
  * Phase 09 checks no earlier suite covers: populated detail pages, SEO overrides, exclusion of hidden content,
- * a slug change in canonical and sitemap, a non-first co-author spotlight, and bulk actions on authors and on
+ * a slug change in canonical and sitemap, direct-only attribution in the author spotlight, and bulk actions on authors and on
  * published and scheduled excerpts. Changes the database and briefly publishes marked test text.
  */
 import type { Browser, Page } from '@playwright/test';
@@ -88,6 +88,8 @@ describe.skipIf(!mutation)('phase 09 populated pages, visibility and bulk action
     });
     ids.topic = await createSource(page, ledger, 'topic', 'subject');
     ids.main = await write('main', async (editor) => {
+      // Only the second co-author is named by the passage itself; the first merely co-wrote the book.
+      await pick(editor, 'author', ids.second);
       await pick(editor, 'book', ids.book);
       await pick(editor, 'topic', ids.topic);
       await editor.keyboard.press('Escape');
@@ -125,16 +127,23 @@ describe.skipIf(!mutation)('phase 09 populated pages, visibility and bulk action
     } finally { await session?.close(); await browser?.close(); }
   }, SLOW);
 
-  it('shows populated author, book and topic pages with saved SEO overrides and every co-author', async () => {
+  it('shows populated author, book and topic pages with saved SEO overrides and only the passage\'s own author', async () => {
     const main = await raw(`/excerpts/${slugs.main}`);
     expect(main.status).toBe(200);
     expect(main.html).toContain(`<title>${marker} chosen search title`);
     expect(main.html).toContain(`content="${marker} chosen search description"`);
     expect(main.html).toMatch(new RegExp(`rel="canonical" href="[^"]*/excerpts/${slugs.main}"`));
     const data = [...main.html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((match) => match[1]).join(' ');
-    expect(data.indexOf(`${marker} first-author`)).toBeGreaterThan(-1);
-    expect(data.indexOf(`${marker} second-author`)).toBeGreaterThan(data.indexOf(`${marker} first-author`));
-    for (const [path, expected] of [[`/authors/${slugs.first}`, `${marker} invented biography`], [`/authors/${slugs.second}`, `${marker} main passage`], [`/books/${slugs.book}`, '350 BCE'], [`/topics/${slugs.topic}`, `${marker} main passage`]] as const) {
+    expect(data).toContain(`${marker} second-author`);
+    expect(data).not.toContain(`${marker} first-author`);
+    // A co-author keeps a public page, without the passage; the book still names both.
+    const coauthor = await raw(`/authors/${slugs.first}`);
+    expect(coauthor.status).toBe(200);
+    expect(coauthor.html).toContain(`${marker} invented biography`);
+    expect(coauthor.html).not.toContain(`${marker} main passage`);
+    const work = (await raw(`/books/${slugs.book}`)).html;
+    for (const name of ['first-author', 'second-author']) expect(work).toContain(`${marker} ${name}`);
+    for (const [path, expected] of [[`/authors/${slugs.second}`, `${marker} main passage`], [`/books/${slugs.book}`, '350 BCE'], [`/topics/${slugs.topic}`, `${marker} main passage`]] as const) {
       const shown = await raw(path);
       expect(shown.status, path).toBe(200);
       expect(shown.html, path).toContain(expected);
@@ -151,7 +160,8 @@ describe.skipIf(!mutation)('phase 09 populated pages, visibility and bulk action
     expect(sitemap.status).toBe(200);
     const listings = [search.html, (await raw('/excerpts')).html, (await raw(`/authors?${new URLSearchParams({ q: marker })}`)).html, (await raw('/')).html];
     expect(search.html).toContain(slugs.main);
-    for (const path of [`/excerpts/${slugs.main}`, `/authors/${slugs.first}`, `/authors/${slugs.second}`, `/books/${slugs.book}`, `/topics/${slugs.topic}`]) expect(sitemap.html, path).toContain(`${path}</loc>`);
+    for (const path of [`/excerpts/${slugs.main}`, `/authors/${slugs.second}`, `/books/${slugs.book}`, `/topics/${slugs.topic}`]) expect(sitemap.html, path).toContain(`${path}</loc>`);
+    expect(sitemap.html, 'a co-author no passage names').not.toContain(`/authors/${slugs.first}</loc>`);
     for (const hidden of [slugs.draft, slugs.scheduled, slugs.unpublished, slugs.recycled, slugs.hiddenAuthor]) {
       expect(sitemap.html, hidden).not.toContain(`/${hidden}<`);
       for (const html of listings) expect(html, hidden).not.toContain(`/${hidden}"`);
@@ -177,9 +187,12 @@ describe.skipIf(!mutation)('phase 09 populated pages, visibility and bulk action
     slugs.topic = next;
   });
 
-  it('accepts a non-first co-author in the author spotlight and shows it publicly', async () => {
+  it('offers the author spotlight only to an author the passage names, and shows it publicly', async () => {
     const { page } = session;
     await openEditor(page);
+    const offered = (id: string) => page.locator(`#section-author input[name="entity_author"][value="${id}"]`).count();
+    expect(await offered(ids.first), 'a co-author of the book only').toBe(0);
+    expect(await offered(ids.second)).toBe(1);
     await chooseEntity(page, 'author', ids.second);
     await addPassage(page, 'author', ids.main);
     await publishHomepage(page);

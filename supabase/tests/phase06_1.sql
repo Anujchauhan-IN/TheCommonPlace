@@ -95,14 +95,15 @@ begin
     ('phrase', '"quick brown" '||m, null,null,null,null,null,null,null, jsonb_build_array(e1)),
     ('phrase order matters', '"brown quick" '||m, null,null,null,null,null,null,null, '[]'),
     ('exclusion', m||' -fox', null,null,null,null,null,null,'newest', jsonb_build_array(e3,e2)),
-    ('partial author replaces work authors', m||' quillfea', null,null,null,null,null,null,null, jsonb_build_array(e1)),
+    ('a work author''s name finds no passage', m||' quillfea', null,null,null,null,null,null,null, '[]'),
+    ('partial own author', m||' overri', null,null,null,null,null,null,null, jsonb_build_array(e3)),
     ('partial book', m||' chron', null,null,null,null,null,null,'newest', jsonb_build_array(e1,e3)),
     ('standalone source', m||' gazet', null,null,null,null,null,null,null, jsonb_build_array(e2)),
     ('translator', m||'translator', null,null,null,null,null,null,null, jsonb_build_array(e1)),
     ('topic word', m||'topic', null,null,null,null,null,null,null, jsonb_build_array(e1)),
     ('wildcards are literal', m||'%', null,null,null,null,null,null,null, jsonb_build_array(e1,e2,e3)),
-    ('second author filter', m, m||'-b', null,null,null,null,null,null, jsonb_build_array(e1)),
-    ('override author filter', null, m||'-c', null,null,null,null,null,null, jsonb_build_array(e3)),
+    ('a work co-author filter finds nothing', m, m||'-b', null,null,null,null,null,null, '[]'),
+    ('own author filter', null, m||'-c', null,null,null,null,null,null, jsonb_build_array(e3)),
     ('book filter', null, null, m||'-book', null,null,null,null,null, jsonb_build_array(e1,e3)),
     ('topic filter', null, null,null, m||'-topic', null,null,null,null, jsonb_build_array(e1)),
     ('classification filter', m, null,null,null,'letter',null,null,null, jsonb_build_array(e2)),
@@ -132,7 +133,7 @@ begin
   if (r->>'page')::int <> 3 or r->'ids' <> jsonb_build_array(e2) then raise exception 'page past the end: %',r; end if;
 
   r := public.search_directory('authors',m);
-  if (r->>'total')::int <> 3 or exists(select 1 from jsonb_array_elements(r->'items') i where (i->>'count')::int <> 1) then raise exception 'author directory: %',r; end if;
+  if (r->>'total')::int <> 1 or (r->'items'->0->>'count')::int <> 1 or r->'items'->0->>'id' <> current_setting('s.c') then raise exception 'author directory: %',r; end if;
   r := public.search_directory('books',m||' quillf');
   if (r->>'total')::int <> 1 or (r->'items'->0->>'count')::int <> 2 or r->'items'->0->'previews' <> jsonb_build_array(e1,e3) then raise exception 'book directory: %',r; end if;
   r := public.search_directory('topics',m);
@@ -157,8 +158,10 @@ declare
 begin
   if (public.search_excerpts(m)->>'total')::int <> 3 then raise exception 'an administrator search exposes non-public passages'; end if;
 
-  update public.authors set name=m||' Renamedauthor' where id=current_setting('s.a')::uuid;
-  if (public.search_excerpts(m||' quillfea')->>'total')::int <> 0 or (public.search_excerpts(m||' renamedauth')->>'total')::int <> 1 then raise exception 'author rename not indexed'; end if;
+  update public.authors set name=m||' Renamedauthor' where id=current_setting('s.c')::uuid;
+  if (public.search_excerpts(m||' overri')->>'total')::int <> 0 or (public.search_excerpts(m||' renamedauth')->>'total')::int <> 1 then raise exception 'author rename not indexed'; end if;
+  update public.authors set name=m||' Workrenamed' where id=current_setting('s.a')::uuid;
+  if (public.search_excerpts(m||' workrenam')->>'total')::int <> 0 then raise exception 'a work author is indexed for its passages'; end if;
   update public.books set title=m||' Annals' where id=current_setting('s.book')::uuid;
   if (public.search_excerpts(m||' chron')->>'total')::int <> 0 or (public.search_excerpts(m||' annal')->>'total')::int <> 2 then raise exception 'book rename not indexed'; end if;
   update public.editions set translator=m||'newtranslator' where id=current_setting('s.edition')::uuid;
@@ -168,7 +171,7 @@ begin
   delete from public.excerpt_topics where excerpt_id=e1;
   if (public.search_excerpts(m||'renamedtopic')->>'total')::int <> 0 then raise exception 'removed topic still indexed'; end if;
   delete from public.book_authors where book_id=current_setting('s.book')::uuid and author_id=current_setting('s.b')::uuid;
-  if (public.search_excerpts(m||' secondhand')->>'total')::int <> 0 then raise exception 'removed co-author still indexed'; end if;
+  if (public.search_excerpts(m||' secondhand')->>'total')::int <> 0 then raise exception 'a removed work co-author is indexed'; end if;
   update public.excerpts set body=m||' rewritten wording' where id=e1;
   if (public.search_excerpts(m||' brown')->>'total')::int <> 0 or (public.search_excerpts(m||' rewritten')->>'total')::int <> 1 then raise exception 'passage edit not indexed'; end if;
 

@@ -13,7 +13,7 @@ export const BIN_LABELS: Record<BinType, string> = { excerpt: 'Excerpt', author:
 const COLLECTIONS: Record<Exclude<BinType, 'excerpt'>, SourceCollection> = { author: 'authors', book: 'books', edition: 'editions', topic: 'topics' };
 export const PAGE_SIZE = 20;
 
-export interface BinItem { type: BinType; id: string; label: string; detail: string; deletedAt: string; revision: number; blockers: number }
+export interface BinItem { type: BinType; id: string; label: string; detail: string; deletedAt: string; revision: number }
 export interface BinListing { items: BinItem[]; total: number; page: number; pageCount: number; query: string; type: BinType | '' }
 
 export const hrefFor = (item: Pick<BinItem, 'type' | 'id'>) => item.type === 'excerpt' ? `/admin/excerpts/${item.id}` : `/admin/${COLLECTIONS[item.type]}/${item.id}`;
@@ -26,10 +26,10 @@ export async function listRecycleBin(client: AdminClient, url: URL, size = PAGE_
   const page = size === PAGE_SIZE && Number.isSafeInteger(parsed) && parsed > 0 ? parsed : 1;
   const { data, error } = await (client.rpc.bind(client) as unknown as Rpc)('admin_recycle_bin', { p_query: query, p_type: type, p_limit: size, p_offset: (page - 1) * size });
   if (error) throw new Error(error.message);
-  const rows = (Array.isArray(data) ? data : []) as Array<{ entity_type: BinType; id: string; label: string; detail: string; deleted_at: string; revision: number; blockers: number; total: number }>;
+  const rows = (Array.isArray(data) ? data : []) as Array<{ entity_type: BinType; id: string; label: string; detail: string; deleted_at: string; revision: number; total: number }>;
   const total = rows[0] ? Number(rows[0].total) : 0;
   return {
-    items: rows.map((row) => ({ type: row.entity_type, id: row.id, label: row.label || 'Untitled', detail: row.detail, deletedAt: row.deleted_at, revision: Number(row.revision), blockers: Number(row.blockers) })),
+    items: rows.map((row) => ({ type: row.entity_type, id: row.id, label: row.label || 'Untitled', detail: row.detail, deletedAt: row.deleted_at, revision: Number(row.revision) })),
     total, page, pageCount: Math.max(1, Math.ceil(total / size)), query, type,
   };
 }
@@ -40,9 +40,8 @@ const requestSchema = z.object({
 export interface BinResult { ok: boolean; message: string }
 
 function purgeFailure(error: { code?: string; message: string }): string {
-  if (error.code === 'PGRST202') return 'Deleting needs database migration 20261202040810. Nothing was changed.';
+  if (error.code === 'PGRST202') return 'Deleting needs database migration 20261207100110. Nothing was changed.';
   if (error.code === '40001') return 'This record changed since the page loaded. Nothing was deleted. Reload and review it.';
-  if (error.code === '23503') return 'Other records still use this one. Reassign or delete them first. Nothing was deleted.';
   if (error.code === '55000') return 'Only a recycled record can be deleted permanently. Nothing was changed.';
   if (error.code === 'P0002') return 'That record no longer exists.';
   if (error.code === '22023') return 'Type DELETE exactly to confirm. Nothing was deleted.';

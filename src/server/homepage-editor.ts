@@ -124,6 +124,21 @@ export function previewInput(draft: DraftSection[]): { sections: HomepageSection
   };
 }
 
+/**
+ * The spotlight choices: authors a public passage names, as the save requires. Co-writing a book is not enough.
+ * The section's present choice stays listed, so that opening and publishing the editor never drops it.
+ */
+export function authorSpotlightOptions(archive: PublicArchive, selected: string | null, hidden: Map<string, string>): { id: string; label: string }[] {
+  const options = archive.authors.filter((author) => archive.getExcerptsByAuthor(author.slug).length > 0)
+    .map((author) => ({ id: author.id ?? '', label: author.name }))
+    .sort((a, b) => a.label.localeCompare(b.label));
+  if (selected && !options.some((option) => option.id === selected)) {
+    const known = archive.getAuthorById(selected);
+    options.unshift({ id: selected, label: known ? `${known.name} (no published excerpts)` : `${hidden.get(selected) ?? 'Unavailable record'} (not public)` });
+  }
+  return options;
+}
+
 /** Why a chosen passage does not appear publicly, or null when it does. */
 export function passageWarning(archive: PublicArchive, section: DraftSection, excerptId: string): string | null {
   const excerpt = archive.getExcerptById(excerptId);
@@ -171,7 +186,7 @@ export async function saveHomepage(client: AdminClient, draft: DraftSection[]): 
   if (error.code === 'PGRST202') return refuse('The homepage editor needs database migration 20261202050110. Nothing was changed.');
   if (error.code === '40001') return refuse('The homepage was changed elsewhere. Reset to load it, then make your changes again. Nothing was changed.');
   if (error.code === '23505') return refuse('An excerpt can hold only one homepage placement. Nothing was changed.');
-  if (error.code === '23514') return refuse('A new choice is not published or does not belong to its spotlight. Nothing was changed.');
+  if (error.code === '23514') return refuse('A choice is not published or does not belong to its spotlight. Remove it, then try again. Nothing was changed.');
   if (error.code === '22023') return refuse('Check the flagged sections: a spotlight with passages needs its author or book. Nothing was changed.');
   if (error.code === '42501') return refuse('Your administrator session is no longer authorized.');
   return refuse('The homepage could not be saved. Nothing was changed.');

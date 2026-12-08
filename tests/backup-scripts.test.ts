@@ -46,7 +46,8 @@ const copy = (table, rows) => 'COPY ' + table + ' (id) FROM stdin;\\n' + Array.f
 let out = '';
 if (args.includes('--data-only')) out += copy('auth.users', counts.auth_users) + copy('auth.identities', counts.auth_identities) + copy('auth.mfa_factors', counts.auth_mfa_factors);
 else {
-  out += 'CREATE TABLE public.excerpts (id uuid);\\nCREATE TABLE private.schema_migrations (v text);\\n';
+  out += 'CREATE SCHEMA private;\\nCREATE SCHEMA public;\\nCREATE TABLE private.schema_migrations (v text);\\n' + copy('private.schema_migrations', 2);
+  for (const name of Object.keys(counts)) if (!name.startsWith('auth_')) out += 'CREATE TABLE public.' + name + ' (id uuid);\\n';
   for (const [name, rows] of Object.entries(counts)) if (!name.startsWith('auth_')) out += copy('public.' + name, name === 'excerpts' && process.env.FAKE_SHORT_EXCERPTS ? rows - 1 : rows);
   if (process.env.FAKE_SESSION_ROWS) out += copy('public.admin_sessions', 1);
 }
@@ -58,17 +59,21 @@ import { appendFileSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 const args = process.argv.slice(2);
 const log = (line) => appendFileSync(process.env.FAKE_LOG, line + '\\n');
-const target = { objects: Number(process.env.FAKE_TARGET_OBJECTS ?? 0), accounts: Number(process.env.FAKE_TARGET_ACCOUNTS ?? 0), version: process.env.FAKE_TARGET_VERSION ?? '17.6', auth_columns: JSON.parse(process.env.FAKE_TARGET_AUTH ?? process.env.FAKE_AUTH) };
+const clean = { private_schema: 0, public_routines: 0, public_types: 0, public_other: 0, misplaced_extensions: 0, global_default_privileges: 0, missing_roles: 0, unsafe_api_roles: 0 };
+const target = { ...clean, ...JSON.parse(process.env.FAKE_TARGET_EXTRA ?? '{}'), objects: Number(process.env.FAKE_TARGET_OBJECTS ?? 0), accounts: Number(process.env.FAKE_TARGET_ACCOUNTS ?? 0), version: process.env.FAKE_TARGET_VERSION ?? '17.6', auth_columns: JSON.parse(process.env.FAKE_TARGET_AUTH ?? process.env.FAKE_AUTH) };
 const env = ' pw=' + process.env.PGPASSWORD + ' sslmode=' + process.env.PGSSLMODE;
 if (args.includes('--single-transaction')) {
   let data = ''; process.stdin.on('data', (c) => { data += c; });
   process.stdin.on('end', () => {
     writeFileSync(process.env.FAKE_RESTORE_INPUT, data);
     log('psql-restore ' + args.join(' ') + env);
+    if (process.env.FAKE_CHECK_FAILS) { process.stderr.write('psql:<stdin>:90: ERROR:  ' + process.env.FAKE_CHECK_FAILS + '\\n'); process.exit(3); }
     if (process.env.FAKE_RESTORE_FAILS) {
       process.stderr.write('psql:<stdin>:12: ERROR:  23505\\nDETAIL:  Key (id)=(secret-hash-$2a$10$abc) already exists.\\nCONTEXT:  COPY users, line 1: "secret-totp-seed"\\n');
       process.exit(3);
     }
+    // A real psql prints the result of the last statement, which names the marker, only when every check before it passed.
+    if (!process.env.FAKE_NO_MARKER) console.log(/CP_RESTORE_VALIDATED_[0-9a-f]+/.exec(data)?.[0] ?? '');
     process.exit(0);
   });
 } else if (args.includes('-c')) {
@@ -498,7 +503,8 @@ describe('restore', { timeout: 180_000 }, () => {
     const good = attempt();
     expect(good.result.status, good.shown).toBe(0);
     const sent = readFileSync(join(dir, `restore-input-${sequence}`), 'utf8');
-    expect(sent.startsWith('-- COMMONPLACE-MANIFEST ')).toBe(true);
+    // The target is prepared first, then the backup follows unchanged apart from the one omitted statement.
+    expect(sent.indexOf('alter default privileges')).toBeLessThan(sent.indexOf('-- COMMONPLACE-MANIFEST '));
     expect(sent.indexOf('COPY auth.users')).toBeLessThan(sent.indexOf('CREATE TABLE public.excerpts'));
     expect(good.shown).toContain('every table count matches the manifest');
     expect(good.shown).toContain('not yet a verified recovery');
@@ -506,6 +512,56 @@ describe('restore', { timeout: 180_000 }, () => {
     expect(bad.result.status).toBe(1);
     expect(bad.shown).toContain('committed, but these tables differ');
     expect(bad.shown).toContain('public.excerpts (2 instead of 3)');
+  });
+
+  it('refuses a missing or repeated CREATE SCHEMA public, or a table without data, before running any tool', () => {
+    const good = plaintextOf();
+    for (const [name, plain, message] of [
+      ['missing', good.replace('CREATE SCHEMA public;\n', ''), 'holds 0'],
+      ['repeated', good.replace('CREATE SCHEMA public;\n', 'CREATE SCHEMA public;\nCREATE SCHEMA public;\n'), 'holds 2'],
+      ['table without a data section', good.replace('CREATE SCHEMA public;\n', 'CREATE SCHEMA public;\nCREATE TABLE public.recycled_links (id uuid);\n'), 'no data section, so no row count, for public.recycled_links'],
+    ] as const) {
+      const outcome = attempt({}, ['--confirm'], encrypted('guard', plain));
+      expect([name, outcome.result.status, outcome.calls.length, outcome.shown.includes(message)]).toEqual([name, 1, 0, true]);
+    }
+  });
+
+  it('leaves verify as it was: it still accepts what only restore refuses', () => {
+    const file = encrypted('verify-unchanged', plaintextOf().replace('CREATE SCHEMA public;\n', ''));
+    expect(run(backup, ['verify', file]).result.status).toBe(0);
+  });
+
+  it('refuses a contaminated target, or one it could not check, without sending anything', () => {
+    for (const [key, message] of [
+      ['private_schema', 'a schema "private" already exists'], ['public_routines', 'functions or procedures'], ['public_types', 'already holds types'],
+      ['public_other', 'other objects'], ['misplaced_extensions', 'outside the "extensions" schema'], ['global_default_privileges', 'global default privileges'], ['missing_roles', 'do not all exist'], ['unsafe_api_roles', 'must not have'],
+    ] as const) {
+      for (const [value, expected] of [[1, message], [null, `no answer to the check "${key}"`]] as const) {
+        const { result, calls, shown } = attempt({ FAKE_TARGET_EXTRA: JSON.stringify({ [key]: value }) });
+        expect([key, result.status, shown.includes(expected), calls.some((line) => line.startsWith('psql-restore'))]).toEqual([key, 1, true, false]);
+      }
+    }
+  });
+
+  it('never reports success when a check inside the transaction fails, or when the checks did not report', () => {
+    for (const [code, message] of [['CPR01', 'number of rows'], ['CPR02', 'Privileges'], ['CPR03', 'Row-level security'], ['CPR04', 'not empty enough'], ['CPR05', 'default privileges'], ['CPR06', 'Default privileges differ'], ['CPR07', 'function, trigger, index or constraint']] as const) {
+      const { result, shown } = attempt({ FAKE_CHECK_FAILS: code });
+      expect([code, result.status, shown.includes(message), shown.includes(code), shown.includes('Restored,')]).toEqual([code, 1, true, true, false]);
+    }
+    const silent = attempt({ FAKE_NO_MARKER: '1' });
+    expect([silent.result.status, silent.shown.includes('unverified'), silent.shown.includes('Restored,')]).toEqual([1, true, false]);
+  });
+
+  it('sends preparation, backup and checks to the one transaction, in that order, checking every table', () => {
+    const good = attempt();
+    expect(good.result.status, good.shown).toBe(0);
+    const sent = readFileSync(join(dir, `restore-input-${sequence}`), 'utf8');
+    const order = ['commonplace_restore_probe', '-- COMMONPLACE-MANIFEST ', 'savepoint commonplace_privileges;', 'CP_RESTORE_VALIDATED_'].map((part) => sent.indexOf(part));
+    expect(order.every((position, index) => position >= 0 && (index === 0 || position > order[index - 1]!))).toBe(true);
+    expect(sent).not.toMatch(/^CREATE SCHEMA public;$/m);
+    expect(sent).toContain('from private.schema_migrations) <> 2');
+    expect(sent).toContain('from public.excerpts) <> 3');
+    expect(good.shown).toContain(`all ${TABLES.length + 4} tables`);
   });
 });
 

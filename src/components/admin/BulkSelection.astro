@@ -2,16 +2,16 @@
 import { BULK_LIMIT, selectionHref, type SelectMode } from '../../lib/bulk';
 
 interface Row { value: string; id: string; label: string; detail?: string }
-interface Props { action: 'recycle' | 'restore'; mode: SelectMode; rows: Row[]; total: number; csrf: string; checked: boolean; refused?: string[] | null; warning?: string }
-const { action, mode, rows, total, csrf, checked, refused = null, warning = '' } = Astro.props;
+interface Props { action: 'recycle' | 'restore'; mode: SelectMode; rows: Row[]; total: number; csrf: string; checked: boolean; refused?: string[] | null; note?: string }
+const { action, mode, rows, total, csrf, checked, refused = null, note = '' } = Astro.props;
 // A refused submission keeps its selection, so one record can be deselected and the action confirmed again.
 const isChecked = (id: string) => refused ? refused.includes(id) : checked;
 const count = rows.filter((row) => isChecked(row.id)).length;
 const adminId = Astro.locals?.administratorId ?? '';
-const submitLabel = action === 'recycle' ? 'Move to recycle bin' : 'Restore selected';
+const submitLabel = action === 'recycle' ? 'Move to recycle bin' : 'Restore';
 ---
-<form method="post" class="bulk-select" data-bulk={action} data-admin-id={adminId} data-warning={warning}>
-  <input type="hidden" name="csrf" value={csrf}/><input type="hidden" name="admin_id" value={adminId}/><input type="hidden" name="bulk" value={action}/><input type="hidden" name="operation_id" value={crypto.randomUUID()}/><input type="hidden" name="confirmed" value=""/>{action === 'restore' && <input type="hidden" name="confirmation" value=""/>}
+<form method="post" class="bulk-select" data-bulk={action} data-admin-id={adminId}>
+  <input type="hidden" name="csrf" value={csrf}/><input type="hidden" name="admin_id" value={adminId}/><input type="hidden" name="bulk" value={action}/><input type="hidden" name="operation_id" value={crypto.randomUUID()}/>{action === 'restore' && <><input type="hidden" name="confirmed" value=""/><input type="hidden" name="confirmation" value=""/></>}
   <div class="bulk-select__bar">
     <p><strong data-bulk-count role="status">{count} selected</strong> {mode === 'all' ? `All ${total} matching records are listed.` : `This page lists ${rows.length} of ${total} matching records.`}</p>
     <div class="bulk-select__tools">
@@ -23,13 +23,14 @@ const submitLabel = action === 'recycle' ? 'Move to recycle bin' : 'Restore sele
     </div>
     {total > BULK_LIMIT && <p>{total} records match; one action takes at most {BULK_LIMIT}. Narrow the search or filter, or work in separate batches.</p>}
     {mode === 'page' && total > rows.length && <p>Changing page clears the selection.</p>}
+    {note && <p class="bulk-select__note">{note}</p>}
   </div>
   <ul>{rows.map((row) => <li><label><input type="checkbox" name="item" value={row.value} checked={isChecked(row.id)} data-record={row.id} data-label={row.label} autocomplete="off"/><span><strong>{row.label}</strong>{row.detail && <small>{row.detail}</small>}</span></label></li>)}</ul>
   <p class="bulk-select__message" data-bulk-message role="alert"></p>
   <noscript><p>Bulk actions need JavaScript.</p></noscript>
   <div class="bulk-select__actions">
-    <button type="submit" class="bulk-select__submit">{submitLabel}</button>
-    {action === 'restore' && <button type="submit" class="bulk-select__submit bulk-select__delete" data-purge-selected>Delete selected permanently</button>}
+    <button type="submit" class="bulk-select__submit" data-primary-label={submitLabel}>{submitLabel}</button>
+    {action === 'restore' && <button type="submit" class="bulk-select__submit bulk-select__delete" data-purge-selected data-primary-label="Delete permanently">Delete permanently</button>}
   </div>
 </form>
 
@@ -39,17 +40,22 @@ const submitLabel = action === 'recycle' ? 'Move to recycle bin' : 'Restore sele
   for (const form of document.querySelectorAll<HTMLFormElement>('[data-bulk]')) {
     const boxes = [...form.querySelectorAll<HTMLInputElement>('input[name="item"]')];
     const buttons = [...form.querySelectorAll<HTMLButtonElement>('.bulk-select__submit')];
+    // Only the page that can delete permanently carries these two fields.
     const confirmation = form.elements.namedItem('confirmation') as HTMLInputElement | null;
+    const confirmed = form.elements.namedItem('confirmed') as HTMLInputElement | null;
     const kind = form.elements.namedItem('bulk') as HTMLInputElement;
     const message = form.querySelector('[data-bulk-message]');
-    const confirmed = form.elements.namedItem('confirmed') as HTMLInputElement;
     const chosen = () => boxes.filter((box) => box.checked);
     let busy = false;
     const refresh = () => {
       const count = chosen().length;
       const shown = form.querySelector('[data-bulk-count]');
       if (shown) shown.textContent = `${count} selected`;
-      for (const button of buttons) button.disabled = busy || count === 0;
+      // The button says how many records it will act on, and is off while none are chosen.
+      for (const button of buttons) {
+        button.disabled = busy || count === 0;
+        button.textContent = count ? `${button.dataset.primaryLabel} (${count})` : (button.dataset.primaryLabel ?? '');
+      }
       if (message) message.textContent = '';
     };
     form.addEventListener('change', refresh);
@@ -60,8 +66,8 @@ const submitLabel = action === 'recycle' ? 'Move to recycle bin' : 'Restore sele
     // A page returned from history is usable again.
     window.addEventListener('pageshow', (event) => {
       // After a deletion the remembered list is out of date, so it is loaded again rather than reused.
-      if (event.persisted && confirmation) { window.location.reload(); return; }
-      busy = false; confirmed.value = ''; refresh();
+      if (event.persisted) { window.location.reload(); return; }
+      busy = false; if (confirmed) confirmed.value = ''; refresh();
     });
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
@@ -70,9 +76,7 @@ const submitLabel = action === 'recycle' ? 'Move to recycle bin' : 'Restore sele
       busy = true;
       const deleting = event.submitter?.hasAttribute('data-purge-selected') ?? false;
       const records = `${selected.length} ${selected.length === 1 ? 'record' : 'records'}`;
-      const recycling = form.dataset.bulk === 'recycle';
-      let text = recycling ? `${form.dataset.warning ?? ''} Nothing is deleted permanently.`.trim() : 'Nothing is published or scheduled.';
-      if (recycling) {
+      if (form.dataset.bulk === 'recycle') {
         try {
           // Text that exists only on this device must reach the server before its excerpt is recycled.
           const unsent = new Set((await createIndexedDbStore().list(form.dataset.adminId ?? '')).filter((record) => !record.copy).map((record) => record.excerptId));
@@ -82,16 +86,17 @@ const submitLabel = action === 'recycle' ? 'Move to recycle bin' : 'Restore sele
             busy = false;
             return;
           }
-        } catch { text += ' Unsaved text on this device could not be checked.'; }
+        } catch { /* The list can still be recycled; the text stays on this device. */ }
       }
-      const yes = await confirmDialog(deleting
-        ? { title: `Delete ${records} permanently?`, text: 'This removes them and their saved versions. Either all are deleted or none. It cannot be undone.', confirm: 'Delete permanently', typed: 'DELETE' }
-        : { title: recycling ? `Move ${records} to the recycle bin?` : `Restore ${records}?`, text, confirm: recycling ? 'Move to recycle bin' : 'Restore' });
-      if (!yes) { busy = false; return; }
-      confirmed.value = 'yes';
+      // Moving to the recycle bin and restoring can be undone, so they run at once. Only permanent deletion asks, once.
+      if (deleting) {
+        const yes = await confirmDialog({ title: `Delete ${records} permanently?`, text: 'Only these records are removed, with their saved versions. Anything that refers to them stays and loses the link. This cannot be undone.', confirm: 'Delete permanently', typed: 'DELETE' });
+        if (!yes) { busy = false; return; }
+        if (confirmed) confirmed.value = 'yes';
+      }
       if (confirmation) { kind.value = deleting ? 'purge' : 'restore'; confirmation.value = deleting ? 'DELETE' : ''; }
       for (const button of buttons) button.disabled = true;
-      if (deleting && message) message.textContent = 'Deleting…';
+      if (message) message.textContent = deleting ? 'Deleting…' : 'Working…';
       form.submit();
     });
     refresh();

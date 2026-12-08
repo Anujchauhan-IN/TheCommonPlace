@@ -15,7 +15,6 @@ export interface SitemapRows {
   authors: { id: string; slug: string }[];
   books: { id: string; slug: string }[];
   topics: { id: string; slug: string }[];
-  bookAuthors: { book_id: string; author_id: string }[];
   excerptTopics: { excerpt_id: string; topic_id: string }[];
   /** The informational pages that are published and not hidden, as addresses without the leading slash. */
   pages: string[];
@@ -32,14 +31,12 @@ function lastModified(row: SitemapRows['excerpts'][number]): string | undefined 
 }
 
 export function sitemapEntries(rows: SitemapRows): SitemapEntry[] {
-  const authorsOfBook = new Map<string, string[]>();
-  for (const row of rows.bookAuthors) authorsOfBook.set(row.book_id, [...(authorsOfBook.get(row.book_id) ?? []), row.author_id]);
   const counts = new Map<string, number>();
   const count = (id: string) => counts.set(id, (counts.get(id) ?? 0) + 1);
   const visible = new Set(rows.excerpts.map((row) => row.id));
   for (const row of rows.excerpts) {
-    // The same attribution as the author pages: an explicit author replaces the work's authors.
-    for (const author of row.author_id ? [row.author_id] : authorsOfBook.get(row.book_id ?? '') ?? []) count(author);
+    // The same attribution as the author pages: a passage counts only for its own author.
+    if (row.author_id) count(row.author_id);
     if (row.book_id) count(row.book_id);
   }
   for (const row of rows.excerptTopics) if (visible.has(row.excerpt_id)) count(row.topic_id);
@@ -84,12 +81,11 @@ const exact = { count: 'exact' } as const;
 export async function loadSitemapRows(context: APIContext): Promise<SitemapRows> {
   const client = createPublicSupabaseClient(context);
   if (!client) throw new Error('Public content query failed: not configured');
-  const [excerpts, authors, books, topics, bookAuthors, excerptTopics, settings, pages] = await Promise.all([
+  const [excerpts, authors, books, topics, excerptTopics, settings, pages] = await Promise.all([
     readAll((from, to) => client.from('excerpts').select('id,slug,author_id,book_id,publish_at,updated_at', exact).order('id').range(from, to)),
     readAll((from, to) => client.from('authors').select('id,slug', exact).order('id').range(from, to)),
     readAll((from, to) => client.from('books').select('id,slug', exact).order('id').range(from, to)),
     readAll((from, to) => client.from('topics').select('id,slug', exact).order('id').range(from, to)),
-    readAll((from, to) => client.from('book_authors').select('book_id,author_id', exact).order('book_id').order('author_id').range(from, to)),
     readAll((from, to) => client.from('excerpt_topics').select('excerpt_id,topic_id', exact).order('excerpt_id').order('topic_id').range(from, to)),
     client.from('site_settings').select('contact_email').eq('id', 1).maybeSingle(),
     client.from('pages').select('slug,body').order('position').order('title').order('id'),
@@ -103,7 +99,7 @@ export async function loadSitemapRows(context: APIContext): Promise<SitemapRows>
     authors: authors.map((row) => ({ id: row.id, slug: String(row.slug) })),
     books: books.map((row) => ({ id: row.id, slug: String(row.slug) })),
     topics: topics.map((row) => ({ id: row.id, slug: String(row.slug) })),
-    bookAuthors, excerptTopics,
+    excerptTopics,
     pages: pages.error ? BUILT_IN_PAGES.map((page) => page.slug) : (pages.data ?? []).filter((row) => isIndexablePage(String(row.slug), row.body, contactEmail)).map((row) => String(row.slug)),
   };
 }

@@ -7,7 +7,7 @@ import Icon from '../../../components/Icon.astro';
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import { selectionHref, type SelectMode } from '../../../lib/bulk';
 import { formatIst, listingDate, type EffectiveState } from '../../../lib/publication/state';
-import { applyBulkAction, loadSelectable, selectMode } from '../../../server/bulk-actions';
+import { applyBulkAction, describeBulk, loadSelectable, selectMode } from '../../../server/bulk-actions';
 import { listExcerpts } from '../../../server/excerpt-records';
 import { issueCsrfToken, readFormDataWithinLimit, verifyCsrfToken, verifySameOrigin } from '../../../server/security';
 import { createRequestSupabaseClient } from '../../../server/supabase';
@@ -20,6 +20,7 @@ let listing=null;
 let mode:SelectMode|null=Astro.url.searchParams.get('status')==='recycled'?null:selectMode(Astro.url);
 let refusedIds:string[]|null=null;
 let failedId:string|undefined;
+let failed=false;
 const recycled=Math.max(0,Number(Astro.url.searchParams.get('recycled'))||0);
 const duplicates=Math.max(0,Number(Astro.url.searchParams.get('duplicates'))||0);
 let message:string|null=recycled?`${recycled} ${recycled===1?'excerpt':'excerpts'} moved to the recycle bin.`:Astro.url.searchParams.get('deleted')?'Draft moved to the recycle bin.':Astro.url.searchParams.get('saved')?`Draft saved.${duplicates?` ${duplicates} existing ${duplicates===1?'excerpt has':'excerpts have'} the same passage; keep both only if this is a deliberate variant.`:''}`:null;
@@ -28,9 +29,12 @@ if(Astro.request.method==='POST'){
   if(!form||!supabase||!verifySameOrigin(Astro)||!verifyCsrfToken(Astro,form.get('csrf'))){Astro.response.status=403;message='The form expired or came from another origin. Reload and try again.';}
   else if(form.has('bulk')){
     const result=await applyBulkAction(supabase,form,Astro.locals.administratorId??'','recycle');
-    if(result.ok){const back=new URL(selectionHref(Astro.url,null),Astro.url);back.searchParams.set('recycled',String(result.count));return Astro.redirect(`${back.pathname}${back.search}`,303);}
-    Astro.response.status=409;message=result.message;failedId=result.recordId;
-    refusedIds=form.getAll('item').map((value)=>typeof value==='string'?value.split(':')[1]??'':'');
+    if(result.ok){
+      const summary=describeBulk('recycle',result);message=summary.text;failed=summary.failed;if(failed)Astro.response.status=409;refusedIds=[];
+    } else {
+      Astro.response.status=409;message=result.message;failedId=result.recordId;failed=true;
+      refusedIds=form.getAll('item').map((value)=>typeof value==='string'?value.split(':')[1]??'':'');
+    }
   }
   else {
     const result=await recycleDraftFromForm(supabase,form,Astro.locals.administratorId??'');
@@ -53,7 +57,7 @@ const refused=failedId?listing?.items.find((item)=>item.id===failedId):undefined
 if(refused)message=`${message} Refused record: ${refused.title||summary(refused.body)}.`;
 ---
 <AdminLayout title={`${draftsDirectory?'Drafts':'Excerpts'} — Administration`} heading={draftsDirectory?'Drafts':'Excerpts'} csrf={csrf}>
-  {message&&<p class="admin-inline-notice" role="alert">{message}</p>}
+  {message&&<p class="admin-inline-notice" role={failed?'alert':'status'}>{message}</p>}
   <DeviceDrafts />
   {listing&&<>
     <AdminDirectoryControls
@@ -71,7 +75,7 @@ if(refused)message=`${message} Refused record: ${refused.title||summary(refused.
       placeholder="Title, passage or slug"
     />
     {listing.status!=='recycled'&&!mode&&listing.items.length>0&&<p class="bulk-entry"><a href={selectionHref(Astro.url,'page')}>Select</a></p>}
-    {mode&&listing.items.length?<BulkSelection action="recycle" mode={mode} total={listing.total} csrf={csrf} checked={mode==='all'} refused={refusedIds} warning="Published excerpts leave the public site and schedules are cancelled. Working changes and history are kept." rows={listing.items.map((item)=>({value:`excerpt:${item.id}:${item.revision}:${item.draftRevision??''}:${item.effective}`,id:item.id,label:item.title||summary(item.body)||'Untitled excerpt',detail:[stateLabel(item),item.author,item.book].filter(Boolean).join(' · ')}))}/>:listing.items.length?<ol class="admin-record-list excerpt-record-list">{listing.items.map((item)=><li class:list={{'has-draft-actions':draftsDirectory}}><a href={`/admin/excerpts/${item.id}`}><span><strong>{item.title||'Untitled excerpt'}</strong><small>{[item.author,item.book].filter(Boolean).join(' · ')||summary(item.body)}</small><small>Updated {listingDate(item.updatedAt)}</small></span><span class="admin-record-meta"><span>{stateLabel(item)}{item.uncommitted&&item.effective!=='draft'?' · pending changes':''}</span><Icon name="arrow" size={18}/></span></a>{draftsDirectory&&<DraftRowActions id={item.id} title={item.title||summary(item.body).slice(0,60)||'Untitled excerpt'} csrf={csrf} revision={item.revision} draftRevision={item.draftRevision} summary={summary(item.body)}/>}</li>)}</ol>:listing.query?<div class="admin-empty-state" role="status"><h2>No matching {draftsDirectory?'drafts':'excerpts'}</h2><p>Nothing matches “{listing.query}”. Try a different search or clear it.</p><div class="admin-empty-actions"><a href={clearSearchUrl()}>Clear search</a></div></div>:listing.status==='all'?<div class="admin-empty-state" role="status"><h2>No excerpts yet</h2><p>Compose a private draft to begin the archive.</p></div>:draftsDirectory?<div class="admin-empty-state" role="status"><h2>No drafts</h2><p>Drafts you save while composing appear here.</p></div>:<div class="admin-empty-state" role="status"><h2>No {statusLabels[listing.status]??''} excerpts</h2><p>No excerpts currently have this state.</p><div class="admin-empty-actions"><a href="/admin/excerpts">View all excerpts</a></div></div>}
+    {mode&&listing.items.length?<BulkSelection action="recycle" mode={mode} total={listing.total} csrf={csrf} checked={mode==='all'} refused={refusedIds} note="Published excerpts leave the public site and schedules are cancelled. Working changes and history are kept." rows={listing.items.map((item)=>({value:`excerpt:${item.id}:${item.revision}:${item.draftRevision??''}:${item.effective}`,id:item.id,label:item.title||summary(item.body)||'Untitled excerpt',detail:[stateLabel(item),item.author,item.book].filter(Boolean).join(' · ')}))}/>:listing.items.length?<ol class="admin-record-list excerpt-record-list">{listing.items.map((item)=><li class:list={{'has-draft-actions':draftsDirectory}}><a href={`/admin/excerpts/${item.id}`}><span><strong>{item.title||'Untitled excerpt'}</strong><small>{[item.author,item.book].filter(Boolean).join(' · ')||summary(item.body)}</small><small>Updated {listingDate(item.updatedAt)}</small></span><span class="admin-record-meta"><span>{stateLabel(item)}{item.uncommitted&&item.effective!=='draft'?' · pending changes':''}</span><Icon name="arrow" size={18}/></span></a>{draftsDirectory&&<DraftRowActions id={item.id} title={item.title||summary(item.body).slice(0,60)||'Untitled excerpt'} csrf={csrf} revision={item.revision} draftRevision={item.draftRevision} summary={summary(item.body)}/>}</li>)}</ol>:listing.query?<div class="admin-empty-state" role="status"><h2>No matching {draftsDirectory?'drafts':'excerpts'}</h2><p>Nothing matches “{listing.query}”. Try a different search or clear it.</p><div class="admin-empty-actions"><a href={clearSearchUrl()}>Clear search</a></div></div>:listing.status==='all'?<div class="admin-empty-state" role="status"><h2>No excerpts yet</h2><p>Compose a private draft to begin the archive.</p></div>:draftsDirectory?<div class="admin-empty-state" role="status"><h2>No drafts</h2><p>Drafts you save while composing appear here.</p></div>:<div class="admin-empty-state" role="status"><h2>No {statusLabels[listing.status]??''} excerpts</h2><p>No excerpts currently have this state.</p><div class="admin-empty-actions"><a href="/admin/excerpts">View all excerpts</a></div></div>}
     {listing.pageCount>1&&<nav class="admin-pagination" aria-label="Excerpt pages"><a href={pageUrl(Math.max(1,listing.page-1))} aria-disabled={listing.page<=1}>Previous</a><span>Page {listing.page} of {listing.pageCount}</span><a href={pageUrl(Math.min(listing.pageCount,listing.page+1))} aria-disabled={listing.page>=listing.pageCount}>Next</a></nav>}
   </>}
 </AdminLayout>

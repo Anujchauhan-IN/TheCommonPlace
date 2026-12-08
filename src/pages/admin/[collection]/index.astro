@@ -4,7 +4,7 @@ import BulkSelection from '../../../components/admin/BulkSelection.astro';
 import Icon from '../../../components/Icon.astro';
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import { selectionHref } from '../../../lib/bulk';
-import { applyBulkAction, loadSelectable, selectMode } from '../../../server/bulk-actions';
+import { applyBulkAction, describeBulk, loadSelectable, selectMode } from '../../../server/bulk-actions';
 import { describeSourceListing } from '../../../server/source-listing';
 import { isSourceCollection, listSourceRecords, sourceConfig } from '../../../server/source-records';
 import { issueCsrfToken, readFormDataWithinLimit, verifyCsrfToken, verifySameOrigin } from '../../../server/security';
@@ -20,20 +20,25 @@ const saved=Astro.url.searchParams.get('saved');
 let message=saved==='created'?`${config.label} created.`:saved==='updated'?`${config.label} changes saved.`:saved==='recycled'?`${config.label} moved to the recycle bin.`:saved==='restored'?`${config.label} restored.`:null;
 const recycledCount=Math.max(0,Number(Astro.url.searchParams.get('recycled'))||0);
 if(recycledCount)message=`${recycledCount} ${recycledCount===1?'record':'records'} moved to the recycle bin.`;
-// Editions are not offered for bulk recycling, and only active records can be recycled.
-const selectable=collection!=='editions'&&(Astro.url.searchParams.get('state')??'active')==='active';
+// Only active records can be recycled; every kind, editions included, can be selected.
+const selectable=(Astro.url.searchParams.get('state')??'active')==='active';
 let mode=selectable?selectMode(Astro.url):null;
 let refusedIds:string[]|null=null;
 let failedId:string|undefined;
+let failed=false;
 if(Astro.request.method==='POST'){
   const form=await readFormDataWithinLimit(Astro);
   if(!selectable||!form?.has('bulk')){Astro.response.status=400;message='Unknown form action.';}
   else if(!supabase||!verifySameOrigin(Astro)||!verifyCsrfToken(Astro,form.get('csrf'))){Astro.response.status=403;message='The form expired or came from another origin. Reload and try again.';}
   else {
     const result=await applyBulkAction(supabase,form,Astro.locals.administratorId??'','recycle');
-    if(result.ok){const back=new URL(selectionHref(Astro.url,null),Astro.url);back.searchParams.set('recycled',String(result.count));return Astro.redirect(`${back.pathname}${back.search}`,303);}
-    Astro.response.status=409;message=result.message;failedId=result.recordId;
-    refusedIds=form.getAll('item').map((value)=>typeof value==='string'?value.split(':')[1]??'':'');
+    if(result.ok){
+      // The list below is read again after this, so what was moved is gone from it and the selection starts empty.
+      const summary=describeBulk('recycle',result);message=summary.text;failed=summary.failed;if(failed)Astro.response.status=409;refusedIds=[];
+    } else {
+      Astro.response.status=409;message=result.message;failedId=result.recordId;failed=true;
+      refusedIds=form.getAll('item').map((value)=>typeof value==='string'?value.split(':')[1]??'':'');
+    }
   }
 }
 let listing=null;
@@ -50,7 +55,7 @@ const activeLabels=listing?[listing.query?`Search: ${listing.query}`:'',listing.
 
 <AdminLayout title={`${config.plural} — Administration`} heading={config.plural} csrf={csrf}>
   <a slot="header-action" class="admin-primary-action admin-header-action" href={`/admin/${collection}/new`}><Icon name="plus" size={18}/>New {config.label.toLowerCase()}</a>
-  {message&&<p class="admin-inline-notice" role="status">{message}</p>}
+  {message&&<p class="admin-inline-notice" role={failed?'alert':'status'}>{message}</p>}
   {listing&&<>
     <AdminDirectoryControls
       query={listing.query}
@@ -67,7 +72,7 @@ const activeLabels=listing?[listing.query?`Search: ${listing.query}`:'',listing.
       placeholder={`Search ${config.plural.toLowerCase()}`}
     />
     {selectable&&!mode&&listing.items.length>0&&<p class="bulk-entry"><a href={selectionHref(Astro.url,'page')}>Select</a></p>}
-    {mode&&listing.items.length?<BulkSelection action="recycle" mode={mode} total={listing.total} csrf={csrf} checked={mode==='all'} refused={refusedIds} warning="A record that is still used by others refuses the whole action." rows={listing.items.map((item)=>({value:`${collection.slice(0,-1)}:${item.id}:${item.revision}::`,id:item.id,label:item.label,detail:detailOf(item)}))}/>:listing.items.length?<ol class="admin-record-list">{listing.items.map((item)=><li><a href={`/admin/${collection}/${item.id}`}><span><strong>{item.label}</strong>{item.detail&&<small>{item.detail}</small>}{meta.get(item.id)&&<small>{meta.get(item.id)}</small>}</span><span class="admin-record-meta">{item.deletedAt?'Recycled':''}<Icon name="arrow" size={18}/></span></a></li>)}</ol>:listing.query?<div class="admin-empty-state" role="status"><h2>No matching {config.plural.toLowerCase()}</h2><p>Nothing matches “{listing.query}”. Try a different search or clear it.</p><div class="admin-empty-actions"><a href={clearSearchUrl()}>Clear search</a></div></div>:listing.state==='recycled'?<div class="admin-empty-state" role="status"><h2>No recycled {config.plural.toLowerCase()}</h2><p>Recycled {config.plural.toLowerCase()} appear here until they are restored.</p><div class="admin-empty-actions"><a href={`/admin/${collection}`}>View active {config.plural.toLowerCase()}</a></div></div>:<div class="admin-empty-state" role="status"><h2>No {config.plural.toLowerCase()} yet</h2><p>Use New {noun} above to make the first one available when composing excerpts.</p></div>}
+    {mode&&listing.items.length?<BulkSelection action="recycle" mode={mode} total={listing.total} csrf={csrf} checked={mode==='all'} refused={refusedIds} note="Only the selected records move. Anything that refers to them stays, and just loses the link." rows={listing.items.map((item)=>({value:`${collection.slice(0,-1)}:${item.id}:${item.revision}::`,id:item.id,label:item.label,detail:detailOf(item)}))}/>:listing.items.length?<ol class="admin-record-list">{listing.items.map((item)=><li><a href={`/admin/${collection}/${item.id}`}><span><strong>{item.label}</strong>{item.detail&&<small>{item.detail}</small>}{meta.get(item.id)&&<small>{meta.get(item.id)}</small>}</span><span class="admin-record-meta">{item.deletedAt?'Recycled':''}<Icon name="arrow" size={18}/></span></a></li>)}</ol>:listing.query?<div class="admin-empty-state" role="status"><h2>No matching {config.plural.toLowerCase()}</h2><p>Nothing matches “{listing.query}”. Try a different search or clear it.</p><div class="admin-empty-actions"><a href={clearSearchUrl()}>Clear search</a></div></div>:listing.state==='recycled'?<div class="admin-empty-state" role="status"><h2>No recycled {config.plural.toLowerCase()}</h2><p>Recycled {config.plural.toLowerCase()} appear here until they are restored.</p><div class="admin-empty-actions"><a href={`/admin/${collection}`}>View active {config.plural.toLowerCase()}</a></div></div>:<div class="admin-empty-state" role="status"><h2>No {config.plural.toLowerCase()} yet</h2><p>Use New {noun} above to make the first one available when composing excerpts.</p></div>}
     {listing.pageCount>1&&<nav class="admin-pagination" aria-label={`${config.plural} pages`}><a href={pageUrl(Math.max(1,listing.page-1))} aria-disabled={listing.page<=1}>Previous</a><span>Page {listing.page} of {listing.pageCount}</span><a href={pageUrl(Math.min(listing.pageCount,listing.page+1))} aria-disabled={listing.page>=listing.pageCount}>Next</a></nav>}
   </>}
 </AdminLayout>

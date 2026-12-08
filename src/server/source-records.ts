@@ -53,7 +53,12 @@ export interface SourceListItem {
 export interface SourceListResult {
   items: SourceListItem[]; total: number; page: number; pageCount: number; query: string; sort: string; state: 'active' | 'recycled' | 'all';
 }
-export interface SourceDependencies { total: number; publicImpact: number; labels: string[]; blocksRecycle: boolean }
+/**
+ * What refers to a record. Nothing here blocks recycling or deleting it: references are released, never deleted.
+ * `publicImpact` counts the public excerpts using the record; for an author, only those naming them.
+ * `publicThroughBooks`: an author may still be public because a book listing them has public excerpts.
+ */
+export interface SourceDependencies { total: number; publicImpact: number; labels: string[]; publicThroughBooks?: boolean }
 export interface SourceOptions { authors: Array<{ id: string; label: string }>; books: Array<{ id: string; label: string }> }
 export interface SaveResult { ok: boolean; id?: string; message?: string; fieldErrors?: Record<string, string[]>; values: Record<string, string | string[]> }
 
@@ -61,7 +66,7 @@ export function recordToFormValues(collection: SourceCollection, record: SourceR
   const text = (value: unknown) => typeof value === 'string' ? value : typeof value === 'number' ? String(value) : '';
   if (collection === 'authors' && 'name' in record && 'biography' in record) return { name: record.name, slug: record.slug, birth_year: text(record.birth_year), death_year: text(record.death_year), lifespan_label: text(record.lifespan_label), biography: text(record.biography) };
   if (collection === 'books' && 'work_type' in record) return { title: record.title, slug: record.slug, original_title: text(record.original_title), publication_year: text(record.publication_year), date_label: text(record.date_label), description: text(record.description), author_ids: authorIds };
-  if (collection === 'editions' && 'book_id' in record) return { book_id: record.book_id, title: text(record.title), translator: text(record.translator), publisher: text(record.publisher), publication_year: text(record.publication_year), date_label: text(record.date_label), source_url: text(record.source_url) };
+  if (collection === 'editions' && 'book_id' in record) return { book_id: record.book_id ?? '', title: text(record.title), translator: text(record.translator), publisher: text(record.publisher), publication_year: text(record.publication_year), date_label: text(record.date_label), source_url: text(record.source_url) };
   if (collection === 'topics' && 'name' in record && 'description' in record) return { name: record.name, slug: record.slug, description: text(record.description) };
   return {};
 }
@@ -150,9 +155,9 @@ export async function getSourceDependencies(client:AdminClient, collection:Sourc
     if(relations.error) throw new Error(relations.error.message);
     const bookIds=(relations.data ?? []).map((row)=>row.book_id);
     const bookExcerpts=bookIds.length ? await countRows(client.from('excerpts').select('*',{count:'exact',head:true}).in('book_id',bookIds)) : 0;
-    const visible=new Set([...(await visibleExcerptIds(client,'author_id',[id])),...(await visibleExcerptIds(client,'book_id',bookIds))]);
+    const [directPublic,throughBooks]=await Promise.all([visibleExcerptIds(client,'author_id',[id]),visibleExcerptIds(client,'book_id',bookIds)]);
     const relationshipCount=bookIds.length;
-    return {total:direct+bookExcerpts+relationshipCount,publicImpact:visible.size,labels:[`${direct} direct excerpt${direct===1?'':'s'}`,`${relationshipCount} book relationship${relationshipCount===1?'':'s'}`,`${bookExcerpts} excerpt${bookExcerpts===1?'':'s'} through books`],blocksRecycle:direct+relationshipCount>0};
+    return {total:direct+bookExcerpts+relationshipCount,publicImpact:directPublic.length,publicThroughBooks:throughBooks.length>0,labels:[`${direct} direct excerpt${direct===1?'':'s'}`,`${relationshipCount} book relationship${relationshipCount===1?'':'s'}`,`${bookExcerpts} excerpt${bookExcerpts===1?'':'s'} through books`]};
   }
   if(collection==='books'){
     const [excerpts,editions,visible]=await Promise.all([
@@ -160,18 +165,18 @@ export async function getSourceDependencies(client:AdminClient, collection:Sourc
       countRows(client.from('editions').select('*',{count:'exact',head:true}).eq('book_id',id)),
       visibleExcerptIds(client,'book_id',[id]),
     ]);
-    return {total:excerpts+editions,publicImpact:visible.length,labels:[`${excerpts} excerpt${excerpts===1?'':'s'}`,`${editions} edition${editions===1?'':'s'}`],blocksRecycle:excerpts+editions>0};
+    return {total:excerpts+editions,publicImpact:visible.length,labels:[`${excerpts} excerpt${excerpts===1?'':'s'}`,`${editions} edition${editions===1?'':'s'}`]};
   }
   if(collection==='editions'){
     const [excerpts,visible]=await Promise.all([countRows(client.from('excerpts').select('*',{count:'exact',head:true}).eq('edition_id',id)),visibleExcerptIds(client,'edition_id',[id])]);
-    return {total:excerpts,publicImpact:visible.length,labels:[`${excerpts} excerpt${excerpts===1?'':'s'}`],blocksRecycle:excerpts>0};
+    return {total:excerpts,publicImpact:visible.length,labels:[`${excerpts} excerpt${excerpts===1?'':'s'}`]};
   }
   const links=await client.from('excerpt_topics').select('excerpt_id').eq('topic_id',id);
   if(links.error) throw new Error(links.error.message);
   const excerptIds=(links.data ?? []).map((row)=>row.excerpt_id);
   let publicImpact=0;
   if(excerptIds.length){ const result=await client.from('excerpts').select('id').in('id',excerptIds).is('deleted_at',null).or(`status.eq.published,and(status.eq.scheduled,publish_at.lte.${new Date().toISOString()})`); if(result.error)throw new Error(result.error.message); publicImpact=result.data.length; }
-  return {total:excerptIds.length,publicImpact,labels:[`${excerptIds.length} excerpt relationship${excerptIds.length===1?'':'s'}`],blocksRecycle:excerptIds.length>0};
+  return {total:excerptIds.length,publicImpact,labels:[`${excerptIds.length} excerpt relationship${excerptIds.length===1?'':'s'}`]};
 }
 
 function valuesFromForm(form:FormData):Record<string,string|string[]>{
@@ -241,7 +246,6 @@ async function availableSlug(client:AdminClient,collection:'authors'|'books'|'to
 }
 function rpcErrorMessage(error:{code?:string;message:string}):string{
   if(error.code==='40001')return 'This record changed in another session. Reload before saving your work.';
-  if(error.code==='23503')return 'This source is still referenced. Reassign or remove its dependencies before recycling it.';
   if(error.code==='23505')return 'That slug or relationship already exists. Choose a unique value.';
   if(error.code==='P0002')return 'The record no longer exists.';
   return 'The change could not be saved. No content was modified.';

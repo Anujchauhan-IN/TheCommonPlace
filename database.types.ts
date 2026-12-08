@@ -346,7 +346,7 @@ export type Database = {
       }
       editions: {
         Row: {
-          book_id: string
+          book_id: string | null
           created_at: string
           date_label: string | null
           deleted_at: string | null
@@ -361,7 +361,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
-          book_id: string
+          book_id?: string | null
           created_at?: string
           date_label?: string | null
           deleted_at?: string | null
@@ -375,7 +375,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
-          book_id?: string
+          book_id?: string | null
           created_at?: string
           date_label?: string | null
           deleted_at?: string | null
@@ -792,6 +792,37 @@ export type Database = {
         }
         Relationships: []
       }
+      recycled_links: {
+        Row: {
+          created_at: string
+          extra_id: string | null
+          link_kind: string
+          owner_id: string
+          owner_type: string
+          position: number | null
+          related_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          extra_id?: string | null
+          link_kind: string
+          owner_id: string
+          owner_type: string
+          position?: number | null
+          related_id: string
+        }
+        Update: {
+          created_at?: string
+          extra_id?: string | null
+          link_kind?: string
+          owner_id?: string
+          owner_type?: string
+          position?: number | null
+          related_id?: string
+        }
+        Relationships: []
+      }
       redirects: {
         Row: {
           created_at: string
@@ -958,15 +989,15 @@ export type Database = {
     Functions: {
       admin_bulk_purge: {
         Args: { p_confirmation: string; p_items: Json; p_operation_id: string }
-        Returns: number
+        Returns: Json
       }
       admin_bulk_recycle: {
         Args: { p_items: Json; p_operation_id: string }
-        Returns: number
+        Returns: Json
       }
       admin_bulk_restore: {
         Args: { p_items: Json; p_operation_id: string }
-        Returns: number
+        Returns: Json
       }
       admin_commit_working_draft: {
         Args: {
