@@ -1,5 +1,7 @@
 ---
 import InfoPageForm from '../../../components/admin/InfoPageForm.astro';
+import InfoPage from '../../../components/InfoPage.astro';
+import { loadSiteSettings } from '../../../lib/site-settings';
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import { createPage, valuesFromForm, type PageValues } from '../../../server/info-pages-admin';
 import { issueCsrfToken, readFormDataWithinLimit, verifyCsrfToken, verifySameOrigin } from '../../../server/security';
@@ -11,6 +13,7 @@ const supabase = createRequestSupabaseClient(Astro);
 const adminId = Astro.locals.administratorId ?? '';
 let values: PageValues = { slug: '', title: '', body: '', seo_title: '', seo_description: '' };
 let message: string | null = null;
+let preview = false;
 
 if (Astro.request.method === 'POST') {
   const form = await readFormDataWithinLimit(Astro);
@@ -19,16 +22,26 @@ if (Astro.request.method === 'POST') {
     message = 'The form expired or could not be verified. Nothing was changed.';
   } else {
     values = valuesFromForm(form);
-    const result = await createPage(supabase, adminId, values);
-    if (result.ok) return Astro.redirect(`/admin/pages/${result.slug}?created=1`, 303);
-    Astro.response.status = 409;
-    message = result.message;
+    if (form.get('op') === 'preview') preview = true;
+    else {
+      const result = await createPage(supabase, adminId, values);
+      if (result.ok) return Astro.redirect(`/admin/pages/${result.slug}?created=1`, 303);
+      Astro.response.status = 409;
+      message = result.message;
+    }
   }
 }
+const settings = preview ? await loadSiteSettings(Astro) : null;
 ---
 <AdminLayout title="Add a page — Administration" heading="Add a page" csrf={csrf}>
   {message && <p class="admin-inline-notice" role="alert">{message}</p>}
   <p class="history-intro">A new page starts unpublished. Publish it from the list when it is ready; it then appears in Utilities.</p>
   <InfoPageForm action="/admin/pages/new" csrf={csrf} adminId={adminId} values={values} submitLabel="Create page" />
+  {settings && (
+    <section id="preview" class="homepage-preview" aria-labelledby="preview-heading">
+      <h2 id="preview-heading">Preview (not saved)</h2>
+      <div inert><InfoPage slug={values.slug} title={values.title} body={values.body} settings={settings} /></div>
+    </section>
+  )}
   <p><a href="/admin/pages">Back to the pages</a></p>
 </AdminLayout>

@@ -14,7 +14,7 @@ export const settingsSnapshotPath = (runId: string) => join(PRIVATE_DIR, `settin
 
 export async function openSettings(page: Page, section: Section): Promise<void> {
   for (let attempt = 1; attempt <= 4; attempt++) {
-    await visit(page, `/admin/settings?section=${section}`).catch((error: unknown) => { if (attempt === 4) throw error; });
+    await visit(page, section === 'general' ? '/admin/settings' : `/admin/pages/${section}`).catch((error: unknown) => { if (attempt === 4) throw error; });
     if (await page.locator('.settings-form').count()) return;
   }
   throw new Error('The settings page could not be loaded.');

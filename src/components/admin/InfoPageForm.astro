@@ -1,4 +1,5 @@
 ---
+import { INFO_SLUGS, infoPage, type InfoSlug } from '../../lib/site-settings';
 import type { PageValues } from '../../server/info-pages-admin';
 
 interface Props {
@@ -12,6 +13,7 @@ interface Props {
 }
 
 const { action, csrf, adminId, values, revision, submitLabel } = Astro.props;
+const builtIn = (INFO_SLUGS as readonly string[]).includes(values.slug) ? infoPage(values.slug as InfoSlug, '').builtIn.length > 0 : false;
 ---
 <form method="post" action={action} class="settings-form homepage-editor" data-page-form>
   <input type="hidden" name="csrf" value={csrf} />
@@ -21,11 +23,36 @@ const { action, csrf, adminId, values, revision, submitLabel } = Astro.props;
   <label>Address<input name="slug" required minlength="2" maxlength="60" pattern="[a-z0-9]+(-[a-z0-9]+)*" value={values.slug} aria-describedby="page-address-help" /></label>
   <p class="homepage-editor__empty" id="page-address-help">Lowercase letters, digits and single hyphens. The page will be at /address. Changing it keeps the old address working. Names the website itself uses are not available.</p>
   <label>Text<textarea name="body" rows="14" maxlength="20000">{values.body}</textarea></label>
-  <p class="homepage-editor__empty">Plain text; a blank line starts a new paragraph.</p>
+  <p class="homepage-editor__empty">Plain text; a blank line starts a new paragraph.{builtIn ? ' Left blank, the built-in text is shown.' : ''}{values.slug === 'contact' ? ' The contact address from Site settings appears below this text.' : ''}</p>
   <label>Search title (optional)<input name="seo_title" maxlength="200" value={values.seo_title} /></label>
   <label>Search description (optional)<textarea name="seo_description" rows="3" maxlength="500">{values.seo_description}</textarea></label>
   <p class="homepage-editor__empty">Left blank, the title and the first words of the text are used.</p>
   <div class="homepage-editor__actions">
+    <button type="submit" name="op" value="preview" formaction={`${action}#preview`}>Preview</button>
     <button type="submit" name="op" value="save" class="admin-primary-action">{submitLabel}</button>
   </div>
 </form>
+
+<script>
+  import { confirmDialog, confirmSubmit } from '../../lib/confirm-dialog';
+  const reset = document.querySelector('[data-page-reset]');
+  if (reset instanceof HTMLFormElement) confirmSubmit(reset, () => ({ title: 'Reset this page?', text: 'Unsaved changes are discarded and the saved page is shown again.', confirm: 'Reset' }));
+  const editor = document.querySelector('[data-page-form]');
+  // A new page starts unpublished, so only changing an existing one asks first.
+  if (editor instanceof HTMLFormElement && editor.elements.namedItem('revision')) {
+    editor.addEventListener('submit', (event) => {
+      const button = event.submitter;
+      if (!(button instanceof HTMLButtonElement) || button.value !== 'save') return;
+      event.preventDefault();
+      void confirmDialog({ title: 'Save this page?', text: 'If the page is published, the website shows the change immediately.', confirm: 'Save' }).then((yes) => {
+        if (!yes) return;
+        const field = document.createElement('input');
+        field.type = 'hidden'; field.name = 'op'; field.value = 'save';
+        editor.appendChild(field);
+        button.disabled = true;
+        editor.submit();
+      });
+    });
+    window.addEventListener('pageshow', (event) => { if (event.persisted) window.location.reload(); });
+  }
+</script>

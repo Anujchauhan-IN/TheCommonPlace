@@ -57,7 +57,7 @@ const stateOf = (page: AdminPage) => page.hidden ? 'Hidden' : page.published ? '
 ---
 <AdminLayout title="Pages — Administration" heading="Informational pages" csrf={csrf}>
   {message && <p class="admin-inline-notice" role={failed ? 'alert' : 'status'}>{message}</p>}
-  <p class="history-intro">These pages appear in the Utilities menu, in this order, while they are published and not hidden. Search, My Commonplace, Random passage and Appearance are features of the website and are not managed here. The contact address shown on a Contact page is set in Site settings.</p>
+  <p class="history-intro">These pages appear in the Utilities menu, in this order, while they are published and not hidden. Search, My Commonplace, Random passage and Appearance are features of the website and are not managed here. The contact address shown on a Contact page is set in <a href="/admin/settings">Site settings</a>.</p>
   <p class="bulk-entry"><a href="/admin/pages/new">Add a page</a></p>
   <ol class="recycle-list">
     {pages.map((page, index) => (

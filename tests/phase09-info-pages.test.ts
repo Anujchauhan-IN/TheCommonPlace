@@ -307,13 +307,13 @@ describe('the Contact page', () => {
   });
 });
 
-describe('administrator settings when a seeded page was renamed or deleted', () => {
-  it('load without the missing page instead of failing', async () => {
+describe('administrator settings and informational pages', () => {
+  it('reads only the site details, so a renamed or deleted page cannot affect it', async () => {
     const { loadAdminSettings } = await import('../src/server/site-settings-admin');
-    const answer = (data: unknown) => ({ select: () => ({ eq: () => ({ single: () => Promise.resolve({ data, error: null }) }), then: (done: (value: unknown) => unknown) => Promise.resolve(done({ data: [{ slug: 'about', body: 'B', revision: 2 }], error: null })) }) });
-    const client = { from: (table: string) => table === 'site_settings' ? answer({ brand: 'B', description: '', footer_text: '', contact_email: null, revision: 1 }) : answer(null) };
-    const loaded = await loadAdminSettings(client as unknown as SupabaseClient<Database>);
-    expect(Object.keys(loaded.pages)).toEqual(['about']);
-    expect(loaded.pages.about).toEqual({ body: 'B', revision: 2 });
+    const row = { brand: 'B', description: '', footer_text: '', contact_email: null, revision: 1 };
+    const tables: string[] = [];
+    const client = { from: (table: string) => { tables.push(table); return { select: () => ({ eq: () => ({ single: () => Promise.resolve({ data: row, error: null }) }) }) }; } };
+    expect(await loadAdminSettings(client as unknown as SupabaseClient<Database>)).toEqual({ ...row, contact_email: '' });
+    expect(tables).toEqual(['site_settings']);
   });
 });
