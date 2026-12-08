@@ -1,0 +1,138 @@
+# Manual, approval-gated deployment of main to the Cloudflare Worker. Setup and checks: docs/deployment.md.
+name: Deploy to production
+
+on:
+  # Started by hand only. Never on push, pull request or merge.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deployment at a time; a running one is never cut off half-way.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      SITE_URL: http://127.0.0.1:4321
+    steps:
+      - name: Refuse any branch but main
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Production is deployed from main only."
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - run: npm run test:e2e:signin
+      - run: npx vitest run --config harness/vitest.config.ts
+
+  # A separate, clean build with the production settings. No Cloudflare credential exists in this job.
+  build:
+    needs: verify
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      sha256: ${{ steps.pack.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Check the build settings
+        env:
+          PUBLIC_SUPABASE_URL: ${{ vars.PUBLIC_SUPABASE_URL }}
+          PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+        run: node scripts/deploy-guard.mjs variables
+      # SITE_URL is deliberately not set here: .env.production supplies it.
+      - name: Build for production
+        env:
+          PUBLIC_SUPABASE_URL: ${{ vars.PUBLIC_SUPABASE_URL }}
+          PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+        run: npm run build
+      - name: Check the build output
+        env:
+          PUBLIC_SUPABASE_URL: ${{ vars.PUBLIC_SUPABASE_URL }}
+          PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+        run: node scripts/deploy-guard.mjs build
+      # One archive, so that hidden files such as dist/client/.assetsignore travel with it.
+      - name: Pack the checked build
+        id: pack
+        run: |
+          tar -czf production-build.tgz dist .wrangler/deploy/config.json
+          echo "sha256=$(sha256sum production-build.tgz | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: production-build
+          path: production-build.tgz
+          if-no-files-found: error
+          retention-days: 3
+
+  # Waits here for the approval configured on the "production" environment. Nothing reaches Cloudflare before it.
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: production
+      url: https://digitalcommonplace.com
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: production-build
+      - name: Unpack the build that was checked
+        env:
+          EXPECTED_SHA256: ${{ needs.build.outputs.sha256 }}
+        run: |
+          echo "$EXPECTED_SHA256  production-build.tgz" | sha256sum --check
+          tar -xzf production-build.tgz
+      - name: Check that the domain already belongs to this Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node scripts/deploy-guard.mjs domain
+      # The second half of `npm run deploy`; the first half is the build job.
+      - name: Deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx --no-install wrangler deploy --message "main ${GITHUB_SHA}"
+      - name: Check that the site answers with a page
+        run: |
+          for attempt in 1 2 3 4 5 6; do
+            if curl --silent --fail --max-time 30 https://digitalcommonplace.com/ | grep -q '<title>'; then exit 0; fi
+            sleep 10
+          done
+          echo "::error::Deployed, but the homepage did not answer with a page. Check the site now."
+          exit 1
