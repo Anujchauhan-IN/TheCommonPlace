@@ -53,8 +53,12 @@ export interface SourceListItem {
 export interface SourceListResult {
   items: SourceListItem[]; total: number; page: number; pageCount: number; query: string; sort: string; state: 'active' | 'recycled' | 'all';
 }
-/** What refers to a record. Nothing here blocks recycling or deleting it: references are released, never deleted. */
-export interface SourceDependencies { total: number; publicImpact: number; labels: string[] }
+/**
+ * What refers to a record. Nothing here blocks recycling or deleting it: references are released, never deleted.
+ * `publicImpact` counts the public excerpts using the record; for an author, only those naming them.
+ * `publicThroughBooks`: an author may still be public because a book listing them has public excerpts.
+ */
+export interface SourceDependencies { total: number; publicImpact: number; labels: string[]; publicThroughBooks?: boolean }
 export interface SourceOptions { authors: Array<{ id: string; label: string }>; books: Array<{ id: string; label: string }> }
 export interface SaveResult { ok: boolean; id?: string; message?: string; fieldErrors?: Record<string, string[]>; values: Record<string, string | string[]> }
 
@@ -151,9 +155,9 @@ export async function getSourceDependencies(client:AdminClient, collection:Sourc
     if(relations.error) throw new Error(relations.error.message);
     const bookIds=(relations.data ?? []).map((row)=>row.book_id);
     const bookExcerpts=bookIds.length ? await countRows(client.from('excerpts').select('*',{count:'exact',head:true}).in('book_id',bookIds)) : 0;
-    const visible=new Set([...(await visibleExcerptIds(client,'author_id',[id])),...(await visibleExcerptIds(client,'book_id',bookIds))]);
+    const [directPublic,throughBooks]=await Promise.all([visibleExcerptIds(client,'author_id',[id]),visibleExcerptIds(client,'book_id',bookIds)]);
     const relationshipCount=bookIds.length;
-    return {total:direct+bookExcerpts+relationshipCount,publicImpact:visible.size,labels:[`${direct} direct excerpt${direct===1?'':'s'}`,`${relationshipCount} book relationship${relationshipCount===1?'':'s'}`,`${bookExcerpts} excerpt${bookExcerpts===1?'':'s'} through books`]};
+    return {total:direct+bookExcerpts+relationshipCount,publicImpact:directPublic.length,publicThroughBooks:throughBooks.length>0,labels:[`${direct} direct excerpt${direct===1?'':'s'}`,`${relationshipCount} book relationship${relationshipCount===1?'':'s'}`,`${bookExcerpts} excerpt${bookExcerpts===1?'':'s'} through books`]};
   }
   if(collection==='books'){
     const [excerpts,editions,visible]=await Promise.all([

@@ -53,7 +53,7 @@ const fields=collection==='authors' ? [
 ] : [
   {label:'Name',value:value('name')},{label:'Description',value:value('description'),multiline:true},
 ];
-const visibility=recycled?'Recycled records are excluded from public content.':dependencies?.publicImpact?`Visible through ${dependencies.publicImpact} eligible public excerpt${dependencies.publicImpact===1?'':'s'}.`:'Not publicly visible. Source records appear publicly only through eligible published excerpts.';
+const visibility=recycled?'Recycled records are excluded from public content.':dependencies?.publicImpact?`Visible through ${dependencies.publicImpact} eligible public excerpt${dependencies.publicImpact===1?'':'s'}.`:dependencies?.publicThroughBooks?'Publicly visible as an author of a book with published excerpts. No published excerpt names this author.':'Not publicly visible. Source records appear publicly only through eligible published excerpts.';
 ---
 
 <AdminLayout title={`${heading} — Administration`} heading={heading} csrf={csrf}>
