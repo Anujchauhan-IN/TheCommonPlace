@@ -8,7 +8,8 @@
 // `dump` only reads. Accounts, content, row counts and the manifest all come from ONE exported snapshot. One encrypted file is
 // written outside this repository; plaintext is never written to disk.
 // `restore` validates the whole backup before it connects, and refuses the authoritative project, a project it cannot identify,
-// a target that is not empty, an incompatible target and any damaged or incomplete backup.
+// a target that is not empty, an incompatible target and any damaged or incomplete backup. Rows, row-level security and
+// privileges are checked before the commit (scripts/restore-guard.mjs).
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash, randomBytes, X509Certificate } from 'node:crypto';
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
@@ -17,6 +18,7 @@ import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { clearTimeout, setTimeout } from 'node:timers';
 import { fileURLToPath, URL } from 'node:url';
 import { decrypt, encrypt, readPassphrase, readSecretFile } from './backup-crypto.mjs';
+import { CHECK_FAILURES, planRestore, preambleSql, TARGET_SQL, targetProblems, validationSql } from './restore-guard.mjs';
 
 const fail = (message) => { throw new Error(message); };
 
@@ -43,7 +45,7 @@ const COUNT_TABLES = { ...Object.fromEntries(COUNTED.map((name) => [name, `publi
 // Data of these tables is not backed up: ended sessions must stay ended, and rate-limit keys have no value.
 const NO_DATA = ['public.admin_sessions', 'public.abuse_limits'];
 const MANIFEST_PREFIX = '-- COMMONPLACE-MANIFEST ';
-const PRELUDE = 'set session_replication_role = replica; create schema if not exists extensions; create extension if not exists pgcrypto with schema extensions; create extension if not exists citext with schema extensions; create extension if not exists pg_trgm with schema extensions;';
+export const PRELUDE = 'set session_replication_role = replica; create schema if not exists extensions; create extension if not exists pgcrypto with schema extensions; create extension if not exists citext with schema extensions; create extension if not exists pg_trgm with schema extensions;';
 const COUNTS_SQL = `jsonb_build_object(${Object.entries(COUNT_TABLES).map(([key, table]) => `'${key}', (select count(*) from ${table})`).join(', ')})`;
 const AUTH_COLUMNS_SQL = `coalesce((select jsonb_object_agg(t, c) from (select table_name as t, jsonb_agg(column_name || ':' || data_type || ':' || is_generated order by column_name) as c from information_schema.columns where table_schema = 'auth' and table_name in ('users', 'identities', 'mfa_factors') group by table_name) s), '{}'::jsonb)`;
 // Columns the account tables must have. Empty or partial metadata (a missing table, or a role that cannot see it) is refused, never compared.
@@ -401,27 +403,35 @@ export async function restore(file, flags) {
   // The whole backup is authenticated and checked before any connection to the target is made.
   const plaintext = decrypt(readFileSync(file), readPassphrase(process.env.BACKUP_PASSPHRASE_FILE));
   const { manifest } = inspectBackup(plaintext.toString('utf8'));
+  const plan = planRestore(plaintext, NO_DATA);
 
-  const state = JSON.parse(query(env, `select jsonb_build_object('objects', (select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname in ('public', 'private') and c.relkind in ('r', 'p', 'v', 'm', 'f')), 'accounts', (select count(*) from auth.users) + (select count(*) from auth.identities) + (select count(*) from auth.mfa_factors), 'version', current_setting('server_version'), 'auth_columns', ${AUTH_COLUMNS_SQL})::text`));
+  const state = JSON.parse(query(env, `select jsonb_build_object('objects', (select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname in ('public', 'private') and c.relkind in ('r', 'p', 'v', 'm', 'f')), 'accounts', (select count(*) from auth.users) + (select count(*) from auth.identities) + (select count(*) from auth.mfa_factors), 'version', current_setting('server_version'), 'auth_columns', ${AUTH_COLUMNS_SQL}, ${TARGET_SQL})::text`));
   checkAuthColumns(state.auth_columns, 'The target database');
   if (state.objects !== 0) fail('Refusing: the target already holds tables in public or private. Restore only into an empty project.');
   if (state.accounts !== 0) fail('Refusing: the target already has accounts. Restoring would mix two sets of accounts.');
+  const problems = targetProblems(state);
+  if (problems.length) fail(`Refusing the target: ${problems.join('; ')}. Restore only into a new, empty project.`);
   if (major(state.version) < major(manifest.server_version)) fail(`Refusing: the target runs PostgreSQL ${state.version}, older than the backup's ${manifest.server_version}.`);
   if (!sameAuthColumns(state.auth_columns, manifest.auth_columns) && flags['accept-auth-schema-difference'] !== true) fail('Refusing: the target\'s auth tables differ from the source\'s (columns or types). Restoring could fail or lose data. Compare them, then repeat with --accept-auth-schema-difference if that is acceptable.');
 
   const child = spawn(psql, [...QUIET, '--single-transaction', '-c', PRELUDE, '-f', '-'], { env: childEnv(env), stdio: ['pipe', 'pipe', 'pipe'] });
-  let errors = '';
-  child.stdout.resume();
+  let errors = ''; let printed = '';
+  child.stdout.on('data', (chunk) => { printed = `${printed}${chunk}`.slice(-4000); });
   child.stderr.on('data', (chunk) => { errors = `${errors}${chunk}`.slice(-8000); });
   const finished = new Promise((resolveExit) => { child.on('error', () => resolveExit({ started: false })); child.on('close', (code, signal) => resolveExit({ started: true, code, signal })); });
   child.stdin.on('error', () => undefined);
-  child.stdin.end(plaintext);
+  const marker = `CP_RESTORE_VALIDATED_${randomBytes(8).toString('hex')}`;
+  child.stdin.write(preambleSql());
+  child.stdin.write(plan.dump);
+  child.stdin.end(validationSql(plan, marker));
   const result = await finished;
   if (!result.started) fail('psql could not be started; nothing was sent to the target.');
-  if (result.code !== 0) fail(`psql ${result.signal ? `was ended by ${result.signal}` : `exited with status ${result.code}`}. The restore ran as one transaction, so a failure before its commit keeps nothing; check that the target is still empty before trying again. ${sanitizeToolOutput(errors)}`);
+  if (result.code !== 0) fail(`psql ${result.signal ? `was ended by ${result.signal}` : `exited with status ${result.code}`}. The restore ran as one transaction, so a failure before its commit keeps nothing; check that the target is still empty before trying again. ${CHECK_FAILURES[/ERROR:\s+(CPR\d\d)/.exec(errors)?.[1]] ?? ''} ${sanitizeToolOutput(errors)}`);
+  if (!printed.includes(marker)) fail('psql ended without reporting that the restore checks ran. Treat the target as unverified and do not use it.');
   const restored = JSON.parse(query(env, `select ${COUNTS_SQL}::text`));
   const different = Object.keys(COUNT_TABLES).filter((key) => restored[key] !== manifest.counts[key]);
   if (different.length) fail(`The restore transaction committed, but these tables differ from the manifest: ${different.map((key) => `${COUNT_TABLES[key]} (${restored[key]} instead of ${manifest.counts[key]})`).join(', ')}. Do not use this target.`);
+  console.log(`Checked before the commit: the row count of all ${plan.expected.size} tables in the backup, row-level security, policies, functions, triggers, indexes, constraints, privileges and default privileges.`);
   console.log('Restored, and every table count matches the manifest. Next: re-create the retention job and the Dashboard settings (docs/supabase-phase03.md), then run the verification checks against the target. This is not yet a verified recovery until TOTP sign-in and the PostgREST checks have passed on it.');
 }
 
