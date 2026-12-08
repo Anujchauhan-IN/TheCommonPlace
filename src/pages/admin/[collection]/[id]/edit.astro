@@ -45,7 +45,7 @@ if(Astro.request.method==='POST'&&detail){
       Astro.response.status=422;
     }else if(action==='recycle'||action==='restore'){
       const result=await setSourceRecycled(supabase,collection,id,formRevision,action==='recycle');
-      if(result.ok)return Astro.redirect(collection==='editions'&&'book_id' in detail.record?editionReturn(detail.record.book_id,action==='recycle'?'recycled':'restored'):`/admin/${collection}?saved=${action==='recycle'?'recycled':'restored'}`,303);
+      if(result.ok)return Astro.redirect(collection==='editions'&&'book_id' in detail.record&&detail.record.book_id?editionReturn(detail.record.book_id,action==='recycle'?'recycled':'restored'):`/admin/${collection}?saved=${action==='recycle'?'recycled':'restored'}`,303);
       message=result.message??'The state could not be changed.';Astro.response.status=409;
     }else{Astro.response.status=400;message='Unknown form action.';}
   }

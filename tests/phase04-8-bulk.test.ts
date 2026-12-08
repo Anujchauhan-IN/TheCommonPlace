@@ -20,16 +20,16 @@ const answering = (error: { code: string; message: string; details?: string } | 
 describe('bulk actions', () => {
   it('sends the shown versions to one transactional function', async () => {
     const rpc = answering();
-    expect(await applyBulkAction(client(rpc), form([`excerpt:${id(1)}:3:9:draft`, `excerpt:${id(2)}:1::published`, `author:${id(4)}:5::`]), ADMIN, 'recycle')).toEqual({ ok: true, count: 3 });
+    expect(await applyBulkAction(client(rpc), form([`excerpt:${id(1)}:3:9:draft`, `excerpt:${id(2)}:1::published`, `author:${id(4)}:5::`]), ADMIN, 'recycle')).toMatchObject({ ok: true, count: 3, skipped: [] });
     expect(rpc).toHaveBeenCalledWith('admin_bulk_recycle', { p_items: [{ type: 'excerpt', id: id(1), revision: 3, draft_revision: 9, state: 'draft' }, { type: 'excerpt', id: id(2), revision: 1, draft_revision: null, state: 'published' }, { type: 'author', id: id(4), revision: 5 }], p_operation_id: OP });
     await applyBulkAction(client(rpc), form([`topic:${id(3)}:2::`]), ADMIN, 'restore');
     expect(rpc).toHaveBeenLastCalledWith('admin_bulk_restore', { p_items: [{ type: 'topic', id: id(3), revision: 2 }], p_operation_id: OP });
   });
 
-  it('refuses unconfirmed, oversized, duplicate or malformed selections before any database call', async () => {
+  it('refuses oversized, duplicate or malformed selections before any database call', async () => {
     const rpc = answering();
     const one = `excerpt:${id(1)}:1::draft`;
-    for (const data of [form([one], { confirmed: '' }), form([one], { admin_id: OP }), form([]), form([one, one]), form([one, 'excerpt:nope:1::draft']), form([`excerpt:${id(2)}:1::`]), form([`edition:${id(2)}:1::`])]) {
+    for (const data of [form([one], { admin_id: OP }), form([]), form([one, one]), form([one, 'excerpt:nope:1::draft']), form([`excerpt:${id(2)}:1::`])]) {
       expect((await applyBulkAction(client(rpc), data, ADMIN, 'recycle')).ok).toBe(false);
     }
     const many = Array.from({ length: 101 }, (_, n) => `excerpt:${id(n)}:1::draft`);
@@ -38,8 +38,8 @@ describe('bulk actions', () => {
     expect((await applyBulkAction(client(rpc), form(many.slice(0, 100)), ADMIN, 'recycle')).ok).toBe(true);
   });
 
-  it('reports which record caused a whole refusal without leaking details', async () => {
-    for (const [code, text] of [['40001', 'changed since'], ['23503', 'still recycled'], ['PGRST202', 'migration'], ['08006', 'Nothing was changed']] as const) {
+  it('refuses a whole request only for reasons that concern the request, without leaking details', async () => {
+    for (const [code, text] of [['22023', 'could not be accepted'], ['42501', 'no longer authorized'], ['PGRST202', 'migration'], ['08006', 'nothing was restored']] as const) {
       const result = await applyBulkAction(client(answering({ code, message: 'secret internals', details: id(1) })), form([`book:${id(1)}:1::`]), ADMIN, 'restore');
       expect(result.ok ? '' : result.message).toContain(text);
       expect(JSON.stringify(result)).not.toContain('secret');

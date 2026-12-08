@@ -133,7 +133,8 @@ export async function getExcerptOptions(client: AdminClient): Promise<ExcerptOpt
   return {
     authors: (authors.data ?? []).map((row) => ({ id: row.id, label: row.name })),
     books: (books.data ?? []).map((row) => ({ id: row.id, label: row.title, authorIds: authorIdsByBook.get(row.id) ?? [] })),
-    editions: (editions.data ?? []).map((row) => ({ id: row.id, label: row.title ?? row.publisher ?? 'Untitled edition', bookId: row.book_id })),
+    // An edition without a book cannot be chosen: an excerpt that names an edition must name its book.
+    editions: (editions.data ?? []).flatMap((row) => row.book_id ? [{ id: row.id, label: row.title ?? row.publisher ?? 'Untitled edition', bookId: row.book_id }] : []),
     topics: (topics.data ?? []).map((row) => ({ id: row.id, label: row.name })),
   };
 }

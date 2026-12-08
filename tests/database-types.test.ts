@@ -21,6 +21,7 @@ const tableNames = [
   'homepage_selections',
   'navigation_items',
   'pages',
+  'recycled_links',
   'redirects',
   'site_settings',
   'submissions',
@@ -35,7 +36,7 @@ const supabaseClientSource = readFileSync(new URL('../src/server/supabase.ts', i
 describe('authoritative Supabase database types', () => {
   it('contains the complete Phase 03 public schema', () => {
     expect(includesEveryTable).toBe(true);
-    expect(tableNames).toHaveLength(22);
+    expect(tableNames).toHaveLength(23);
   });
 
   it('contains the administrator session RPC contracts', () => {

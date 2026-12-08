@@ -27,10 +27,10 @@ const narrow = { viewport: { width: 320, height: 700 }, hasTouch: true, isMobile
 const stored = (excerptId: string) => `new Promise((resolve, reject) => { const open = indexedDB.open('commonplace-drafts', 1); open.onupgradeneeded = () => open.result.createObjectStore('drafts', { keyPath: 'key' }); open.onerror = () => reject(new Error('open failed')); open.onsuccess = () => { const write = open.result.transaction('drafts', 'readwrite'); write.objectStore('drafts').put({ key: 'k', adminId: '${ADMIN}', excerptId: '${excerptId}', copy: false }); write.oncomplete = () => { open.result.close(); resolve(true); }; }; })`;
 
 describe('bulk selection in the browser', () => {
-  it('counts the selection, asks for confirmation and posts exactly the chosen records', async () => {
+  it('counts the selection and posts exactly the chosen records without asking', async () => {
     const { page, errors, posts, submit, close } = await openPage(harness, PATH, narrow);
     const count = page.locator('[data-bulk-count]');
-    const go = page.getByRole('button', { name: 'Move to recycle bin' });
+    const go = page.getByRole('button', { name: /^Move to recycle bin/ });
     expect(await count.innerText()).toBe('0 selected');
     expect(await go.isDisabled()).toBe(true);
     expect(await page.locator('main').innerText()).toContain('This page lists 2 of 45 matching records.');
@@ -40,27 +40,15 @@ describe('bulk selection in the browser', () => {
     await page.getByRole('button', { name: 'Deselect all' }).tap();
     expect(await count.innerText()).toBe('0 selected');
     await page.locator('input[name="item"]').first().check();
-    const dialog = page.locator('dialog.confirm-dialog[open]');
-    await go.focus();
-    await page.keyboard.press('Enter');
-    expect(await dialog.innerText()).toContain('Move 1 record to the recycle bin?');
-    const box = (await dialog.boundingBox())!;
-    expect(box.x >= 0 && box.x + box.width <= 320 && Math.abs(box.x - (320 - box.x - box.width)) <= 1).toBe(true);
-    for (const control of await dialog.locator('button').all()) expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-    // The safe choice has focus; Escape declines and focus returns to what opened the modal.
-    const focused = () => page.evaluate('document.activeElement.textContent');
-    expect(await focused()).toBe('Cancel');
-    await page.keyboard.press('Escape');
-    await expect.poll(() => dialog.count()).toBe(0);
-    expect(await focused()).toBe('Move to recycle bin');
-    await go.tap();
-    await dialog.locator('[data-cancel]').tap();
-    expect(posts).toHaveLength(0);
+    // The button says how many records it will move.
+    expect(await go.innerText()).toBe('Move to recycle bin (1)');
+    expect((await go.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     expect(await page.evaluate('document.documentElement.scrollWidth')).toBeLessThanOrEqual(320);
-    await go.tap();
-    await submit(() => dialog.locator('[data-confirm]').tap());
+    // Moving to the recycle bin can be undone, so it posts at once, with no confirmation step.
+    await submit(() => go.tap());
+    expect(await page.locator('dialog.confirm-dialog').count()).toBe(0);
     expect(posts[0]?.getAll('item')).toEqual([`excerpt:${id(1)}:1::draft`]);
-    expect(posts[0]?.get('confirmed')).toBe('yes');
+    expect(posts[0]?.has('confirmed')).toBe(false);
     expect(errors).toEqual([]);
     await close();
   });
@@ -69,7 +57,7 @@ describe('bulk selection in the browser', () => {
     const { page, posts, close } = await openPage(harness, PATH, narrow);
     await page.evaluate(stored(id(2)));
     await page.getByRole('button', { name: 'Select this page' }).tap();
-    await page.getByRole('button', { name: 'Move to recycle bin' }).tap();
+    await page.getByRole('button', { name: /^Move to recycle bin/ }).tap();
     await expect.poll(() => page.locator('[data-bulk-message]').innerText()).toContain('Unsaved text on this device for: Draft number 2');
     expect(posts).toHaveLength(0);
     await close();
@@ -79,8 +67,8 @@ describe('bulk selection in the browser', () => {
     const { page, errors, posts, close } = await openPage(harness, '/admin/bin', narrow);
     // An empty reply leaves the page as it is, which is how it looks while the deletion is in progress.
     await page.route('**/admin/bin', (route) => route.request().method() === 'POST' ? route.fulfill({ status: 204 }) : route.fallback());
-    const remove = page.getByRole('button', { name: 'Delete selected permanently' });
-    const restore = page.getByRole('button', { name: 'Restore selected' });
+    const remove = page.getByRole('button', { name: /^Delete permanently/ });
+    const restore = page.getByRole('button', { name: /^Restore/ });
     const dialog = page.locator('dialog.confirm-dialog[open]');
     expect(await remove.isDisabled()).toBe(true);
     await page.getByRole('button', { name: 'Select this page' }).tap();
@@ -88,6 +76,7 @@ describe('bulk selection in the browser', () => {
     expect((await remove.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await remove.tap();
     expect(await dialog.innerText()).toContain('Delete 2 records permanently?');
+    expect(await dialog.innerText()).toContain('Anything that refers to them stays');
     await dialog.locator('input').fill('delete');
     expect(await dialog.locator('[data-confirm]').isDisabled()).toBe(true);
     await dialog.locator('[data-cancel]').tap();
@@ -110,11 +99,11 @@ describe('bulk selection in the browser', () => {
     await close();
   });
 
-  it('still restores the selection without the typed word', async () => {
+  it('restores the selection at once, without a dialog or the typed word', async () => {
     const { page, posts, submit, close } = await openPage(harness, '/admin/bin', narrow);
     await page.getByRole('button', { name: 'Select this page' }).tap();
-    await page.getByRole('button', { name: 'Restore selected' }).tap();
-    await submit(() => page.locator('dialog.confirm-dialog[open] [data-confirm]').tap());
+    await submit(() => page.getByRole('button', { name: /^Restore/ }).tap());
+    expect(await page.locator('dialog.confirm-dialog').count()).toBe(0);
     expect(Object.fromEntries(posts[0] ?? [])).toMatchObject({ bulk: 'restore', confirmation: '' });
     await close();
   });

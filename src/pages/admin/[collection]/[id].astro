@@ -31,7 +31,7 @@ if(Astro.request.method==='POST'&&detail){
     if(!Number.isSafeInteger(revision)||revision<1){Astro.response.status=422;message='The revision token is invalid. Reload before continuing.';}
     else if(action==='recycle'||action==='restore'){
       const result=await setSourceRecycled(supabase,collection,id,revision,action==='recycle');
-      if(result.ok)return Astro.redirect(collection==='editions'&&'book_id' in detail.record?editionReturn(detail.record.book_id,action==='recycle'?'recycled':'restored'):`/admin/${collection}?saved=${action==='recycle'?'recycled':'restored'}`,303);
+      if(result.ok)return Astro.redirect(collection==='editions'&&'book_id' in detail.record&&detail.record.book_id?editionReturn(detail.record.book_id,action==='recycle'?'recycled':'restored'):`/admin/${collection}?saved=${action==='recycle'?'recycled':'restored'}`,303);
       Astro.response.status=409;message=result.message??'The state could not be changed.';
     }else{Astro.response.status=400;message='Unknown form action.';}
   }
@@ -68,6 +68,6 @@ const visibility=recycled?'Recycled records are excluded from public content.':d
     editHref={recycled?null:`/admin/${collection}/${id}/edit`}
     editLabel={`Edit ${config.label.toLowerCase()}`}
   >
-    {dependencies&&<section class="admin-record-lifecycle" aria-labelledby="record-lifecycle-heading"><h2 id="record-lifecycle-heading">Record lifecycle</h2><form method="post" data-confirm-title={recycled?'Restore this record?':'Move to recycle bin?'} data-confirm-text={recycled?`“${heading}” becomes active again.`:`“${heading}” moves to the recycle bin. It can be restored.`} data-confirm-label={recycled?'Restore':'Move to recycle bin'}><input type="hidden" name="csrf" value={csrf}/><input type="hidden" name="revision" value={record.revision}/><input type="hidden" name="action" value={recycled?'restore':'recycle'}/><button class={recycled?'admin-secondary-button':'admin-danger-button'} type="submit" disabled={!recycled&&dependencies.blocksRecycle}>{recycled?'Restore record':'Move to recycle bin'}</button>{!recycled&&dependencies.blocksRecycle&&<p>Recycling is blocked until these relationships are reassigned or removed.</p>}</form></section>}
+    {dependencies&&<section class="admin-record-lifecycle" aria-labelledby="record-lifecycle-heading"><h2 id="record-lifecycle-heading">Record lifecycle</h2><form method="post"><input type="hidden" name="csrf" value={csrf}/><input type="hidden" name="revision" value={record.revision}/><input type="hidden" name="action" value={recycled?'restore':'recycle'}/><button class={recycled?'admin-secondary-button':'admin-danger-button'} type="submit">{recycled?'Restore record':'Move to recycle bin'}</button>{!recycled&&<p>Only this {config.label.toLowerCase()} moves to the recycle bin. {dependencies.total>0?`Records that refer to it (${dependencies.labels.join(', ')}) stay and lose the link; restoring it puts the link back where it is still valid.`:'Nothing refers to it.'}</p>}</form></section>}
   </AdminRecordDetails>}
 </AdminLayout>

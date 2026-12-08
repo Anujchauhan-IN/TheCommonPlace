@@ -1,7 +1,7 @@
 /**
  * Bulk permanent deletion. Creates its own records, recycles them and deletes only those.
- * A referenced source cannot be recycled, so the interface never puts a record and its dependency in the bin together;
- * dependency refusal and mid-batch rollback are covered by supabase/tests/phase05_bulk_purge.sql instead.
+ * Records are independent: a referenced source can be recycled and deleted, and
+ * per-record skipping is covered by supabase/tests/independent_deletion.sql.
  * Runs only with E2E_MUTATE=yes and E2E_RUN_ID. Steps run in order.
  */
 import type { Browser } from '@playwright/test';
@@ -36,7 +36,7 @@ describe.skipIf(!mutation)('bulk permanent deletion (creates and deletes its own
   const sorted = (...keys: (keyof typeof ids)[]) => keys.map((key) => ids[key]).sort();
   const everything = () => sorted('author', 'book', 'edition', 'topic', 'spare', 'excerpt');
   const dialog = () => session.page.locator('dialog.confirm-dialog[open]');
-  const remove = () => session.page.getByRole('button', { name: 'Delete selected permanently' });
+  const remove = () => session.page.getByRole('button', { name: /^Delete permanently/ });
   /** Confirms deletion only when exactly the expected records of this run are checked. */
   const confirmDeletion = async (...keys: (keyof typeof ids)[]) => {
     expect(await checked()).toEqual(sorted(...keys));
@@ -46,11 +46,6 @@ describe.skipIf(!mutation)('bulk permanent deletion (creates and deletes its own
     await dialog().locator('input[name="typed"]').fill('DELETE');
     await Promise.all([session.page.waitForResponse((reply) => reply.request().method() === 'POST', { timeout: 120_000 }), accept(session.page)]);
     await session.page.waitForLoadState('networkidle');
-  };
-  const refusal = async () => {
-    const notice = session.page.locator('.admin-inline-notice[role="alert"]');
-    await notice.waitFor({ timeout: 120_000 });
-    return notice.innerText();
   };
   beforeAll(async () => {
     await requireServer();
@@ -101,15 +96,18 @@ describe.skipIf(!mutation)('bulk permanent deletion (creates and deletes its own
     expect(await listed()).toEqual(everything());
   });
 
-  it('refuses the whole selection when one record was restored meanwhile', async () => {
+  it('deletes the rest and skips the record that was restored meanwhile', async () => {
     const { page, context } = session;
     await openBin();
     await select(page, ledger, [ids.excerpt, ids.spare]);
     const other = await context.newPage();
     try { await restoreFromBin(other, 'topic', ids.spare, marker); } finally { await other.close(); }
     await confirmDeletion('excerpt', 'spare');
-    expect(await refusal()).toContain('nothing was deleted');
-    expect((await visit(page, `/admin/excerpts/${ids.excerpt}`))?.status()).toBe(200);
+    const notice = session.page.locator('.admin-inline-notice');
+    await notice.waitFor({ timeout: 120_000 });
+    expect(await notice.innerText()).toContain('1 record deleted permanently');
+    expect(await notice.innerText()).toContain('skipped');
+    expect((await visit(page, `/admin/topics/${ids.spare}`))?.status(), 'the restored topic is untouched').toBe(200);
     await recycleSource(page, ledger, 'topic', ids.spare);
   });
 

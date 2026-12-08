@@ -15,10 +15,10 @@ const ok = () => vi.fn(() => Promise.resolve({ data: {}, error: null }));
 
 describe('recycle bin listing', () => {
   it('asks the database for one page of the selected type and search', async () => {
-    const rpc = vi.fn(() => Promise.resolve({ data: [{ entity_type: 'book', id: ID, label: 'A Book', detail: 'a-book', deleted_at: '2026-12-02T10:00:00Z', revision: 4, blockers: 2, total: 41 }], error: null }));
+    const rpc = vi.fn(() => Promise.resolve({ data: [{ entity_type: 'book', id: ID, label: 'A Book', detail: 'a-book', deleted_at: '2026-12-02T10:00:00Z', revision: 4, blockers: 0, total: 41 }], error: null }));
     const listing = await listRecycleBin(client(rpc), new URL('http://x/admin/recycle?q=%20book%20&type=book&page=2'));
     expect(rpc).toHaveBeenCalledWith('admin_recycle_bin', { p_query: 'book', p_type: 'book', p_limit: 20, p_offset: 20 });
-    expect(listing).toMatchObject({ total: 41, page: 2, pageCount: 3, type: 'book', items: [{ type: 'book', label: 'A Book', blockers: 2, revision: 4 }] });
+    expect(listing).toMatchObject({ total: 41, page: 2, pageCount: 3, type: 'book', items: [{ type: 'book', label: 'A Book', revision: 4 }] });
     const unknown = await listRecycleBin(client(rpc), new URL('http://x/admin/recycle?type=widget&page=-1'));
     expect(unknown).toMatchObject({ type: '', page: 1 });
     expect(hrefFor({ type: 'edition', id: ID })).toBe(`/admin/editions/${ID}`);
@@ -44,7 +44,7 @@ describe('recycle bin actions', () => {
   });
 
   it('explains refusals without leaking details', async () => {
-    for (const [code, text] of [['23503', 'still use'], ['40001', 'changed'], ['55000', 'Only a recycled'], ['PGRST202', 'migration'], ['08006', 'trying again is safe']] as const) {
+    for (const [code, text] of [['23503', 'trying again is safe'], ['42501', 'no longer authorized'], ['40001', 'changed'], ['55000', 'Only a recycled'], ['PGRST202', 'migration'], ['08006', 'trying again is safe']] as const) {
       const rpc = vi.fn(() => Promise.resolve({ data: null, error: { code, message: 'secret internals' } }));
       const result = await applyBinAction(client(rpc), form(base), ADMIN);
       expect(result.ok).toBe(false);
