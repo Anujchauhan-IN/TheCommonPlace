@@ -7,9 +7,15 @@ supabase/.temp/
 .env.*
 !.env.example
 !.env.test
+!.env.production
+# Wrangler local secrets files.
+.dev.vars
+.dev.vars.*
 coverage/
 playwright-report/
 test-results/
 .verification/
 REPORT.md
 .DS_Store
+# Screenshots and notes used while debugging; they can show private dashboards.
+debug/

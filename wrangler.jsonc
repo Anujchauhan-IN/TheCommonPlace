@@ -1,0 +1,16 @@
+// Cloudflare Worker settings kept in source control. `npm run build` merges this with the Astro adapter's defaults
+// (entry point and static assets) and writes the deployable file to dist/server/wrangler.json. Never edit that one.
+// No secrets belong here: a KV namespace ID is an identifier, not a credential.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "the-commonplace",
+  "compatibility_date": "2026-11-23",
+  // The permanent address. It must match SITE_URL in .env.production.
+  "routes": [{ "pattern": "digitalcommonplace.com", "custom_domain": true }],
+  // Fallback address. Stated explicitly: with `routes` present it would otherwise be switched off.
+  "workers_dev": true,
+  // The build set this by itself before this file existed; declared so that it stays on.
+  "observability": { "enabled": true },
+  // Production sessions. Namespace: THECOMMONPLACE_SESSIONS.
+  "kv_namespaces": [{ "binding": "SESSION", "id": "8fd6a6550c3e49a48dcdb0616fe9c41c" }]
+}
