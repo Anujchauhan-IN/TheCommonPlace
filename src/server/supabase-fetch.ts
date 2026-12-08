@@ -145,7 +145,9 @@ export function createSupabaseFetch(trace?: SupabaseFetchTrace): typeof fetch {
         errorName: null,
         errorCode: null,
       });
-      return new Response(body, {
+      // These statuses may not carry a body at all; sign-out answers 204. Passing even an empty one throws, which would stop
+      // the library from clearing the sign-in cookies.
+      return new Response([204, 205, 304].includes(response.status) ? null : body, {
         status: response.status,
         statusText: response.statusText,
         headers: response.headers,

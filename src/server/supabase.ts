@@ -44,11 +44,29 @@ function readRequestCookies(request: Request): { name: string; value: string }[]
   }).filter(({ name }) => name.length > 0);
 }
 
-function cookieAdapter(request: Request, cookies: AstroCookies) {
+/** The database ends an administrator session 12 hours after it starts; the browser keeps the cookie no longer than that. */
+export const AUTH_COOKIE_MAX_AGE = 12 * 60 * 60;
+
+/**
+ * Only the server reads the sign-in cookies, so scripts never may. `lax` still sends them when the administrator follows a
+ * link in, such as the password-recovery email, and not with another site's form posts. A removal (age 0) stays a removal.
+ */
+export function authCookieOptions(options: CookieOptionsWithName, url: URL) {
+  return {
+    ...options,
+    path: options.path ?? '/',
+    httpOnly: true,
+    sameSite: 'lax' as const,
+    secure: import.meta.env.PROD || url.protocol === 'https:',
+    maxAge: options.maxAge === 0 ? 0 : AUTH_COOKIE_MAX_AGE,
+  };
+}
+
+function cookieAdapter(request: Request, cookies: AstroCookies, url: URL) {
   return {
     getAll: () => readRequestCookies(request),
     setAll: (values: { name: string; value: string; options: CookieOptionsWithName }[]) => {
-      for (const { name, value, options } of values) cookies.set(name, value, { ...options, path: options.path ?? '/' });
+      for (const { name, value, options } of values) cookies.set(name, value, authCookieOptions(options, url));
     },
   };
 }
@@ -58,7 +76,7 @@ export function createRequestSupabaseClient(context: APIContext, trace?: Supabas
   if (!configuration) return null;
   return createServerClient<Database>(configuration.url, configuration.publishableKey, {
     global: { fetch: createSupabaseFetch(trace) },
-    cookies: cookieAdapter(context.request, context.cookies),
+    cookies: cookieAdapter(context.request, context.cookies, context.url),
   });
 }
 
