@@ -1,5 +1,7 @@
 # Phase 09 verification report
 
+> **Note added 8 December 2026.** This document is kept as written. Since then, deletion became independent per record (no blocking by references; bulk actions are no longer all-or-nothing), and release verification uses Chromium only, so Firefox and WebKit are no longer requirements. Current rules: `project-plan.md` 3.11; current state: `PROGRESS.md`.
+
 4 December 2026, updated 6 December 2026. Plan: `docs/phase09-verification-plan.md`. Code: uncommitted working tree on `5d91cf5`. Target: `npm run dev` on localhost with the configured Supabase project, unless stated. **Phase 09 is not complete.**
 
 ## Results

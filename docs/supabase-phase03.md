@@ -335,7 +335,28 @@ Back up first, and apply before running the Phase 04.4 application code. Follow 
 
 ## Backups and recovery
 
-**Status (6 December 2026): tooling and procedure exist and are tested against stand-in PostgreSQL tools only. No backup has been taken from the project and no restore drill has been run. Recovery is unverified, and nothing here may be described as a working recovery until a dump has been taken and a drill has succeeded.**
+**Status (8 December 2026, from the repository only; Google Drive and GitHub were not accessed).** The operator reports that the production backup is maintained in Google Drive. This document also records an uploaded manual backup that passed `rclone check` (undated). The weekly workflow is on `main`; whether its secrets are set and whether any run has succeeded is not recorded here. No restore drill has been run, so no backup has been shown to restore.
+
+**Restore safety (8 December 2026, tested on stand-ins and synthetic data only; no Supabase restore has been run).** `dump`, `verify`, the backup format, the schedule and the Google Drive upload are unchanged. `restore` (`scripts/restore-guard.mjs`) now:
+- omits the one top-level `CREATE SCHEMA public;` and refuses a backup without exactly one;
+- removes the restoring role's existing default grants in `public` for `anon`, `authenticated`, `service_role` and `PUBLIC` before loading (the dump's own grants and default privileges then apply), and refuses other or global default privileges;
+- refuses a target with a `private` schema or any object in `public`, or where `anon`, `authenticated` or `service_role` has powers or memberships it must not have;
+- runs each `ALTER DEFAULT PRIVILEGES` statement where the restoring role may; otherwise (`supabase_admin`) leaves it out only if the target already holds exactly the same, and refuses if not;
+- checks, inside the one transaction, so that a failure keeps nothing (codes `CPR01`–`CPR07`): row counts of every table; row-level security; policy definitions; function definitions and security properties; triggers and whether enabled; indexes; constraints; privileges on objects and both schemas; default privileges.
+
+`tests/restore-engine.test.ts` runs this on an in-memory PostgreSQL 17 (`@electric-sql/pglite` 0.4.6, pinned because newer lines are PostgreSQL 18 and later) with the project's migrations and a real `pg_dump`. It is not a Supabase restore.
+
+**Not checked after a restore:** columns, column defaults and NOT NULL; type labels; sequence settings and values; extension versions; anything outside `public` and `private`. Role attributes and memberships are not in the backup: only unsafe settings of the three API roles are refused.
+
+**Known gaps:**
+- After a restore, run `notify pgrst, 'reload schema';` on the target: the restore does not trigger it, and the REST API answers `PGRST205` until then (seen in the 8 December 2026 drill; see PROGRESS.md).
+- A new project whose `supabase_admin` default privileges differ from the source's is refused (`CPR06`), and the restoring role cannot change them.
+- A new project that already has a function in `public` is refused.
+- `verify` does not check `recycled_links`, `excerpt_search` or migration history rows (restore does).
+- Backups taken before `20261207100110` was applied contain no `recycled_links` table.
+- A run that never starts (schedule disabled, Actions off) raises no alert.
+
+**Earlier status (6 December 2026), superseded where it conflicts with the above: tooling and procedure exist and are tested against stand-in PostgreSQL tools only. No backup has been taken from the project and no restore drill has been run. Recovery is unverified, and nothing here may be described as a working recovery until a dump has been taken and a drill has succeeded.**
 
 ### What the Free plan provides
 The operator confirmed in the Dashboard that the project is on the Free plan with no scheduled backups. Supabase documents Free projects as having no managed backups and recommends regular exports with off-site copies; daily backups start on Pro and point-in-time recovery is a paid add-on. Until the plan changes, the weekly operator dump below is the only recovery path. Dashboard restore and point-in-time recovery are **not available**; that is an accepted limitation, not a verified capability.
@@ -400,7 +421,7 @@ Retention of manual backups: the four latest weekly backups and one monthly back
 | Already in place (nothing to repeat) | Still to do in GitHub |
 |---|---|
 | The `gdrive` rclone remote, authorised on the Android device | Add the six secrets below (`RCLONE_CONF` is copied from that remote, no new Google setup) |
-| The folder `gdrive:TheCommonplace-Backups`, holding an uploaded and verified encrypted backup and manifest (`rclone check`: 0 differences, 2 matching files) | Merge the workflow into `main` (it only runs from `main`) |
+| The folder `gdrive:TheCommonplace-Backups`, holding an uploaded and verified encrypted backup and manifest (`rclone check`: 0 differences, 2 matching files) | Merge the workflow into `main` (it only runs from `main`): done, it is on `main` |
 | The backup scripts, passphrase, Supabase CA certificate and session-pooler URL used for manual backups | Run the workflow once by hand and check the result |
 
 **Google Drive authentication.** The workflow uses the existing `gdrive` remote. No new OAuth client, rclone remote or Drive folder is created. GitHub cannot read the Android device, so the remote's configuration is copied once into the `RCLONE_CONF` secret. The workflow writes it to an owner-only file on the runner for the length of the job and deletes it afterwards. It needs only the `[gdrive]` section.
@@ -455,7 +476,7 @@ A failure at any step fails the run (GitHub emails the repository's notification
 ```
 node scripts/backup.mjs restore <file>.sql.enc --target-ref <ref> --confirm [--accept-auth-schema-difference]
 ```
-Order of checks: arguments; URL, TLS and project reference; the target is not the authoritative project (and the authoritative project is identifiable); the **whole** backup is authenticated and checked (manifest, structure, both dumps ended, every table's rows against the manifest, no session data) — all before any connection to the target; then the target must hold no tables in `public` or `private`, no accounts, a PostgreSQL version not older than the backup's, and the same `auth` columns as the source (otherwise refused unless the flag is given). The restore runs in one `psql` transaction with `session_replication_role = replica` (needed so triggers and constraint ordering do not interfere with a data load; it also means constraints are not checked while loading, so only restore backups made by this tool, which are validated first). If the target's role may not set it, the transaction fails and keeps nothing; that is one of the things the drill must establish. `psql` output is never shown: it runs with SQLSTATE-only error verbosity and no context, and only error codes and `psql:`/`pg_dump:` headline lines are printed, because failing rows can contain password hashes and MFA secrets. After a successful transaction, every table count is compared with the manifest.
+Order of checks: arguments; URL, TLS and project reference; the target is not the authoritative project (and the authoritative project is identifiable); the **whole** backup is authenticated and checked (manifest, structure, both dumps ended, every table's rows against the manifest, no session data) — all before any connection to the target; then the target must hold no `private` schema, no object in `public`, no accounts, a PostgreSQL version not older than the backup's, and the same `auth` columns as the source (otherwise refused unless the flag is given). The restore runs in one `psql` transaction with `session_replication_role = replica` (needed so triggers and constraint ordering do not interfere with a data load; it also means constraints are not checked while loading, so only restore backups made by this tool, which are validated first). If the target's role may not set it, the transaction fails and keeps nothing; that is one of the things the drill must establish. `psql` output is never shown: it runs with SQLSTATE-only error verbosity and no context, and only error codes and `psql:`/`pg_dump:` headline lines are printed, because failing rows can contain password hashes and MFA secrets. After a successful transaction, every table count is compared with the manifest.
 After a restore: re-create the retention job, apply the Dashboard settings listed above, and run the checks in the drill.
 
 ### Restore drill (not yet run)

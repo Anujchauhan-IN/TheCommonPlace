@@ -39,6 +39,7 @@
 - Put pages in `src/pages`, shared UI in `src/components`, layouts in `src/layouts`, validation/config in `src/config`, domain/data code in `src/lib`, and server-only code in `src/server`.
 - Unit tests live in `tests`; Playwright tests live in `e2e`. Database migrations will live in `supabase/migrations` from Phase 03.
 - Required scripts: `dev`, `dev:cloudflare`, `build`, `preview`, `check`, `test`, `test:e2e`, `lint`.
+- `test:e2e:auth` (and `e2e:*`) act on the configured Supabase project with a saved administrator session: never run them without the operator's explicit approval. `test:e2e:signin` is the stand-in suite that CI runs.
 - Keep dependencies minimal and verify current peer/engine compatibility before adding any.
 
 ## Android/Acode/Termux
@@ -47,7 +48,7 @@
 - `npm run dev:cloudflare` uses `astro.config.mjs` for Cloudflare-specific local verification on supported hosts. `npm run build` always uses the Cloudflare production adapter.
 - Keep server code adapter-neutral where practical. Future request-scoped Supabase clients must use standard Astro request/cookie boundaries and the same validated environment variables in both development modes.
 - Avoid desktop-only scripts, global package assumptions, Docker requirements, and unnecessary native dependencies.
-- Use `npm ci` after the lockfile exists. Database tests against the shared Supabase project must use uniquely named records and transaction rollback; never run destructive, backup-restore, Auth-user lifecycle or MFA-reset tests against it. Run Chromium/Firefox/WebKit where supported and report unrun checks explicitly.
+- Use `npm ci` after the lockfile exists. Database tests against the shared Supabase project must use uniquely named records and transaction rollback; never run destructive, backup-restore, Auth-user lifecycle or MFA-reset tests against it. Release verification uses Chromium only; Firefox and WebKit are not testing requirements (operator decision, 8 December 2026). Report unrun checks explicitly.
 
 ## Filesystem safety (permanent)
 On this device `/bin/rm` (what plain `rm` runs) is a custom script that deletes **through** directory symlinks, even without `-r`. On 3 December 2026 removing a scratchpad link emptied this project's `node_modules`.
