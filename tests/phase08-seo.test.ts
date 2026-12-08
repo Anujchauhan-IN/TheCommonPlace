@@ -88,7 +88,7 @@ describe('source metadata labels', () => {
 });
 
 const excerpt = (id: string, author: string | null, book: string | null) => ({ id, slug: id, author_id: author, book_id: book, publish_at: '2026-01-02T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' });
-const base: SitemapRows = { excerpts: [], authors: [], books: [], topics: [], bookAuthors: [], excerptTopics: [], pages: ['about', 'editorial-policy', 'privacy'] };
+const base: SitemapRows = { excerpts: [], authors: [], books: [], topics: [], excerptTopics: [], pages: ['about', 'editorial-policy', 'privacy'] };
 const paths = (rows: SitemapRows) => sitemapEntries(rows).map((entry) => entry.path);
 
 describe('sitemap', () => {
@@ -111,13 +111,12 @@ describe('sitemap', () => {
       authors: [{ id: 'first', slug: 'first' }, { id: 'second', slug: 'second' }, { id: 'solo', slug: 'solo' }, { id: 'unused', slug: 'unused' }],
       books: [{ id: 'work', slug: 'work' }, { id: 'bare', slug: 'bare' }],
       topics: [{ id: 'topic', slug: 'topic' }, { id: 'hidden', slug: 'hidden' }],
-      bookAuthors: [{ book_id: 'work', author_id: 'first' }, { book_id: 'work', author_id: 'second' }],
       // The second link belongs to a passage that is not public.
       excerptTopics: [{ excerpt_id: 'one', topic_id: 'topic' }, { excerpt_id: 'draft', topic_id: 'hidden' }],
     };
     const listed = paths(rows);
-    expect(listed).toEqual(expect.arrayContaining(['/', '/excerpts', '/authors/first', '/authors/second', '/authors/solo', '/books/work', '/topics/topic', '/excerpts/one']));
-    for (const absent of ['/authors/unused', '/books/bare', '/topics/hidden', '/search', '/saved', '/random']) expect(listed).not.toContain(absent);
+    expect(listed).toEqual(expect.arrayContaining(['/', '/excerpts', '/authors/solo', '/books/work', '/topics/topic', '/excerpts/one']));
+    for (const absent of ['/authors/first', '/authors/second', '/authors/unused', '/books/bare', '/topics/hidden', '/search', '/saved', '/random']) expect(listed).not.toContain(absent);
     expect(new Set(listed).size).toBe(listed.length);
     expect(sitemapEntries(rows).find((entry) => entry.path === '/excerpts/one')?.lastModified).toBe('2026-01-02T00:00:00.000Z');
   });

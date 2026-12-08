@@ -3,14 +3,14 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import HomepageEditor from '../src/pages/admin/homepage.astro';
 import { engine, openPage, startHarness, type Harness } from './support';
 
-const { ids } = vi.hoisted(() => ({ ids: { one: '40000000-0000-4000-8000-000000000001', two: '40000000-0000-4000-8000-000000000002', author: '40000000-0000-4000-8000-000000000003' } }));
+const { ids } = vi.hoisted(() => ({ ids: { one: '40000000-0000-4000-8000-000000000001', two: '40000000-0000-4000-8000-000000000002', author: '40000000-0000-4000-8000-000000000003', coauthor: '40000000-0000-4000-8000-000000000004' } }));
 vi.mock('../src/server/supabase', () => ({ createRequestSupabaseClient: () => ({}), createPublicSupabaseClient: () => null }));
 vi.mock('../src/lib/content-repository', () => {
   const author = { id: ids.author, slug: 'writer', name: 'A Writer' };
   const excerpts = [ids.one, ids.two].map((id, index) => ({ id, slug: `passage-${index}`, body: `Passage ${index} ${'unbroken'.repeat(12)}`, authorSlug: 'writer', bookSlug: '', topicSlugs: [], publishedOrder: index }));
   return { loadPublicArchive: () => Promise.resolve({
-    excerpts, authors: [author], books: [], getExcerptById: (id: string) => excerpts.find((item) => item.id === id),
-    getAuthorById: (id: string) => id === author.id ? author : undefined, getBookById: () => undefined, getExcerptAuthor: () => author,
+    excerpts, authors: [author, { id: ids.coauthor, slug: 'co-writer', name: 'Only A Co-writer' }], books: [], getExcerptById: (id: string) => excerpts.find((item) => item.id === id),
+    getAuthorById: (id: string) => id === author.id ? author : undefined, getExcerptsByAuthor: (slug: string) => excerpts.filter((item) => item.authorSlug === slug), getBookById: () => undefined, getExcerptAuthor: () => author,
     getExcerptBook: () => ({ slug: '', title: '', authorSlugs: [], workType: 'other' }), getBookAuthors: () => [],
   }) };
 });
@@ -56,6 +56,13 @@ describe('homepage editor', () => {
     const section = page.locator('#section-long-reading');
     await section.getByRole('button', { name: 'Show excerpt options' }).tap();
     expect(await section.locator(`input[value="${ids.one}"]`).isDisabled()).toBe(true);
+    await close();
+  });
+
+  it('offers the author spotlight only authors a public passage names', async () => {
+    const { page, close } = await openPage(harness, PATH, narrow);
+    const offered = await page.locator('#section-author input[name="entity_author"]').evaluateAll((inputs) => inputs.map((input) => (input as HTMLInputElement).value).filter(Boolean));
+    expect(offered).toEqual([ids.author]);
     await close();
   });
 

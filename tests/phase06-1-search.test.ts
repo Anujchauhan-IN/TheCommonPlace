@@ -68,8 +68,8 @@ describe('attribution', () => {
     expect(archive.getExcerptBook(bare!).title).toBe('');
   });
 
-  it('lists a passage under every author of its work', () => {
-    expect(archive.getExcerptsByAuthor('second').map((item) => item.slug)).toEqual(['worked']);
-    expect(archive.getExcerptAuthor(archive.excerpts[1]!).name).toBe('First');
+  it('does not list or name a passage under the authors of its work', () => {
+    expect(archive.getExcerptsByAuthor('second')).toEqual([]);
+    expect(archive.getExcerptAuthor(archive.excerpts[1]!).name).toBe('');
   });
 });

@@ -90,7 +90,7 @@ describe('shared reads', () => {
     const context = {} as Parameters<typeof loadExcerptSubset>[0];
     const archive = await loadExcerptSubset(context, ['2', 'withdrawn', '1'], true);
     expect(database.requests).toEqual(['excerpts']);
-    expect(archive.excerpts.map((item) => [item.slug, item.authorName, item.bookTitle, item.topicSlugs, item.translator])).toEqual([['two', 'Ada', '', [], undefined], ['one', 'Ada', 'Work', ['art'], 'T']]);
+    expect(archive.excerpts.map((item) => [item.slug, item.authorName, item.bookTitle, item.topicSlugs, item.translator])).toEqual([['two', 'Ada', '', [], undefined], ['one', '', 'Work', ['art'], 'T']]);
     expect(archive.getBook('work')?.authorSlugs).toEqual(['ada']);
     expect([archive.authors.length, archive.topics.length]).toEqual([1, 1]);
   });

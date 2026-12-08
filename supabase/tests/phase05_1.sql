@@ -33,9 +33,10 @@ insert into public.authors(id,slug,name) values(current_setting('p051.author')::
 insert into public.books(id,slug,title) values(current_setting('p051.book')::uuid,'p051-book','P051 Book');
 insert into public.book_authors(book_id,author_id,position) values(current_setting('p051.book')::uuid,current_setting('p051.author')::uuid,0);
 insert into public.topics(id,slug,name) values(current_setting('p051.topic')::uuid,'p051-topic','P051 Topic');
-insert into public.excerpts(id,slug,body,status,book_id,publish_at,first_published_at) values
-  (current_setting('p051.live')::uuid,'p051-live','P051 live passage','published',current_setting('p051.book')::uuid,now()-interval '1 day',now()-interval '1 day'),
-  (current_setting('p051.live2')::uuid,'p051-live-two','P051 second passage','published',null,now()-interval '1 day',now()-interval '1 day');
+-- The first passage names the author itself; belonging to the author's book would not be enough.
+insert into public.excerpts(id,slug,body,status,book_id,author_id,publish_at,first_published_at) values
+  (current_setting('p051.live')::uuid,'p051-live','P051 live passage','published',current_setting('p051.book')::uuid,current_setting('p051.author')::uuid,now()-interval '1 day',now()-interval '1 day'),
+  (current_setting('p051.live2')::uuid,'p051-live-two','P051 second passage','published',null,null,now()-interval '1 day',now()-interval '1 day');
 insert into public.excerpts(id,slug,body,status) values(current_setting('p051.draft')::uuid,'p051-draft','P051 draft passage','draft');
 insert into public.excerpt_topics(excerpt_id,topic_id) values(current_setting('p051.live')::uuid,current_setting('p051.topic')::uuid);
 
@@ -100,6 +101,10 @@ begin
   if v_order <> 'recent,featured,long-reading,author,bookshelf' then raise exception 'order not saved: %',v_order; end if;
   select count(*) into v_count from public.homepage_selections h join public.homepage_sections s on s.id=h.section_id where s.section_key <> 'subject';
   if v_count <> 4 then raise exception 'expected 4 selection rows, found %',v_count; end if;
+
+  update public.excerpts set author_id=null where id=v_live;
+  perform pg_temp.refused(pg_temp.p051(array[v_two],'{}',v_author,array[v_live],v_book,'{}'),'23514','saved passage that only belongs to the author''s book');
+  update public.excerpts set author_id=v_author where id=v_live;
 
   perform pg_temp.refused(v_stale,'40001','stale save');
   perform pg_temp.refused(pg_temp.p051(array[v_two],array[v_two],null,'{}'),'23505','duplicate placement');
