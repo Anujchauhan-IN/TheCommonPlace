@@ -264,6 +264,21 @@ describe('create image', () => {
     await close();
   });
 
+  it('opens at its start even where focusing a choice scrolls it into view', async () => {
+    // Some engines (seen in WebKit at 320px, scrolled by 231px) ignore preventScroll; here focus is made to do the same.
+    const { page, context, errors, close } = await openPage(harness, '/short', { ...mobile, viewport: { width: 320, height: 640 } });
+    await context.addInitScript(() => {
+      // eslint-disable-next-line @typescript-eslint/unbound-method -- called back with its own element below
+      const focus = HTMLElement.prototype.focus;
+      HTMLElement.prototype.focus = function (this: HTMLElement) { focus.call(this); this.scrollIntoView({ block: 'center' }); };
+    });
+    await page.reload({ waitUntil: 'networkidle' });
+    await open(page);
+    expect(await dialog(page).locator('.quote-dialog__body').evaluate((element) => element.scrollTop)).toBe(0);
+    expect(errors).toEqual([]);
+    await close();
+  });
+
   it('fits narrow and wide screens, doubled text and both themes', async () => {
     mkdirSync('.verification/review-06-4', { recursive: true });
     const problems: string[] = [];
@@ -273,10 +288,10 @@ describe('create image', () => {
         await page.locator('html').evaluate((element, value) => { element.dataset.theme = value; }, theme);
         await open(page);
         const check = () => dialog(page).evaluate((element) => {
-          const wide = [element, ...element.querySelectorAll<HTMLElement>('.quote-dialog__body, .quote-dialog__controls, .quote-dialog__foot')].filter((node) => node.scrollWidth > node.clientWidth + 1).map((node) => node.getAttribute('class') ?? '');
+          const wide = [element, ...element.querySelectorAll<HTMLElement>('.quote-dialog__body, .quote-dialog__controls, .quote-dialog__foot')].filter((node) => node.scrollWidth > node.clientWidth + 1).map((node) => `${node.getAttribute('class') ?? ''}: scrollWidth ${node.scrollWidth} > clientWidth ${node.clientWidth}`);
           const small = [...element.querySelectorAll<HTMLElement>('button:not([hidden]), .quote-dialog__choice, .quote-dialog__check')].filter((node) => node.offsetParent && (node.offsetHeight < 44 || node.offsetWidth < 44)).map((node) => node.textContent);
           const box = element.getBoundingClientRect();
-          return { wide, small, inside: box.left >= 0 && box.right <= innerWidth + 0.5 && box.bottom <= innerHeight + 0.5 };
+          return { wide, small, fontSize: getComputedStyle(document.documentElement).fontSize, inside: box.left >= 0 && box.right <= innerWidth + 0.5 && box.bottom <= innerHeight + 0.5 };
         });
         const result = await check();
         if (result.wide.length || result.small.length || !result.inside) problems.push(`${width} ${theme} ${JSON.stringify(result)}`);
