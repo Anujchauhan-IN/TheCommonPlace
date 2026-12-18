@@ -189,6 +189,27 @@ describe('standalone Create Image page', () => {
     await close();
   }, 240_000);
 
+  it('keeps every size inside the preview beside the choices, in its own proportions', async () => {
+    for (const [width, height] of [[640, 800], [760, 900], [1024, 768], [1280, 800], [1920, 1080], [1280, 500]] as const) {
+      const { page, errors, close } = await openPage(harness, '/create-image', { viewport: { width, height } });
+      await editor(page).fill(OWN);
+      await ready(page);
+      for (const dimension of SIZES) {
+        await choose(page, 'size', dimension.id);
+        await ready(page);
+        const when = `${width}x${height} ${dimension.id}`;
+        const [image, preview] = [(await canvas(page).boundingBox())!, (await page.locator('.quote-dialog__preview').boundingBox())!];
+        expect(image.x, when).toBeGreaterThanOrEqual(preview.x);
+        expect(image.y, when).toBeGreaterThanOrEqual(preview.y);
+        expect(image.x + image.width, when).toBeLessThanOrEqual(preview.x + preview.width);
+        expect(image.y + image.height, when).toBeLessThanOrEqual(preview.y + preview.height);
+        expect(image.width / image.height, when).toBeCloseTo(dimension.width / dimension.height, 2);
+      }
+      expect(errors).toEqual([]);
+      await close();
+    }
+  }, 180_000);
+
   it('fits phones, their landscape and wide screens', async () => {
     mkdirSync('.verification/previews', { recursive: true });
     for (const [width, height] of [[320, 568], [360, 740], [740, 360], [1280, 800]] as const) {
