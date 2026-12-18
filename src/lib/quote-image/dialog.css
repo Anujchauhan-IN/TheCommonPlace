@@ -85,6 +85,7 @@
   .quote-page .quote-dialog__body { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
   .quote-page .quote-dialog__text { grid-column: 2; grid-row: 1; }
   .quote-page .quote-dialog__preview { position: sticky; top: 0; align-self: stretch; grid-column: 1; grid-row: 1 / 3; align-items: flex-start; border-right: 1px solid var(--rules); border-bottom: 0; }
-  .quote-page .quote-dialog__preview canvas { position: sticky; top: 12px; max-height: calc(100dvh - 24px); }
+  /* From 760px the preview box takes its height from the column beside it, so the image fits that as well as the window. */
+  .quote-page .quote-dialog__preview canvas { position: sticky; top: 12px; max-height: min(calc(100dvh - 24px), calc(100cqh - 24px)); }
   .quote-page .quote-dialog__controls { grid-column: 2; grid-row: 2; overflow: visible; }
 }
