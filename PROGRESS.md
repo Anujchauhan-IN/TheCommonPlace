@@ -1153,3 +1153,14 @@ Check (0 errors), lint, unit tests 494/494 (53 files), production build, Wrangle
 - Not run: the Cloudflare runtime, the authenticated suite, and saving against the real database.
 - Admin forms have tighter vertical spacing below 800px; required markers now match their labels. Awaiting an on-device check.
 - Sign-in page: every failed attempt shows only "Invalid administrator credentials."; causes go to the development log. Status codes and authentication are unchanged. Other recovery and MFA pages still show development diagnostics.
+
+## Reading page hybrid layout — 20 December 2026 (awaiting review)
+- One centred 42rem column (breadcrumbs, placement note, reading view, related passages). The passage is always full width in it; the wide-screen source-details sidebar is gone.
+- From 48rem: Editorial Context and Source Details side by side, and the publication facts may share the head's row. Below it they stack.
+- Under 360px the controls keep one row by hiding the visible size number (still announced).
+- Verified: check, lint, unit 573/573, build, `git diff --check`, component tests 225 passed and 1 skipped, public end-to-end 14/14 on built-in content (`.env` not loaded). Not run: sign-in end-to-end, live suite, a real device.
+
+## Reading page final refinement — 20 December 2026 (awaiting review)
+- Size bug: there was no CSS rule for the 18px choice, so it fell back to the screen default (22px below 640px). Added. Editorial Context no longer follows the size control; only the passage does.
+- Passage on a sage tint; rule under the head removed; breadcrumbs on one line (current item cut short where needed).
+- Verified: check, lint, unit 573/573, build, `git diff --check`, component tests 226 passed and 1 skipped, public end-to-end 14/14 on built-in content. Not run: sign-in end-to-end, live suite, a real device.

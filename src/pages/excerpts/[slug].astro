@@ -82,18 +82,22 @@ const structuredData = excerpt && path && origin ? [
         </header>
         <blockquote class="reading-passage"><PassageText body={excerpt.body} /></blockquote>
         <ReadingTools excerptId={excerpt.id} url={shareUrl || undefined} title={heading} copyText={copyText} imageAuthors={credited.map((author) => author.name)} />
-        {excerpt.context && <aside class="editorial-context"><h2>Editorial context</h2><p>{excerpt.context}</p></aside>}
-        {hasSource && (
-          <section class="source-details">
-            <h2>Source details</h2>
-            <dl>
-              {credited.length > 0 && <><dt>{credited.length > 1 ? 'Authors' : 'Author'}</dt><dd>{credited.map((author, index) => <>{index > 0 && ', '}<a href={'/authors/' + author.slug}>{author.name}</a></>)}</dd></>}
-              {work && <><dt>Work</dt><dd><cite>{book.slug ? <a href={'/books/' + book.slug}>{work}</a> : work}</cite></dd></>}
-              {excerpt.chapter && <><dt>Section</dt><dd>{excerpt.chapter}</dd></>}
-              {excerpt.pageReference && <><dt>Page</dt><dd>{excerpt.pageReference}</dd></>}
-              {excerpt.sourceUrl && <><dt>Source</dt><dd class="source-details__url"><a href={excerpt.sourceUrl} rel="noopener noreferrer">{excerpt.sourceUrl}</a></dd></>}
-            </dl>
-          </section>
+        {(excerpt.context || hasSource) && (
+          <div class="reading-notes">
+            {excerpt.context && <aside class="editorial-context"><h2>Editorial context</h2><p>{excerpt.context}</p></aside>}
+            {hasSource && (
+              <section class="source-details">
+                <h2>Source details</h2>
+                <dl>
+                  {credited.length > 0 && <><dt>{credited.length > 1 ? 'Authors' : 'Author'}</dt><dd>{credited.map((author, index) => <>{index > 0 && ', '}<a href={'/authors/' + author.slug}>{author.name}</a></>)}</dd></>}
+                  {work && <><dt>Work</dt><dd><cite>{book.slug ? <a href={'/books/' + book.slug}>{work}</a> : work}</cite></dd></>}
+                  {excerpt.chapter && <><dt>Section</dt><dd>{excerpt.chapter}</dd></>}
+                  {excerpt.pageReference && <><dt>Page</dt><dd>{excerpt.pageReference}</dd></>}
+                  {excerpt.sourceUrl && <><dt>Source</dt><dd class="source-details__url"><a href={excerpt.sourceUrl} rel="noopener noreferrer">{excerpt.sourceUrl}</a></dd></>}
+                </dl>
+              </section>
+            )}
+          </div>
         )}
       </article>
       {found.related.length > 0 && <section class="related-passages"><h2>Related passages</h2><div class="passage-list">{found.related.map((item) => <PublicPassage excerpt={item.excerpt} />)}</div></section>}

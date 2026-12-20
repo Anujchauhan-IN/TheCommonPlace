@@ -38,6 +38,7 @@ describe('reading size', () => {
   it('defaults to 18 and keeps the theme preference', () => {
     const store = memory({ [PREFERENCES_KEY]: '{"theme":"dark"}' });
     expect(readFontSize(store)).toBe(18);
+    expect(readFontSize(store, 22)).toBe(22);
     expect(saveFontSize(store, 22)).toBe(true);
     expect(JSON.parse(store.data.get(PREFERENCES_KEY)!)).toEqual({ theme: 'dark', fontSize: 22 });
     expect(readFontSize(memory({ [PREFERENCES_KEY]: '{"fontSize":99}' }))).toBe(18);

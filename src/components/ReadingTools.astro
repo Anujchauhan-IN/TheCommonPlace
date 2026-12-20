@@ -38,7 +38,7 @@ const tooLong = !imageAllowed(copyText);
 </div>
 
 <script>
-  import { addBookmark, deviceStorage, FONT_SIZES, readBookmarks, readFontSize, removeBookmarks, saveFontSize } from '../lib/reader';
+  import { addBookmark, DEFAULT_FONT_SIZE, deviceStorage, FONT_SIZES, NARROW_FONT_SIZE, readBookmarks, readFontSize, removeBookmarks, saveFontSize } from '../lib/reader';
 
   const tools = document.querySelector<HTMLElement>('[data-reading-tools]');
   if (tools) {
@@ -47,7 +47,8 @@ const tooLong = !imageAllowed(copyText);
     const text = tools.querySelector<HTMLTextAreaElement>('[data-copy-text]');
     const say = (message: string) => { if (status) status.textContent = message; };
 
-    let size = readFontSize(store);
+    // The same breakpoint as the reading view's defaults in global.css.
+    let size = readFontSize(store, window.matchMedia('(min-width: 640px)').matches ? DEFAULT_FONT_SIZE : NARROW_FONT_SIZE);
     const steps = [...tools.querySelectorAll<HTMLButtonElement>('[data-size-step]')];
     const showSize = () => {
       document.documentElement.dataset.readingSize = String(size);

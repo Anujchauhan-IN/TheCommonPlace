@@ -16,7 +16,7 @@ const records: Record<string, ExcerptFixture> = {
   bare: excerpt('bare'),
   standalone: excerpt('standalone', { sourceTitle: 'An Invented Pamphlet', bookTitle: 'An Invented Pamphlet' }),
   full: excerpt('full', { title: 'An invented title', authorSlug: 'invented-author', authors: [{ slug: 'invented-author', name: 'Invented Author' }], bookSlug: 'invented-work', bookTitle: 'Invented Work' }),
-  rich: excerpt('rich', { title: 'On keeping an invented notebook', authorSlug: 'invented-author', authors: [{ slug: 'invented-author', name: 'Invented Author' }], bookSlug: 'invented-work', bookTitle: 'The Invented Work of Many Evenings', topicSlugs: ['art', 'solitude'], chapter: 'Where the writer sat', pageReference: '41', translator: 'A. Translator' }),
+  rich: excerpt('rich', { title: 'On keeping an invented notebook', authorSlug: 'invented-author', authors: [{ slug: 'invented-author', name: 'Invented Author' }], bookSlug: 'invented-work', bookTitle: 'The Invented Work of Many Evenings', topicSlugs: ['art', 'solitude'], chapter: 'Where the writer sat', pageReference: '41', translator: 'A. Translator', context: 'An invented note on where the passage comes from, long enough to run over several lines. '.repeat(4), sourceUrl: 'https://example.invalid/an/invented/address/long/enough/to/need/wrapping/in/its/column', body: `${body}\n\n${'A longer invented sentence about the same evening. '.repeat(12)}` }),
 };
 const archive = {
   getExcerptAuthor: (item: ExcerptFixture) => item.authors?.[0] ?? { slug: '', name: '' },
@@ -123,20 +123,25 @@ describe('reading view', () => {
     await close();
   });
 
-  it('puts source details beside the passage on wide screens and below it otherwise', async () => {
-    for (const [width, height, beside] of [[360, 740, false], [740, 360, false], [1023, 800, false], [1024, 768, true], [1280, 800, true]] as const) {
+  it('keeps the passage on its own row of a centred column, with the notes below it: side by side from tablets up', async () => {
+    for (const [width, height, beside] of [[320, 640, false], [390, 800, false], [767, 800, false], [768, 900, true], [1024, 768, true], [1280, 800, true]] as const) {
       const { page, errors, close } = await openPage(harness, '/rich', { viewport: { width, height } });
       const box = async (selector: string) => (await page.locator(selector).boundingBox())!;
-      const [article, header, passage, tools, source] = [await box('.reading-view'), await box('.reading-view > header'), await box('.reading-passage'), await box('.reading-view .reading-tools'), await box('.source-details')];
-      expect(passage.width, `${width}`).toBeLessThanOrEqual(760);
-      // The main column keeps its own spacing, however tall the details are.
+      const [article, header, passage, tools, context, source] = [await box('.reading-view'), await box('.reading-view > header'), await box('.reading-passage'), await box('.reading-view .reading-tools'), await box('.reading-view .editorial-context'), await box('.source-details')];
+      // The whole column, centred, and never wider than a comfortable line.
+      expect(Math.abs(passage.width - article.width), `${width} full`).toBeLessThanOrEqual(1);
+      expect(article.width, `${width} measure`).toBeLessThanOrEqual(760);
+      expect(Math.abs(article.x - (width - article.x - article.width)), `${width} centred`).toBeLessThanOrEqual(1);
+      for (const selector of ['.breadcrumbs', '.related-passages']) expect(Math.abs((await box(selector)).x - article.x), `${width} ${selector}`).toBeLessThanOrEqual(1);
       expect(passage.y - (header.y + header.height), `${width} head`).toBeLessThanOrEqual(32);
       expect(tools.y - (passage.y + passage.height), `${width} tools`).toBeLessThanOrEqual(24);
+      // One row of controls.
+      expect(new Set(await page.locator('.reading-view .reading-tools button').evaluateAll((nodes) => nodes.map((node) => Math.round(node.getBoundingClientRect().top)))).size, `${width} controls`).toBe(1);
+      expect(context.y, `${width}`).toBeGreaterThanOrEqual(tools.y + tools.height);
       if (beside) {
-        expect([source.x >= passage.x + passage.width, Math.abs(source.y - header.y) <= 1], `${width}`).toEqual([true, true]);
-        expect(Math.abs(article.x + article.width - (source.x + source.width)), `${width} right edge`).toBeLessThanOrEqual(1);
+        expect([Math.abs(source.y - context.y) <= 1, source.x >= context.x + context.width, context.width > source.width], `${width}`).toEqual([true, true, true]);
       } else {
-        expect([source.x === passage.x, source.y >= tools.y + tools.height], `${width}`).toEqual([true, true]);
+        expect([Math.abs(source.x - context.x) <= 1, source.y >= context.y + context.height], `${width}`).toEqual([true, true]);
       }
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${width}`).toBe(0);
       await page.screenshot({ path: `.verification/previews/source-${width}.png`, fullPage: true });
@@ -173,6 +178,48 @@ describe('reading view', () => {
     const { page, close } = await openPage(harness, '/bare', narrow());
     await page.screenshot({ path: '.verification/review-reading/bare-360.png', fullPage: true });
     await close();
+  }, 120_000);
+});
+
+describe('reading size', () => {
+  // Everything on the page that is not the passage itself.
+  const others = ['.breadcrumbs', '.reading-view h1', '.reading-view__author', '.reading-meta > cite', '.topic-label', '.reading-facts', '.reading-facts dt', '.reading-tools__actions button', '[data-size-step="1"]', '[data-size-value]', '.editorial-context h2', '.editorial-context p', '.source-details h2', '.source-details dt', '.source-details dd', '.related-passages > h2', '.related-passages .public-passage__body'];
+  const measure = (page: Awaited<ReturnType<typeof openPage>>['page']) => page.evaluate((selectors) => ({
+    label: document.querySelector('[data-size-value]')!.textContent,
+    passage: [...document.querySelectorAll('.reading-passage, .reading-passage p')].map((node) => getComputedStyle(node).fontSize),
+    others: selectors.map((selector) => `${selector} ${getComputedStyle(document.querySelector(selector)!).fontSize}`),
+  }), others);
+
+  it('renders exactly the size it names, changes nothing else, and keeps the choice', async () => {
+    for (const [width, initial] of [[320, 22], [390, 22], [768, 18], [1024, 18], [1280, 18]] as const) {
+      const { page, errors, close } = await openPage(harness, '/rich', { viewport: { width, height: 800 } });
+      const [smaller, larger] = [page.getByLabel('Smaller text'), page.getByLabel('Larger text')];
+      const start = await measure(page);
+      const check = async (size: number) => {
+        const now = await measure(page);
+        expect(now.label, `${width} label`).toBe(`${size}px`);
+        expect(new Set(now.passage), `${width} at ${size}`).toEqual(new Set([`${size}px`]));
+        expect(now.others, `${width} at ${size}`).toEqual(start.others);
+      };
+      await check(initial);
+      let size: number = initial;
+      // Down to the smallest, up to the largest and down again: every step in both directions.
+      for (const [button, end, step] of [[smaller, 16, -2], [larger, 24, 2], [smaller, 16, -2]] as const) {
+        while (size !== end) { await button.click(); size += step; await check(size); }
+        expect(await button.isDisabled()).toBe(true);
+      }
+      for (const chosen of [18, 20, 22, 24]) {
+        while (size !== chosen) { await larger.click(); size += 2; }
+        await page.reload({ waitUntil: 'networkidle' });
+        await check(chosen);
+      }
+      // A kept size holds when the window crosses the point where the two defaults change.
+      while (size !== 18) { await smaller.click(); size -= 2; }
+      await page.setViewportSize({ width: width < 640 ? 900 : 360, height: 800 });
+      expect((await measure(page)).passage[0], `${width} resized`).toBe('18px');
+      expect(errors).toEqual([]);
+      await close();
+    }
   }, 120_000);
 });
 
