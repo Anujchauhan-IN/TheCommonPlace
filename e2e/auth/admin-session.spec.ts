@@ -43,6 +43,7 @@ test.describe('password step', () => {
     test(`refuses ${label} with one message and no session`, async ({ page, context }) => {
       await enterPassword(page, password, email);
       await expect(alert(page)).toHaveText('Invalid administrator credentials.');
+      await expect(page.locator('main')).not.toContainText(/diagnostic|HTTP \d|invalid_credentials|AuthApiError/i);
       expect(await authCookies(context)).toEqual([]);
       await page.goto('/admin');
       await expect(page).toHaveURL(/\/admin\/login$/);

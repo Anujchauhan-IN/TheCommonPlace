@@ -40,3 +40,6 @@
 .confirm-dialog p{overflow-wrap:anywhere}.confirm-dialog h2{overflow-wrap:anywhere}
 .bulk-select__actions{display:flex;flex-wrap:wrap;gap:8px}.bulk-select__submit.bulk-select__delete{background:transparent;border-color:var(--ink);color:var(--ink)}
 .bulk-select__note{margin:0;color:var(--muted);font-size:.8rem;line-height:1.4}
+/* The required marker stays beside its words instead of at the far edge. */
+.excerpt-editor label span:has(>[aria-hidden]){justify-content:flex-start;gap:.25em}
+@media(max-width:799px){.excerpt-editor__layout{gap:16px;padding-top:12px}.excerpt-preview{margin-top:16px}}

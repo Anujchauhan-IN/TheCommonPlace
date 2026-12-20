@@ -54,3 +54,17 @@ details.admin-record-preview{padding-block:0 4px}
 /* The filled button keeps its fill while pressed, and loses it while disabled. */
 .homepage-editor button.admin-primary-action:not(.sr-only, .source-picker *):active:not(:disabled){background:color-mix(in srgb,var(--action) 78%,var(--ink));box-shadow:inset 0 1px 3px color-mix(in srgb,var(--ink) 45%,transparent)}
 .homepage-editor button.admin-primary-action:not(.sr-only, .source-picker *):disabled{border-color:var(--rules);background:transparent;box-shadow:none;color:var(--muted)}
+/* A required marker's wrapper reads like any other label. */
+.admin-record-form label span:has(>[aria-hidden]),.admin-record-form label span[aria-hidden]{color:inherit;font-size:inherit;font-weight:inherit}
+/* Tighter vertical rhythm for forms below the sidebar layout. The 44px targets supply part of the space themselves. */
+@media(max-width:799px){
+.admin-main:has(.admin-record-form,.excerpt-editor,.settings-form){padding-block:16px 32px}
+.admin-main:has(.admin-record-form,.excerpt-editor,.settings-form) .admin-page-header:has(~.admin-breadcrumb){padding-bottom:4px}
+.admin-main:has(.admin-record-form,.excerpt-editor,.settings-form) .admin-breadcrumb{padding-block:0}
+.admin-record-form .admin-form-grid{gap:16px}
+.admin-record-form .admin-form-section{gap:12px}
+.admin-record-form .admin-form-section .admin-section-heading{padding:12px 0 0}
+.admin-record-form .admin-sticky-actions{margin-top:16px}
+.admin-record-form .admin-related-feedback:empty{min-height:0;margin:0}
+.settings-form{padding-top:4px}
+}

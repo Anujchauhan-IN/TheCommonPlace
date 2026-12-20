@@ -1,4 +1,5 @@
 ---
+import { lifespanFromYears, yearFromInput } from '../../lib/lifespan';
 import type { SourceCollection, SourceDependencies, SourceOptions } from '../../server/source-records';
 import { sourceConfig, type InlineAuthorValues } from '../../server/source-records';
 import EditionFields from './EditionFields.astro';
@@ -17,8 +18,10 @@ interface Props {
   recycled?: boolean;
   authorMessage?: string | null;
   inlineAuthor?: InlineAuthorValues | null;
+  /** What an existing author has saved now, which may have been written by hand. */
+  storedLifespan?: { label: string; hasYears: boolean } | undefined;
 }
-const { collection, values, errors = {}, csrf, revision, recordId, options, dependencies, recycled = false, authorMessage = null, inlineAuthor = null } = Astro.props;
+const { collection, values, errors = {}, csrf, revision, recordId, options, dependencies, recycled = false, authorMessage = null, inlineAuthor = null, storedLifespan } = Astro.props;
 const config=sourceConfig[collection];
 const value=(key:string)=>typeof values[key]==='string' ? values[key] as string : '';
 const selected=(key:string)=>Array.isArray(values[key]) ? values[key] as string[] : [];
@@ -26,7 +29,9 @@ const errorId=(key:string)=>errors[key]?.length ? `${key}-error` : undefined;
 const selectedAuthorIds=selected('author_ids');
 const selectedAuthors=selectedAuthorIds.map((id)=>options.authors.find((author)=>author.id===id)).filter(Boolean) as Array<{id:string;label:string}>;
 const previewTitle=collection==='books' ? value('title') : collection==='editions' ? value('title') || options.books.find((book)=>book.id===value('book_id'))?.label || 'Untitled edition' : value('name');
-const previewDetail=collection==='authors' ? value('lifespan_label') : collection==='books' ? value('original_title') || value('date_label') : collection==='editions' ? [value('translator'),value('publisher'),value('date_label')].filter(Boolean).join(' · ') : '';
+const keptLifespan=storedLifespan&&!storedLifespan.hasYears ? storedLifespan.label : '';
+const lifespan=collection==='authors' ? lifespanFromYears(yearFromInput(value('birth_year')),yearFromInput(value('death_year')))??keptLifespan : '';
+const previewDetail=collection==='authors' ? lifespan : collection==='books' ? value('original_title') || value('date_label') : collection==='editions' ? [value('translator'),value('publisher'),value('date_label')].filter(Boolean).join(' · ') : '';
 const previewBody=collection==='authors' ? value('biography') : collection==='books'||collection==='topics' ? value('description') : '';
 ---
 
@@ -37,7 +42,7 @@ const previewBody=collection==='authors' ? value('biography') : collection==='bo
   </aside>
 )}
 
-<form method="post" class="admin-record-form" data-source-form data-collection={collection}>
+<form method="post" class="admin-record-form" data-source-form data-collection={collection} data-kept-lifespan={keptLifespan||undefined}>
   <input type="hidden" name="csrf" value={csrf} />
   <input type="hidden" name="action" value="save" />
   {revision !== undefined && <input type="hidden" name="revision" value={revision} />}
@@ -45,24 +50,23 @@ const previewBody=collection==='authors' ? value('biography') : collection==='bo
 
   <div class="admin-form-grid">
     <section class:list={['admin-form-section',{'admin-form-section--compact':collection==='books'}]} aria-labelledby="primary-fields">
-      <div class="admin-section-heading"><div><h2 id="primary-fields">Record details</h2><p>{collection==='books'?'Only the title is required.':collection==='editions'?'Only the book is required.':'Only the name is required.'}</p></div></div>
+      <div class="admin-section-heading"><div><h2 id="primary-fields">Record details</h2></div></div>
       {collection==='authors' && (
         <>
-          <label>Name<input name="name" required maxlength="200" value={value('name')} aria-describedby={errorId('name')} /></label>
+          <label><span>Name <span aria-hidden="true">*</span></span><input name="name" required maxlength="200" value={value('name')} aria-describedby={errorId('name')} /></label>
           <div class="admin-field-pair">
-            <label>Birth year<input name="birth_year" inputmode="numeric" value={value('birth_year')} aria-describedby={errorId('birth_year')} /></label>
-            <label>Death year<input name="death_year" inputmode="numeric" value={value('death_year')} aria-describedby={errorId('death_year')} /></label>
+            <label>Birth year (Optional)<input name="birth_year" inputmode="numeric" value={value('birth_year')} aria-describedby={errorId('birth_year')} /></label>
+            <label>Death year (Optional)<input name="death_year" inputmode="numeric" value={value('death_year')} aria-describedby={errorId('death_year')} /></label>
           </div>
-          <label>Lifespan label<input name="lifespan_label" maxlength="200" value={value('lifespan_label')} aria-describedby={errorId('lifespan_label')} /></label>
-          <label>Biography<textarea name="biography" rows="8" maxlength="20000" aria-describedby={errorId('biography')}>{value('biography')}</textarea></label>
+          {storedLifespan?.label && storedLifespan.label!==lifespan && <p>Saving replaces the current label, “{storedLifespan.label}”.</p>}
+          <label>Biography (Optional)<textarea name="biography" rows="8" maxlength="20000" aria-describedby={errorId('biography')}>{value('biography')}</textarea></label>
         </>
       )}
       {collection==='books' && (
         <>
-          <label>Title<input name="title" required maxlength="200" value={value('title')} aria-describedby={errorId('title')} /></label>
+          <label><span>Title <span aria-hidden="true">*</span></span><input name="title" required maxlength="200" value={value('title')} aria-describedby={errorId('title')} /></label>
           <fieldset class="admin-author-order" id="book-authors" data-author-order>
-            <legend>Authors</legend>
-            <p>Listed in attribution order.</p>
+            <legend>Authors (Optional)</legend>
             <ol data-author-list>
               {selectedAuthors.map((author)=><li data-author-id={author.id}><input type="hidden" name="author_ids" value={author.id}/><span data-author-label>{author.label}</span><span class="admin-row-actions"><button type="submit" name="author_action" value={`up:${author.id}`} formnovalidate data-move="up" aria-label={`Move ${author.label} earlier`}>↑</button><button type="submit" name="author_action" value={`down:${author.id}`} formnovalidate data-move="down" aria-label={`Move ${author.label} later`}>↓</button><button type="submit" name="author_action" value={`remove:${author.id}`} formnovalidate data-remove aria-label={`Remove ${author.label}`}>Remove</button></span></li>)}
             </ol>
@@ -72,29 +76,28 @@ const previewBody=collection==='authors' ? value('biography') : collection==='bo
             <template data-author-template><li data-author-id=""><input type="hidden" name="author_ids" value=""/><span data-author-label></span><span class="admin-row-actions"><button type="submit" name="author_action" value="up" formnovalidate data-move="up">↑</button><button type="submit" name="author_action" value="down" formnovalidate data-move="down">↓</button><button type="submit" name="author_action" value="remove" formnovalidate data-remove>Remove</button></span></li></template>
             {errors.author_ids?.map((message)=><p class="admin-field-error" id="author_ids-error">{message}</p>)}
           </fieldset>
-          <label>Publication year<input name="publication_year" inputmode="numeric" value={value('publication_year')} aria-describedby={errorId('publication_year')} /></label>
-          <label>Description<textarea name="description" rows="5" maxlength="20000">{value('description')}</textarea></label>
+          <label>Publication year (Optional)<input name="publication_year" inputmode="numeric" value={value('publication_year')} aria-describedby={errorId('publication_year')} /></label>
+          <label>Description (Optional)<textarea name="description" rows="5" maxlength="20000">{value('description')}</textarea></label>
           <details class="admin-additional" open={Boolean(errors.original_title||errors.date_label)}><summary>Additional information</summary><div>
-            <label>Original title<input name="original_title" maxlength="200" value={value('original_title')} aria-describedby={errorId('original_title')} /></label>
-            <label>Date label<input name="date_label" maxlength="200" value={value('date_label')} /></label>
+            <label>Original title (Optional)<input name="original_title" maxlength="200" value={value('original_title')} aria-describedby={errorId('original_title')} /></label>
+            <label>Date label (Optional)<input name="date_label" maxlength="200" value={value('date_label')} /></label>
           </div></details>
         </>
       )}
       {collection==='editions' && (
         <>
-          <label>Book<select name="book_id" required aria-describedby={errorId('book_id')}><option value="">Select a book</option>{options.books.map((book)=><option value={book.id} selected={value('book_id')===book.id}>{book.label}</option>)}</select></label>
+          <label><span>Book <span aria-hidden="true">*</span></span><select name="book_id" required aria-describedby={errorId('book_id')}><option value="">Select a book</option>{options.books.map((book)=><option value={book.id} selected={value('book_id')===book.id}>{book.label}</option>)}</select></label>
           <EditionFields values={values} errors={errors}/>
         </>
       )}
       {collection==='topics' && (
         <>
-          <label>Name<input name="name" required maxlength="200" value={value('name')} aria-describedby={errorId('name')} /></label>
-          <label>Description<textarea name="description" rows="8" maxlength="2000">{value('description')}</textarea></label>
+          <label><span>Name <span aria-hidden="true">*</span></span><input name="name" required maxlength="200" value={value('name')} aria-describedby={errorId('name')} /></label>
+          <label>Description (Optional)<textarea name="description" rows="8" maxlength="2000">{value('description')}</textarea></label>
         </>
       )}
       {collection!=='editions' && <details class="admin-additional" open={Boolean(errors.slug)}><summary>Advanced</summary><div>
-        <label>Slug<input name="slug" maxlength="120" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" value={value('slug')} aria-describedby={errorId('slug')??'slug-hint'} /></label>
-        <p id="slug-hint">{recordId?'This is the record’s permanent web address. Change it only deliberately; it cannot be left blank.':'Generated automatically. A number is added if the address is already taken.'}</p>
+        <label>{recordId?<span>Slug <span aria-hidden="true">*</span></span>:'Slug (Optional)'}<input name="slug" aria-required={recordId?'true':undefined} maxlength="120" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" value={value('slug')} aria-describedby={errorId('slug')} /></label>
         {errors.slug?.map((message)=><p class="admin-field-error" id="slug-error">{message}</p>)}
       </div></details>}
       {Object.entries(errors).filter(([key])=>key!=='author_ids'&&key!=='slug').map(([key,messages])=>messages.map((message)=><p class="admin-field-error" id={`${key}-error`}>{message}</p>))}
@@ -115,11 +118,12 @@ const previewBody=collection==='authors' ? value('biography') : collection==='bo
 
 <script>
   // @ts-nocheck -- Cloudflare Workers DOM declarations conflict with browser collection types in inline scripts.
+  import { lifespanFromYears, yearFromInput } from '../../lib/lifespan';
   const sourceForm=document.querySelector('[data-source-form]');
   // Beside the fields on wide screens the preview starts open; on narrow screens it starts closed.
   if(window.matchMedia('(min-width: 900px)').matches)document.querySelector('[data-record-preview]')?.setAttribute('open','');
   sourceForm?.addEventListener('invalid',(event)=>{event.target.closest('details')?.setAttribute('open','');},true);
-  const updatePreview=()=>{if(!sourceForm)return;const data=new FormData(sourceForm);const collection=sourceForm.dataset.collection;const text=(name)=>String(data.get(name)??'').trim();const title=collection==='books'?text('title'):collection==='editions'?(text('title')||sourceForm.querySelector('[name="book_id"]')?.selectedOptions?.[0]?.text||'Untitled edition'):text('name');const titleNode=document.querySelector('[data-preview-title]');if(titleNode)titleNode.textContent=title||`New ${collection?.replace(/s$/,'')??'record'}`;const detail=collection==='authors'?text('lifespan_label'):collection==='books'?(text('original_title')||text('date_label')):collection==='editions'?[text('translator'),text('publisher'),text('date_label')].filter(Boolean).join(' · '):'';const detailNode=document.querySelector('[data-preview-detail]');if(detailNode){detailNode.textContent=detail;detailNode.hidden=!detail;}const body=collection==='authors'?text('biography'):(collection==='books'||collection==='topics'?text('description'):'');const bodyNode=document.querySelector('[data-preview-body]');if(bodyNode){bodyNode.replaceChildren();const paragraphs=body?body.split(/\n{2,}/):['No description yet.'];for(const content of paragraphs){const paragraph=document.createElement('p');paragraph.textContent=content;if(!body)paragraph.className='admin-preview-empty';bodyNode.append(paragraph);}}const credit=document.querySelector('[data-preview-credit]');if(credit&&collection==='books'){const authors=[...sourceForm.querySelectorAll('[data-author-label]')].map((node)=>node.textContent).filter(Boolean);credit.textContent=authors.length?`By ${authors.join(', ')}`:'';credit.hidden=authors.length===0;}};
+  const updatePreview=()=>{if(!sourceForm)return;const data=new FormData(sourceForm);const collection=sourceForm.dataset.collection;const text=(name)=>String(data.get(name)??'').trim();const title=collection==='books'?text('title'):collection==='editions'?(text('title')||sourceForm.querySelector('[name="book_id"]')?.selectedOptions?.[0]?.text||'Untitled edition'):text('name');const titleNode=document.querySelector('[data-preview-title]');if(titleNode)titleNode.textContent=title||`New ${collection?.replace(/s$/,'')??'record'}`;const detail=collection==='authors'?(lifespanFromYears(yearFromInput(text('birth_year')),yearFromInput(text('death_year')))??sourceForm.dataset.keptLifespan??''):collection==='books'?(text('original_title')||text('date_label')):collection==='editions'?[text('translator'),text('publisher'),text('date_label')].filter(Boolean).join(' · '):'';const detailNode=document.querySelector('[data-preview-detail]');if(detailNode){detailNode.textContent=detail;detailNode.hidden=!detail;}const body=collection==='authors'?text('biography'):(collection==='books'||collection==='topics'?text('description'):'');const bodyNode=document.querySelector('[data-preview-body]');if(bodyNode){bodyNode.replaceChildren();const paragraphs=body?body.split(/\n{2,}/):['No description yet.'];for(const content of paragraphs){const paragraph=document.createElement('p');paragraph.textContent=content;if(!body)paragraph.className='admin-preview-empty';bodyNode.append(paragraph);}}const credit=document.querySelector('[data-preview-credit]');if(credit&&collection==='books'){const authors=[...sourceForm.querySelectorAll('[data-author-label]')].map((node)=>node.textContent).filter(Boolean);credit.textContent=authors.length?`By ${authors.join(', ')}`:'';credit.hidden=authors.length===0;}};
   sourceForm?.addEventListener('input',updatePreview);
   sourceForm?.addEventListener('change',updatePreview);
   // Disable after the entry list is built; a synchronously disabled submitter loses its name/value.

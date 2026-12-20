@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import type { Database, Enums, Tables } from '../../database.types';
+import { lifespanFromYears } from '../lib/lifespan';
 import { slugRedirectsElsewhere } from './redirected-slug';
 
 export const sourceCollections = ['authors', 'books', 'editions', 'topics'] as const;
@@ -31,7 +32,7 @@ const slug = z.string().trim().max(120).refine((value) => value === '' || /^[a-z
 
 const authorSchema = z.object({
   name: requiredText(200), slug, birth_year: optionalYear, death_year: optionalYear,
-  lifespan_label: optionalText(200), biography: optionalText(20_000),
+  biography: optionalText(20_000),
 }).superRefine((value, context) => {
   if (value.birth_year !== null && value.death_year !== null && value.death_year < value.birth_year) context.addIssue({ code: 'custom', path: ['death_year'], message: 'Death year cannot be earlier than birth year.' });
 });
@@ -103,7 +104,7 @@ export async function listSourceRecords(client: AdminClient, collection: SourceC
   if(error) throw new Error(`Unable to load ${collection}: ${error.message}`);
   const rows=data ?? [];
   const items=rows.map((row):SourceListItem=>{
-    if('name' in row) return {id:row.id,label:row.name,detail:'biography' in row ? row.lifespan_label : row.description,slug:row.slug,deletedAt:row.deleted_at,updatedAt:row.updated_at,revision:row.revision};
+    if('name' in row) return {id:row.id,label:row.name,detail:'biography' in row ? row.lifespan_label ?? lifespanFromYears(row.birth_year,row.death_year) ?? null : row.description,slug:row.slug,deletedAt:row.deleted_at,updatedAt:row.updated_at,revision:row.revision};
     if('work_type' in row) return {id:row.id,label:row.title,detail:row.original_title ?? row.date_label,slug:row.slug,deletedAt:row.deleted_at,updatedAt:row.updated_at,revision:row.revision};
     return {id:row.id,label:row.title ?? row.publisher ?? 'Untitled edition',detail:row.translator,slug:null,deletedAt:row.deleted_at,updatedAt:row.updated_at,revision:row.revision};
   });
@@ -188,10 +189,10 @@ function valuesFromForm(form:FormData):Record<string,string|string[]>{
 export function inlineAuthorPayload(form:FormData):FormData{
   const read=(name:string)=>{const value=form.get(name);return typeof value==='string'?value:'';};
   const payload=new FormData();
-  for(const [key,value] of Object.entries({name:read('inline_author_name'),slug:'',birth_year:'',death_year:'',lifespan_label:read('inline_author_lifespan_label'),biography:read('inline_author_biography')}))payload.set(key,value);
+  for(const [key,value] of Object.entries({name:read('inline_author_name'),slug:'',birth_year:read('inline_author_birth_year'),death_year:read('inline_author_death_year'),biography:read('inline_author_biography')}))payload.set(key,value);
   return payload;
 }
-export type InlineAuthorValues = { name: string; lifespan: string; biography: string };
+export type InlineAuthorValues = { name: string; birth_year: string; death_year: string; biography: string };
 /** Handles every ordered-author control, including saving a new author and associating it, without saving the book. */
 export async function handleAuthorFormAction(client:AdminClient,form:FormData):Promise<(AuthorFormActionResult&{inline?:InlineAuthorValues})|null>{
   if(form.get('author_action')!=='create'){
@@ -203,10 +204,10 @@ export async function handleAuthorFormAction(client:AdminClient,form:FormData):P
   const ids=Array.isArray(values.author_ids)?values.author_ids:[];
   const payload=inlineAuthorPayload(form);
   const read=(name:string)=>{const value=payload.get(name);return typeof value==='string'?value:'';};
-  const inline={name:read('name'),lifespan:read('lifespan_label'),biography:read('biography')};
+  const inline={name:read('name'),birth_year:read('birth_year'),death_year:read('death_year'),biography:read('biography')};
   if(ids.length>=50)return {values,changed:false,inline,message:'A book may list at most 50 authors.'};
   const result=await saveSourceRecord(client,'authors',payload,null,null);
-  if(!result.ok||!result.id){const detail=result.fieldErrors?.name?'Enter the new author’s name (200 characters or fewer).':result.message??'Check the new author fields and try again.';return {values,changed:false,inline,message:detail};}
+  if(!result.ok||!result.id){const years=result.fieldErrors?.birth_year||result.fieldErrors?.death_year;const detail=result.fieldErrors?.name?'Enter the new author’s name (200 characters or fewer).':years?'Check the birth and death years. The death year cannot be earlier than the birth year.':result.message??'Check the new author fields and try again.';return {values,changed:false,inline,message:detail};}
   values.author_ids=[...ids,result.id];
   return {values,changed:true,message:'Author created and added. Save the book to keep the association.'};
 }
@@ -260,7 +261,14 @@ export async function saveSourceRecord(client:AdminClient,collection:SourceColle
       const result=authorSchema.safeParse({...values,birth_year:values.birth_year??'',death_year:values.death_year??''});
       if(!result.success)return {ok:false,fieldErrors:z.flattenError(result.error).fieldErrors,values};
       parsed=result.data; if(id&&parsed.slug==='')return {ok:false,fieldErrors:{slug:['Enter a slug for an existing record.']},values}; const finalSlug=await availableSlug(client,'authors',parsed.slug as string,parsed.name as string,id); values.slug=finalSlug;
-      rpcName='admin_save_author'; args={p_id:id,p_expected_revision:currentRevision,p_name:parsed.name,p_slug:finalSlug,p_birth_year:parsed.birth_year,p_death_year:parsed.death_year,p_lifespan_label:parsed.lifespan_label,p_biography:parsed.biography};
+      let label=lifespanFromYears(result.data.birth_year,result.data.death_year)??null;
+      // A label written by hand for a record that never had years is not erased by an unrelated edit.
+      if(id&&!label){
+        const stored=await client.from('authors').select('birth_year,death_year,lifespan_label').eq('id',id).maybeSingle();
+        if(stored.error||!stored.data)return {ok:false,message:'The record could not be read. No content was modified.',values};
+        if(stored.data.birth_year===null&&stored.data.death_year===null)label=stored.data.lifespan_label;
+      }
+      rpcName='admin_save_author'; args={p_id:id,p_expected_revision:currentRevision,p_name:parsed.name,p_slug:finalSlug,p_birth_year:parsed.birth_year,p_death_year:parsed.death_year,p_lifespan_label:label,p_biography:parsed.biography};
     }else if(collection==='books'){
       const result=bookSchema.safeParse({...values,publication_year:values.publication_year??'',author_ids:Array.isArray(values.author_ids)?values.author_ids:[]});
       if(!result.success)return {ok:false,fieldErrors:z.flattenError(result.error).fieldErrors,values};

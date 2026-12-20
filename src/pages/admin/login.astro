@@ -2,7 +2,6 @@
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import {
   describeAuthFailure,
-  developmentAuthMessage,
   isRetryableAuthFailure,
   logDevelopmentAuthFailure,
 } from '../../server/auth-diagnostics';
@@ -17,32 +16,31 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
 const configured = Boolean(getSupabaseConfiguration(Astro));
 const csrf = issueCsrfToken(Astro);
 const resetComplete = Astro.url.searchParams.get('reset') === 'success';
+// Every failed attempt reads the same. Causes go to the development log, never to the page.
+const FAILED = 'Invalid administrator credentials.';
 let error = '';
-let diagnostic = '';
 const fetchTrace: SupabaseFetchTrace = {};
 
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
   if (!verifySameOrigin(Astro) || !verifyCsrfToken(Astro, form.get('csrf'))) {
     Astro.response.status = 403;
-    error = 'The request could not be verified.';
+    error = FAILED;
   } else {
     const email = String(form.get('email') ?? '').trim();
     const password = String(form.get('password') ?? '');
     if (!email || !password) {
       Astro.response.status = 400;
-      error = 'Enter the administrator email and password.';
+      error = FAILED;
       const details = describeAuthFailure('form-validation', new Error('Missing required form fields'));
       logDevelopmentAuthFailure(details);
-      if (import.meta.env.DEV) diagnostic = developmentAuthMessage(details);
     } else {
       const supabase = createRequestSupabaseClient(Astro, fetchTrace);
       if (!supabase) {
         Astro.response.status = 503;
-        error = 'Administrator sign-in is not configured.';
+        error = FAILED;
         const details = describeAuthFailure('configuration', new Error('Supabase configuration unavailable'));
         logDevelopmentAuthFailure(details);
-        if (import.meta.env.DEV) diagnostic = developmentAuthMessage(details);
       } else {
         try {
           const result = await supabase.auth.signInWithPassword({ email, password });
@@ -50,22 +48,17 @@ if (Astro.request.method === 'POST') {
             const details = describeAuthFailure('password-sign-in', result.error);
             const retryable = isRetryableAuthFailure(details);
             Astro.response.status = retryable ? 503 : 401;
-            error = retryable
-              ? 'Administrator sign-in could not complete because the authentication service did not return a usable response.'
-              : 'Invalid administrator credentials.';
+            error = FAILED;
             logDevelopmentAuthFailure(details);
-            if (import.meta.env.DEV) {
-              diagnostic = `${developmentAuthMessage(details)} ${developmentSupabaseFetchMessage(fetchTrace)}`;
-            }
+            if (import.meta.env.DEV) console.error('[admin-auth diagnostic]', developmentSupabaseFetchMessage(fetchTrace));
           } else {
             return Astro.redirect('/admin/mfa', 303);
           }
         } catch (caught) {
           Astro.response.status = 503;
-          error = 'Administrator sign-in could not reach the authentication service.';
+          error = FAILED;
           const details = describeAuthFailure('password-sign-in', caught);
           logDevelopmentAuthFailure(details);
-          if (import.meta.env.DEV) diagnostic = developmentAuthMessage(details);
         }
       }
     }
@@ -76,10 +69,9 @@ if (Astro.request.method === 'POST') {
   <section class="admin-auth">
     <p class="eyebrow">Private administration</p>
     <h1>Administrator sign in</h1>
-    {!configured && <p class="form-error">Supabase is not configured for this environment.</p>}
+    {!configured && !error && <p class="form-error">Supabase is not configured for this environment.</p>}
     {resetComplete && <p class="form-success" role="status">The administrator password was updated. Sign in with the new password and complete TOTP verification.</p>}
     {error && <p class="form-error" role="alert">{error}</p>}
-    {diagnostic && <p class="form-diagnostic">{diagnostic}</p>}
     <form method="post">
       <input type="hidden" name="csrf" value={csrf} />
       <label>Email<input name="email" type="email" autocomplete="username" required /></label>

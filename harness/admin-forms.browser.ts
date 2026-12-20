@@ -21,13 +21,31 @@ beforeAll(async () => {
     props: { title: 'Harness', heading: 'Harness', csrf: 'x' }, slots: { default: content }, partial: false,
     request: new Request(`http://harness${path}`),
   });
+  const author = await container.renderToString(SourceRecordForm, { props: { collection: 'authors', csrf: 'x', values: { name: 'A Writer', birth_year: '', death_year: '' }, options: { authors: [], books: [] } } });
   const book = await container.renderToString(SourceRecordForm, { props: { collection: 'books', csrf: 'x', values: { title: 'A book', author_ids: [ADA] }, options: { authors, books: [] } } });
   const excerpt = await container.renderToString(ExcerptEditor, { props: { csrf: 'x', values: { ...emptyExcerptValues(), body: 'Body' }, options: { authors, books: [], editions: [], topics: [{ id: TIME, label: 'Time' }, { id: NATURE, label: 'Nature' }] } } });
   // Styles only: no page uses the component at present, so there is no built script to serve with it.
   const search = (await container.renderToString(DirectorySearch, { props: { label: 'Filter authors', value: '', placeholder: 'Author name' } })).replace(/<script[\s\S]*?<\/script>/g, '');
-  harness = await startHarness({ '/search': await inLayout('/admin/authors', search), '/admin/books/new': await inLayout('/admin/books/new', book), '/admin/excerpts/new': await inLayout('/admin/excerpts/new', excerpt) });
+  harness = await startHarness({ '/admin/authors/new': await inLayout('/admin/authors/new', author), '/search': await inLayout('/admin/authors', search), '/admin/books/new': await inLayout('/admin/books/new', book), '/admin/excerpts/new': await inLayout('/admin/excerpts/new', excerpt) });
 });
 afterAll(async () => { await harness?.close(); });
+
+describe('author form', () => {
+  it('previews the lifespan generated from the years, with no label field', async () => {
+    const { page, errors, close } = await openPage(harness, '/admin/authors/new');
+    expect(await page.locator('input[name="lifespan_label"]').count()).toBe(0);
+    await page.locator('[data-record-preview] summary').tap();
+    const detail = page.locator('[data-preview-detail]');
+    for (const [birth, death, label] of [['1933', '2015', '1933–2015'], ['1933', '', 'Born 1933'], ['', '', '']] as const) {
+      await page.locator('input[name="birth_year"]').fill(birth);
+      await page.locator('input[name="death_year"]').fill(death);
+      expect(await detail.textContent()).toBe(label);
+      expect(await detail.isVisible()).toBe(label !== '');
+    }
+    expect(errors).toEqual([]);
+    await close();
+  });
+});
 
 describe('book form', () => {
   it('shows primary fields first with additional information collapsed and no type selector', async () => {
@@ -85,9 +103,13 @@ describe('book form', () => {
       await page.locator('textarea[name="description"]').fill('Keep me');
       await page.locator('[data-inline-author] > summary').tap();
       await page.locator('input[name="inline_author_name"]').fill('New Writer');
+      expect(await page.locator('input[name="inline_author_lifespan_label"]').count()).toBe(0);
+      await page.locator('[data-inline-author] details summary').tap();
+      await page.locator('input[name="inline_author_birth_year"]').fill('1933');
+      await page.locator('input[name="inline_author_death_year"]').fill('2015');
       await submit(() => method === 'tap' ? page.locator('[data-author-create]').tap() : page.locator('input[name="inline_author_name"]').press('Enter'));
       expect(posts).toHaveLength(1);
-      expect(Object.fromEntries(posts[0] ?? [])).toMatchObject({ author_action: 'create', inline_author_name: 'New Writer', title: 'A book', description: 'Keep me', author_ids: ADA });
+      expect(Object.fromEntries(posts[0] ?? [])).toMatchObject({ author_action: 'create', inline_author_name: 'New Writer', inline_author_birth_year: '1933', inline_author_death_year: '2015', title: 'A book', description: 'Keep me', author_ids: ADA });
       expect(errors).toEqual([]);
       await close();
     });

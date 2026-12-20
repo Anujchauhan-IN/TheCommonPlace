@@ -33,6 +33,16 @@ describe('public site settings', () => {
     row.fail = true;
     expect(await load()).toEqual(DEFAULT_SETTINGS);
   });
+  it('replaces the seeded description but keeps one the operator wrote', async () => {
+    row.fail = false;
+    row.data = { brand: 'The Commonplace', description: 'A text-first literary archive of noteworthy passages and substantial readings.', footer_text: '', contact_email: null };
+    expect((await load()).description).toBe(DEFAULT_SETTINGS.description);
+    row.data = { ...row.data, description: 'My own words.' };
+    expect((await load()).description).toBe('My own words.');
+    expect(DEFAULT_SETTINGS.description).toContain('digital literary archive');
+    expect(DEFAULT_SETTINGS.description.length).toBeGreaterThanOrEqual(140);
+    expect(DEFAULT_SETTINGS.description.length).toBeLessThanOrEqual(160);
+  });
   it('links only a well-formed address', () => {
     expect(publicEmail('editor@example.org')).toBe('editor@example.org');
     for (const bad of ['', null, 'javascript:alert(1)', 'a@b.org?subject=x']) expect(publicEmail(bad)).toBeNull();

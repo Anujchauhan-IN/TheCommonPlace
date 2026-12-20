@@ -5,6 +5,7 @@ import { editionReturn } from '../../../server/book-editions';
 import { getSourceDependencies, getSourceOptions, getSourceRecord, isSourceCollection, recordToFormValues, setSourceRecycled, sourceConfig } from '../../../server/source-records';
 import { issueCsrfToken, readFormDataWithinLimit, verifyCsrfToken, verifySameOrigin } from '../../../server/security';
 import { createRequestSupabaseClient } from '../../../server/supabase';
+import { lifespanFromYears, yearFromInput } from '../../../lib/lifespan';
 
 const collection=Astro.params.collection;
 const id=Astro.params.id;
@@ -45,7 +46,7 @@ const heading=record?('name' in record?record.name:'work_type' in record?record.
 const authorNames=detail?.authorIds.map((authorId)=>options.authors.find((author)=>author.id===authorId)?.label).filter((label):label is string=>Boolean(label))??[];
 const workName=collection==='editions'?(options.books.find((book)=>book.id===value('book_id'))?.label??null):null;
 const fields=collection==='authors' ? [
-  {label:'Name',value:value('name')},{label:'Lifespan',value:value('lifespan_label')},{label:'Birth year',value:value('birth_year')},{label:'Death year',value:value('death_year')},{label:'Biography',value:value('biography'),multiline:true},
+  {label:'Name',value:value('name')},{label:'Lifespan',value:value('lifespan_label')||(lifespanFromYears(yearFromInput(value('birth_year')),yearFromInput(value('death_year')))??null)},{label:'Birth year',value:value('birth_year')},{label:'Death year',value:value('death_year')},{label:'Biography',value:value('biography'),multiline:true},
 ] : collection==='books' ? [
   {label:'Title',value:value('title')},{label:'Authors',value:authorNames.join(', ')},{label:'Original title',value:value('original_title')},{label:'Legacy record type',value:record&&'work_type' in record&&record.work_type!=='book'?record.work_type:null},{label:'Publication year',value:value('publication_year')},{label:'Date',value:value('date_label')},{label:'Description',value:value('description'),multiline:true},
 ] : collection==='editions' ? [
