@@ -67,10 +67,10 @@ const email = publicEmail(general.contact_email);
       <input type="hidden" name="csrf" value={csrf} />
       <input type="hidden" name="admin_id" value={adminId} />
       <input type="hidden" name="revision" value={revision} />
-      <label>Brand name<input name="brand" required maxlength="200" value={general.brand} /></label>
-      <label>Description<textarea name="description" rows="3" maxlength="2000">{general.description}</textarea></label>
-      <label>Footer text<textarea name="footer_text" rows="3" maxlength="20000">{general.footer_text}</textarea></label>
-      <label>Contact email<input type="email" name="contact_email" maxlength="320" value={general.contact_email} /></label>
+      <label><span>Brand name <span aria-hidden="true">*</span></span><input name="brand" required maxlength="200" value={general.brand} /></label>
+      <label>Description (Optional)<textarea name="description" rows="3" maxlength="2000">{general.description}</textarea></label>
+      <label>Footer text (Optional)<textarea name="footer_text" rows="3" maxlength="20000">{general.footer_text}</textarea></label>
+      <label>Contact email (Optional)<input type="email" name="contact_email" maxlength="320" value={general.contact_email} /></label>
       <p class="homepage-editor__empty">Left blank, no address is shown on the Contact page. The address is public once saved.</p>
       <div class="homepage-editor__actions">
         <button type="submit" name="op" value="preview" formaction={`${here}#preview`}>Preview</button>

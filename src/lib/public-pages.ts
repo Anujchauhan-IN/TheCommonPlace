@@ -4,6 +4,7 @@ import { createPublicSupabaseClient } from '../server/supabase';
 import { archiveFromRows, loadExcerptSubset, loadPublicArchive, readAll, yearLabel, type PublicArchive } from './content-repository';
 import { authorRows, bookRows, parseSearchQuery, searchPublicExcerpts, topicRows, type Listing } from './discovery';
 import { type AuthorFixture, type BookFixture, type ExcerptFixture, type TopicFixture } from './public-content';
+import { lifespanFromYears } from './lifespan';
 
 type Client = NonNullable<ReturnType<typeof createPublicSupabaseClient>>;
 const RELATED = 4;
@@ -114,7 +115,7 @@ export async function loadReadingPage(context: APIContext, slug: string): Promis
 export interface AuthorPage {
   author: AuthorFixture; works: Pick<BookFixture, 'slug' | 'title'>[]; passages: Listing<ExcerptFixture>;
   biography?: string | undefined;
-  /** Exact years only: a lifespan label means they are approximate or disputed. */
+  /** Exact years only: a label that differs from the years means they are approximate or disputed. */
   birthYear?: number | undefined; deathYear?: number | undefined;
 }
 
@@ -139,7 +140,8 @@ export async function loadAuthorPage(context: APIContext, slug: string): Promise
     client.from('authors').select('biography,birth_year,death_year,lifespan_label').eq('id', id).single(),
   ]);
   if (own.error) throw failure(own.error);
-  const exactYears = !text(own.data.lifespan_label);
+  const label = text(own.data.lifespan_label);
+  const exactYears = !label || label === lifespanFromYears(own.data.birth_year, own.data.death_year);
   const author = archiveFromRows({ ...noRows, authors: rows }).getAuthorById(id);
   if (!author) return null;
   const bookIds = theirBooks.map((row) => row.book_id);

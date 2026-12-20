@@ -10,9 +10,12 @@ export interface SiteSettings {
   contactEmail: string | null;
 }
 
+/** The description the database was first seeded with. A saved copy of it was never chosen by the operator. */
+const SEEDED_DESCRIPTION = 'A text-first literary archive of noteworthy passages and substantial readings.';
+
 export const DEFAULT_SETTINGS: SiteSettings = {
   brand: 'The Commonplace',
-  description: 'A personal reading space: passages from the books I have read, shared with other readers.',
+  description: 'The Commonplace is a digital literary archive for collecting, exploring and revisiting noteworthy passages, quotations and substantial readings.',
   footerText: '',
   contactEmail: null,
 };
@@ -72,7 +75,8 @@ async function readSiteSettings(context: SettingsContext): Promise<SiteSettings>
   try {
     const client = createPublicSupabaseClient(context as APIContext);
     const data = client ? (await client.from('site_settings').select('brand,description,footer_text,contact_email').eq('id', 1).maybeSingle()).data : null;
-    if (data) settings = { brand: data.brand.trim() || DEFAULT_SETTINGS.brand, description: data.description.trim() || DEFAULT_SETTINGS.description, footerText: data.footer_text.trim(), contactEmail: publicEmail(data.contact_email) };
+    const saved = data?.description.trim();
+    if (data) settings = { brand: data.brand.trim() || DEFAULT_SETTINGS.brand, description: saved && saved !== SEEDED_DESCRIPTION ? saved : DEFAULT_SETTINGS.description, footerText: data.footer_text.trim(), contactEmail: publicEmail(data.contact_email) };
   } catch {
     // The built-in values stand.
   }

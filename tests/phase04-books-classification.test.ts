@@ -51,7 +51,7 @@ describe('books represent books only', () => {
 });
 
 describe('inline author creation', () => {
-  const submit = (extra: Record<string, string> = {}) => bookForm({ author_action: 'create', inline_author_name: 'New Writer', inline_author_lifespan_label: '', inline_author_biography: '', ...extra });
+  const submit = (extra: Record<string, string> = {}) => bookForm({ author_action: 'create', inline_author_name: 'New Writer', inline_author_birth_year: '', inline_author_death_year: '', inline_author_biography: '', ...extra });
   it('saves the author, appends it in order and keeps all book fields', async () => {
     const { value, rpc } = client();
     const result = await handleAuthorFormAction(value, submit({ description: 'Keep me', original_title: 'Original' }));

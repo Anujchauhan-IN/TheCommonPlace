@@ -1,6 +1,6 @@
 ---
-interface Props { name?: string; lifespan?: string; biography?: string }
-const { name = '', lifespan = '', biography = '' } = Astro.props;
+interface Props { name?: string; birth_year?: string; death_year?: string; biography?: string }
+const { name = '', birth_year = '', death_year = '', biography = '' } = Astro.props;
 ---
-<label>Name<input name="inline_author_name" maxlength="200" value={name} /></label>
-<details open={Boolean(lifespan||biography)}><summary>More details</summary><label>Lifespan label<input name="inline_author_lifespan_label" maxlength="200" value={lifespan} /></label><label>Biography<textarea name="inline_author_biography" maxlength="20000" rows="3">{biography}</textarea></label></details>
+<label><span>Name <span aria-hidden="true">*</span></span><input name="inline_author_name" maxlength="200" aria-required="true" value={name} /></label>
+<details open={Boolean(birth_year||death_year||biography)}><summary>More details</summary><label>Birth year (Optional)<input name="inline_author_birth_year" inputmode="numeric" value={birth_year} /></label><label>Death year (Optional)<input name="inline_author_death_year" inputmode="numeric" value={death_year} /></label><label>Biography (Optional)<textarea name="inline_author_biography" maxlength="20000" rows="3">{biography}</textarea></label></details>

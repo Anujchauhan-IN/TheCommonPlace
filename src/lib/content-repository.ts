@@ -2,6 +2,9 @@ import type { APIContext } from 'astro';
 import type { Tables } from '../../database.types';
 import type { AuthorFixture, BookFixture, ExcerptFixture, TopicFixture } from './public-content';
 import { createPublicSupabaseClient } from '../server/supabase';
+import { lifespanFromYears, yearLabel } from './lifespan';
+
+export { yearLabel };
 
 export interface PublicArchive {
   source: 'fixtures' | 'database';
@@ -88,16 +91,6 @@ export interface Rows {
   bookAuthors: Pick<Tables<'book_authors'>, 'book_id' | 'author_id' | 'position'>[];
   excerptTopics: Pick<Tables<'excerpt_topics'>, 'excerpt_id' | 'topic_id'>[];
   editions: Pick<Tables<'editions'>, 'id' | 'title' | 'translator' | 'source_url'>[];
-}
-
-/** Negative stored years are BCE. */
-export const yearLabel = (year: number): string => year < 0 ? `${-year} BCE` : String(year);
-
-/** Only what is recorded: a missing year is never guessed or filled in. */
-function lifespanFromYears(birth: number | null, death: number | null): string | undefined {
-  if (birth !== null && death !== null) return birth < 0 && death < 0 ? `${-birth}–${yearLabel(death)}` : `${yearLabel(birth)}–${yearLabel(death)}`;
-  if (birth !== null) return `born ${yearLabel(birth)}`;
-  return death !== null ? `died ${yearLabel(death)}` : undefined;
 }
 
 /** Keeps the order of the rows it is given. */

@@ -82,7 +82,7 @@ describe('source metadata labels', () => {
   const rows: Rows = { authors: [author('a', -470, -399), author('b', 1817, null), author('c', null, 180), author('d', -4, 65), author('e', null, null), author('f', 1, 2, 'c. 1st century')], books: [], topics: [], excerpts: [], bookAuthors: [], excerptTopics: [], editions: [] };
 
   it('shows BCE and one-sided years without inventing the other', () => {
-    expect(archiveFromRows(rows).authors.map((item) => item.lifespan)).toEqual(['470–399 BCE', 'born 1817', 'died 180', '4 BCE–65', undefined, 'c. 1st century']);
+    expect(archiveFromRows(rows).authors.map((item) => item.lifespan)).toEqual(['470–399 BCE', 'Born 1817', 'Died 180', '4 BCE–65', undefined, 'c. 1st century']);
     expect(yearLabel(-1)).toBe('1 BCE');
   });
 });

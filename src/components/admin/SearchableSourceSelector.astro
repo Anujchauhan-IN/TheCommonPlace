@@ -11,15 +11,17 @@ interface Props {
   multiple?: boolean;
   emptyLabel?: string;
   takenIds?: string[];
+  /** Marks the visible label only; control names and prompts keep the plain one. */
+  optional?: boolean;
 }
-const { kind, label, name, options, selected, multiple=false, emptyLabel=`No ${label.toLowerCase()} selected`, takenIds=[] }=Astro.props;
+const { kind, label, name, options, selected, multiple=false, emptyLabel=`No ${label.toLowerCase()} selected`, takenIds=[], optional=false }=Astro.props;
 const selectedIds=Array.isArray(selected)?selected:selected?[selected]:[];
 const selectedOptions=options.filter((option)=>selectedIds.includes(option.id));
 const summary=multiple?(selectedOptions.length?`${selectedOptions.length} selected`:`Choose ${label.toLowerCase()}`):(selectedOptions[0]?.label??emptyLabel);
 const panelId=`source-panel-${name}`;
 ---
-<div class="source-picker" data-source-picker={kind} data-multiple={multiple?'true':'false'} data-empty-label={emptyLabel}>
-  <span class="source-picker__label">{label}</span>
+<div class="source-picker" data-source-picker={kind} data-multiple={multiple?'true':'false'} data-empty-label={emptyLabel} data-label={label}>
+  <span class="source-picker__label">{label}{optional&&' (Optional)'}</span>
   <div class="source-control">
     <span class="source-control__field"><input type="search" role="combobox" aria-label={`Search ${label.toLowerCase()}`} aria-expanded="false" aria-controls={panelId} autocomplete="off" data-selector-search hidden /><button type="button" class="source-control__chevron" aria-label={`Show ${label.toLowerCase()} options`} aria-expanded="false" aria-controls={panelId} data-selector-toggle><Icon name="chevron" size={17}/></button></span>
     {!multiple&&<button type="button" class="source-control__clear" aria-label={`Clear ${label.toLowerCase()} selection`} data-selector-clear hidden><Icon name="close" size={17}/></button>}
@@ -95,7 +97,7 @@ const panelId=`source-panel-${name}`;
     const visible = () => inputs().filter((input) => input.value && !input.disabled && !input.closest('label')?.hidden);
     const sync = () => {
       const chosen = inputs().filter((input) => input.checked && input.value);
-      const empty = multiple ? `Choose ${picker.querySelector('.source-picker__label')?.textContent?.toLowerCase() ?? 'sources'}` : (picker.getAttribute('data-empty-label') ?? 'None selected');
+      const empty = multiple ? `Choose ${picker.getAttribute('data-label')?.toLowerCase() ?? 'sources'}` : (picker.getAttribute('data-empty-label') ?? 'None selected');
       const text = multiple ? (chosen.length ? `${chosen.length} selected` : empty) : (labelOf(chosen[0]) ?? empty);
       if (summary) summary.textContent = text;
       if (clear instanceof HTMLButtonElement) clear.hidden = chosen.length === 0;

@@ -1144,3 +1144,12 @@ Check (0 errors), lint, unit tests 494/494 (53 files), production build, Wrangle
 - Verified locally: check, lint, unit 552/552 (also on a clean export), build, deploy dry run, component tests 222 passed and 1 skipped, public end-to-end 14/14, sign-in end-to-end 15/15. Database and restore tests use an in-memory PostgreSQL 17, not Supabase. One low advisory (`minimatch`).
 - Not run: the live signed-in suite (it changes real data), CI, and any check against production.
 - Still open: restore does not yet run `notify pgrst, 'reload schema'`; password and TOTP sign-in on a restored project are untested.
+
+## Homepage description and author lifespan — 20 December 2026
+- The homepage description is the saved site description. The built-in text now describes the archive, and a saved copy of the original seed sentence is treated as not customised. No database change.
+- The author lifespan label is generated from the years on save (`src/lib/lifespan.ts`); the manual field is gone from New and Edit Author. Stored labels are unchanged until a record is saved. A hand-written label on a record with no years is kept. No migration.
+- "Create new author" (book and excerpt forms) takes birth and death years instead of a manual label.
+- Admin creation and editing forms mark fields with "*" or "(Optional)" in place of instructional sentences; `harness/admin-labels.browser.ts` checks the markers against what each field requires (Settings is not covered).
+- Not run: the Cloudflare runtime, the authenticated suite, and saving against the real database.
+- Admin forms have tighter vertical spacing below 800px; required markers now match their labels. Awaiting an on-device check.
+- Sign-in page: every failed attempt shows only "Invalid administrator credentials."; causes go to the development log. Status codes and authentication are unchanged. Other recovery and MFA pages still show development diagnostics.
