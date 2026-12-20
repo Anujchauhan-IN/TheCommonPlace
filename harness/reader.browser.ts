@@ -36,11 +36,13 @@ const size = (page: Awaited<ReturnType<typeof openPage>>['page']) => page.locato
 describe('reading tools', () => {
   it('changes and keeps the text size without losing the theme, at 320px', async () => {
     const { page, errors, close } = await openPage(harness, '/tools', narrow);
-    expect(await size(page)).toBe('18px');
+    expect(await size(page)).toBe('22px');
+    await page.getByLabel('Smaller text').click();
+    expect(await size(page)).toBe('20px');
     await page.getByLabel('Open menu').click();
     await page.locator('.menu-theme [data-theme-toggle]').click();
     await page.keyboard.press('Escape');
-    for (let step = 0; step < 3; step += 1) await page.getByLabel('Larger text').click();
+    for (let step = 0; step < 2; step += 1) await page.getByLabel('Larger text').click();
     expect(await size(page)).toBe('24px');
     expect(await page.getByLabel('Larger text').isDisabled()).toBe(true);
     await page.reload({ waitUntil: 'networkidle' });

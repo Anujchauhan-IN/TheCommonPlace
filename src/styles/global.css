@@ -2469,15 +2469,21 @@ main {
 }
 
 :root[data-reading-size="16"] { --reading-size: 16px; }
+:root[data-reading-size="18"] { --reading-size: 18px; }
 :root[data-reading-size="20"] { --reading-size: 20px; }
 :root[data-reading-size="22"] { --reading-size: 22px; }
 :root[data-reading-size="24"] { --reading-size: 24px; }
 
 .reading-passage,
 .editorial-context p {
-  font-size: var(--reading-size, 18px);
+  font-size: 18px;
   line-height: 1.65;
   overflow-wrap: anywhere;
+}
+
+/* The reader's size choice reaches the passage and nothing else. */
+.reading-passage {
+  font-size: var(--reading-size, 18px);
 }
 
 .reading-tools {
@@ -2583,8 +2589,12 @@ main {
 }
 
 /* Reading view: the passage leads; everything around it is secondary. */
+main:has(> .reading-view) {
+  padding-top: 14px;
+}
+
 .breadcrumbs:has(~ .reading-view) {
-  margin-bottom: 14px;
+  margin-bottom: 10px;
   font-size: 0.7rem;
 }
 
@@ -2592,21 +2602,58 @@ main {
   color: var(--muted);
 }
 
-/* A compact head: the title, one wrapping line of author, work and topics, then the source facts in a run. */
-.reading-view > header {
-  max-width: var(--reading-width);
-  padding-bottom: 10px;
+.breadcrumbs:has(~ .reading-view) ol {
+  flex-wrap: nowrap;
 }
 
-.reading-view > header.reading-view__bare {
+.breadcrumbs:has(~ .reading-view) li {
+  flex: none;
+}
+
+.breadcrumbs:has(~ .reading-view) li:last-child {
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* One centred reading column: the passage, and everything around it, share its edges. */
+.breadcrumbs:has(~ .reading-view),
+.homepage-placement:has(~ .reading-view),
+.reading-view,
+.reading-view ~ .related-passages {
+  max-width: 42rem;
+  margin-inline: auto;
+}
+
+/* The administrator's placement note: one quiet line. The link keeps its 44px target. */
+.homepage-placement:has(~ .reading-view) {
+  padding: 0;
+  margin-block: 0 8px;
+  border-block: 0;
+  color: var(--muted);
+  font-size: 0.7rem;
+}
+
+.homepage-placement:has(~ .reading-view) strong {
+  font-weight: 600;
+}
+
+.homepage-placement:has(~ .reading-view) a {
+  margin-block: -8px;
+}
+
+/* A compact head: the title, one wrapping line of author, work and topics, then the source facts in a run. */
+.reading-view > header {
   padding-bottom: 0;
   border-bottom: 0;
 }
 
 .reading-view h1:not(.sr-only) {
-  margin: 0 0 6px;
+  margin: 0 0 2px;
   color: var(--ink);
-  font-size: 0.95rem;
+  font-size: 0.85rem;
   font-weight: 600;
   line-height: 1.3;
   letter-spacing: 0;
@@ -2630,7 +2677,7 @@ main {
 }
 
 .reading-view__author {
-  font-size: 0.9rem;
+  font-size: 0.82rem;
   font-weight: 600;
   text-decoration: none;
 }
@@ -2641,7 +2688,7 @@ main {
   flex: 1 1 8rem;
   line-height: 1.3;
   color: var(--muted);
-  font-size: 0.82rem;
+  font-size: 0.78rem;
 }
 
 .reading-meta a {
@@ -2690,9 +2737,9 @@ main {
   display: flex;
   flex-wrap: wrap;
   gap: 2px 16px;
-  margin: 10px 0 0;
+  margin: 6px 0 0;
   color: var(--muted);
-  font-size: 0.72rem;
+  font-size: 0.7rem;
 }
 
 .reading-facts > div {
@@ -2702,8 +2749,32 @@ main {
   gap: 5px;
 }
 
+/* The default reading size is larger on narrow screens; a size the reader has chosen wins. */
+.reading-view {
+  --reading-default: 22px;
+}
+
 .reading-view .reading-passage {
-  margin: 28px 0 20px;
+  max-width: none;
+  padding: 14px 14px 14px 16px;
+  margin: 14px 0 16px;
+  background: color-mix(in srgb, var(--surface) 42%, var(--canvas));
+  font-size: var(--reading-size, var(--reading-default));
+  line-height: 1.62;
+}
+
+.reading-view .reading-passage .passage-text p + p {
+  margin-top: 1em;
+}
+
+@media (min-width: 640px) {
+  .reading-view {
+    --reading-default: 18px;
+  }
+
+  .reading-view .reading-passage {
+    padding: 22px 32px;
+  }
 }
 
 .reading-view .reading-tools {
@@ -2750,13 +2821,33 @@ main {
   font-size: 0.72rem;
 }
 
+/* Editorial context and source details: supporting notes under the passage, never beside it. */
+.reading-notes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.reading-view .editorial-context,
 .reading-view .source-details {
+  min-width: 0;
+  max-width: none;
+  padding: 0;
+  margin: 0;
+  border: 0;
   color: var(--muted);
+}
+
+.reading-view .source-details {
   font-size: 0.8rem;
 }
 
 .reading-view .source-details h2 {
-  font-size: 0.68rem;
+  margin-bottom: 2px;
+  font-size: 0.72rem;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 .reading-view .source-details dl {
@@ -2765,29 +2856,62 @@ main {
   font-size: 0.76rem;
 }
 
-/* Wide screens: source details stand beside the passage instead of below it. The document order is unchanged. */
-@media (min-width: 64rem) {
-  .reading-view:has(> .source-details) {
-    display: grid;
-    max-width: none;
-    grid-template-columns: minmax(0, 1fr) 17.5rem;
-    grid-template-rows: repeat(4, auto) 1fr;
-    column-gap: 40px;
+/* Editorial context reads as metadata, matching the Author and Work values in source details. */
+.reading-view .editorial-context h2 {
+  margin: 0 0 2px;
+  font-size: 0.72rem;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* The same size as the source details values, whatever the reading size. */
+.reading-view .editorial-context p {
+  max-width: 38em;
+  font-size: 0.76rem;
+}
+
+/* From tablets up: the head runs across where it fits, and the two notes stand side by side. */
+@media (min-width: 48rem) {
+  .reading-view > header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 20px;
+  }
+
+  .reading-view > header > h1 {
+    flex-basis: 100%;
+  }
+
+  .reading-view > header > .reading-facts {
+    margin-top: 0;
+  }
+
+  .reading-notes {
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+    column-gap: 32px;
     align-items: start;
   }
 
-  .reading-view:has(> .source-details) > * {
-    min-width: 0;
-    grid-column: 1;
+  /* A note on its own takes the whole column. */
+  .reading-notes > :only-child {
+    grid-column: 1 / -1;
+  }
+}
+
+/* The narrowest phones: the controls keep to one row; the size is still announced, but not shown. */
+@media (max-width: 359px) {
+  .reading-view .reading-tools__actions {
+    gap: 0;
   }
 
-  .reading-view > .source-details {
-    grid-column: 2;
-    grid-row: 1 / -1;
-    margin: 0;
-    padding: 0 0 0 24px;
-    border-top: 0;
-    border-left: 1px solid var(--rules);
+  .reading-view .reading-tools__size span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    min-width: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 }
 

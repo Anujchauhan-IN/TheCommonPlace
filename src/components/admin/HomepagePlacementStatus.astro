@@ -14,7 +14,7 @@ const placements = saved ? placementsOf(saved, excerptId) : [];
 ---
 <aside class="homepage-placement" aria-label="Homepage placement">
   <p>
-    <strong>Homepage:</strong>
+    <strong>Homepage:</strong>{' '}
     {!saved ? 'placements could not be loaded.'
       : placements.length ? placements.map((placement) => `${placement.heading}${placement.hidden ? ' (hidden section)' : ''}${published ? '' : ' (not shown while unpublished)'}`).join(', ')
       : published ? 'not placed.' : 'not placed. It can be placed once published.'}

@@ -4,6 +4,8 @@ export const PREFERENCES_KEY = 'commonplace:v1:preferences';
 export const MAX_BOOKMARKS = 2000;
 export const FONT_SIZES = [16, 18, 20, 22, 24] as const;
 export const DEFAULT_FONT_SIZE = 18;
+/** The default on narrow screens; global.css applies the same two defaults before this script runs. */
+export const NARROW_FONT_SIZE = 22;
 
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -51,11 +53,11 @@ function preferences(store: Store): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
 }
 
-export function readFontSize(store: Store | null): number {
+export function readFontSize(store: Store | null, fallback: number = DEFAULT_FONT_SIZE): number {
   try {
     const size = store ? preferences(store).fontSize : undefined;
-    return FONT_SIZES.find((item) => item === size) ?? DEFAULT_FONT_SIZE;
-  } catch { return DEFAULT_FONT_SIZE; }
+    return FONT_SIZES.find((item) => item === size) ?? fallback;
+  } catch { return fallback; }
 }
 
 /** Keeps every other preference, the theme among them. */
